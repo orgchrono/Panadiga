@@ -99,12 +99,6 @@
   },
   "overrides": [
     {
-      "files": ["src/components/ui/error-boundary.tsx"],
-      "rules": {
-        "panadiga/no-let-or-mutation": "off"
-      }
-    },
-    {
       "files": ["src/components/ui/resizable-split.tsx"],
       "rules": {
         "jsx-a11y/prefer-tag-over-role": "off"

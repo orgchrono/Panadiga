@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { Cpu, Disc3, FolderArchive, Radio } from 'lucide-react';
+import { Cpu, Disc3, FolderArchive, Radio, Tv } from 'lucide-react';
 import {
+  ExpressGuidedSetupMission,
   ExpressHeader,
+  ExpressSelfTestPanel,
+  ExpressSymptomAssistant,
   NorDumpPatchMission,
   PicoConnectionSafetySheet,
   SdRecoveryMission,
@@ -10,8 +13,11 @@ import {
   U99QuickRescueMission,
 } from '@/components/express';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
+import { useWorkbenchMode } from '@/context/WorkbenchModeContext';
 import { useTranslation } from '@/i18n/useTranslation';
 import type { ViewKey } from '@/models';
+import { useExpressGuidedSetupViewModel } from '@/viewmodels/useExpressGuidedSetupViewModel';
+import { useExpressSelfTestViewModel } from '@/viewmodels/useExpressSelfTestViewModel';
 import { useExpressViewModel } from '@/viewmodels/useExpressViewModel';
 import { useStrictVaultViewModel } from '@/viewmodels/useStrictVaultViewModel';
 
@@ -21,8 +27,11 @@ export interface ExpressViewProps {
 
 export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) => {
   const { t } = useTranslation();
+  const { accessibility, setFontScale, setTheme } = useWorkbenchMode();
   const vm = useExpressViewModel(view => onEnterEngineering(view));
   const vaultVm = useStrictVaultViewModel(vm.selectedModel);
+  const selfTestVm = useExpressSelfTestViewModel();
+  const guidedVm = useExpressGuidedSetupViewModel();
   const [activeTab, setActiveTab] = useState('mission-sd');
   const effectiveGateReport = vaultVm.emuGateReport ?? vm.sdReport?.emu_gate ?? vm.u99Report?.emuGate ?? null;
 
@@ -31,7 +40,15 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
       data-testid="express-shell"
       className="flex flex-col h-dvh w-screen overflow-hidden bg-bench-950 text-slate-100 font-sans"
     >
-      <ExpressHeader onEnterEngineering={() => onEnterEngineering()} />
+      <ExpressHeader
+        fontScale={accessibility.fontScale}
+        onToggleFontScale={() => setFontScale(accessibility.fontScale === 'large' ? 'normal' : 'large')}
+        theme={accessibility.theme}
+        onToggleTheme={() =>
+          setTheme(accessibility.theme === 'daylight-bench' ? 'dark-lab' : 'daylight-bench')
+        }
+        onEnterEngineering={() => onEnterEngineering()}
+      />
 
       <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
         <div className="max-w-6xl mx-auto space-y-5">
@@ -44,6 +61,15 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
             </p>
           </section>
 
+          <ExpressSymptomAssistant activeTab={activeTab} onSelectTab={tab => setActiveTab(tab)} />
+
+          <ExpressSelfTestPanel
+            running={selfTestVm.running}
+            report={selfTestVm.report}
+            error={selfTestVm.error}
+            onRunSelfTest={() => void selfTestVm.executeSelfTest()}
+          />
+
           <StrictWorkflowStepper
             activeSession={vaultVm.activeSession}
             emuGateReport={effectiveGateReport}
@@ -55,37 +81,25 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
               aria-label={t('express.tabs.tablistAria')}
               className="flex flex-wrap h-auto gap-1.5 p-1.5 bg-bench-900 border border-slate-800 rounded-xl"
             >
-              <TabsTrigger
-                value="mission-sd"
-                data-testid="express-tab-sd"
-                className="gap-1.5 font-mono text-xs"
-              >
+              <TabsTrigger value="mission-sd" data-testid="express-tab-sd" className="gap-1.5 font-mono text-xs">
                 <Disc3 className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{t('express.tabs.mission1')}</span>
               </TabsTrigger>
-              <TabsTrigger
-                value="mission-u99"
-                data-testid="express-tab-u99"
-                className="gap-1.5 font-mono text-xs"
-              >
+              <TabsTrigger value="mission-u99" data-testid="express-tab-u99" className="gap-1.5 font-mono text-xs">
                 <Radio className="w-3.5 h-3.5 text-cyan-400" />
                 <span>{t('express.tabs.mission2')}</span>
               </TabsTrigger>
-              <TabsTrigger
-                value="mission-nor"
-                data-testid="express-tab-nor"
-                className="gap-1.5 font-mono text-xs"
-              >
+              <TabsTrigger value="mission-nor" data-testid="express-tab-nor" className="gap-1.5 font-mono text-xs">
                 <Cpu className="w-3.5 h-3.5 text-amber-400" />
                 <span>{t('express.tabs.mission3')}</span>
               </TabsTrigger>
-              <TabsTrigger
-                value="mission-vault"
-                data-testid="express-tab-vault"
-                className="gap-1.5 font-mono text-xs"
-              >
+              <TabsTrigger value="mission-vault" data-testid="express-tab-vault" className="gap-1.5 font-mono text-xs">
                 <FolderArchive className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{t('express.tabs.mission4Vault')}</span>
+              </TabsTrigger>
+              <TabsTrigger value="mission-guided-setup" data-testid="express-tab-guided-setup" className="gap-1.5 font-mono text-xs">
+                <Tv className="w-3.5 h-3.5 text-amber-400" />
+                <span>{t('express.tabs.mission5Guided')}</span>
               </TabsTrigger>
             </TabsList>
 
@@ -135,6 +149,8 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
               <NorDumpPatchMission
                 norSourceMode={vm.norSourceMode}
                 onSelectSourceMode={vm.setNorSourceMode}
+                localNorPath={vm.localNorPath}
+                onChangeLocalNorPath={vm.setLocalNorPath}
                 norCapturing={vm.norCapturing}
                 norProgress={vm.norProgress}
                 norDumpReport={vm.norDumpReport}
@@ -156,6 +172,34 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
                 selectedModel={vm.selectedModel}
                 onSelectModel={vm.setSelectedModel}
                 vm={vaultVm}
+              />
+            </TabsContent>
+
+            <TabsContent value="mission-guided-setup">
+              <ExpressGuidedSetupMission
+                tvStandard={guidedVm.tvStandard}
+                onChangeTvStandard={guidedVm.setTvStandard}
+                mainInputPath={guidedVm.mainInputPath}
+                onChangeMainInputPath={guidedVm.setMainInputPath}
+                tvBusy={guidedVm.tvBusy}
+                tvAudit={guidedVm.tvAudit}
+                tvTbcResult={guidedVm.tvTbcResult}
+                tvError={guidedVm.tvError}
+                onInspectTv={() => void guidedVm.executeInspectTv()}
+                onApplyTbcFix={() => void guidedVm.executeApplyTbcFix()}
+                safeDisks={guidedVm.safeDisks}
+                disksLoading={guidedVm.disksLoading}
+                selectedDiskPath={guidedVm.selectedDiskPath}
+                onChangeDiskPath={guidedVm.setSelectedDiskPath}
+                confirmToken={guidedVm.confirmToken}
+                onChangeConfirmToken={guidedVm.setConfirmToken}
+                expectedToken={guidedVm.expectedToken}
+                hddBusy={guidedVm.hddBusy}
+                hddProgress={guidedVm.hddProgress}
+                hddReport={guidedVm.hddReport}
+                hddError={guidedVm.hddError}
+                onRefreshDisks={() => void guidedVm.refreshSafeDisks()}
+                onFlashSafeHdd={() => void guidedVm.executeFlashSafeHdd()}
               />
             </TabsContent>
           </Tabs>

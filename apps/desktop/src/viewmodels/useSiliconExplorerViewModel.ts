@@ -5,6 +5,7 @@
 
 import { useCallback, useState } from 'react';
 import { useAsyncMountEffect } from '@/hooks/useAsyncMountEffect';
+import { translate } from '@/i18n/useTranslation';
 import { listPicoSerialPorts } from '@/services/picoService';
 import {
   applySiliconVolatilePatch,
@@ -90,7 +91,7 @@ export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
     try {
       const summary = await replaySiliconEvidenceLog(kind);
       setReplaySummary(summary);
-      setStatusMessage(`Replayed ${summary.source_name} deterministically.`);
+      setStatusMessage(translate('silicon.statusReplayed', { source: summary.source_name }));
     } catch (err) {
       setBarrierError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -113,7 +114,10 @@ export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
       const snap = await captureSiliconLiveSnapshot(selectedPort, targetAddrHex, LIVE_SNAPSHOT_DEFAULT_BYTES);
       setLiveSnapshot(snap);
       setStatusMessage(
-        `Live ndb> dd capture at ${barrier.normalizedAddrHex} (${snap.bytes.length} B).`,
+        translate('silicon.statusLiveDd', {
+          addr: barrier.normalizedAddrHex,
+          bytes: String(snap.bytes.length),
+        }),
       );
     } catch (err) {
       setBarrierError(err instanceof Error ? err.message : String(err));
@@ -134,7 +138,7 @@ export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
         return;
       }
       if (!confirmVolatile) {
-        setBarrierError('Confirm volatile write checkbox before dispatching patch.');
+        setBarrierError(translate('silicon.errConfirmVolatile'));
         return;
       }
       const report = await applySiliconVolatilePatch(
@@ -146,7 +150,10 @@ export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
       );
       setPatchReport(report);
       setStatusMessage(
-        `Applied diff (${report.changes.length} bytes changed) at ${barrier.normalizedAddrHex}.`,
+        translate('silicon.statusAppliedDiff', {
+          count: String(report.changes.length),
+          addr: barrier.normalizedAddrHex,
+        }),
       );
     } catch (err) {
       setBarrierError(err instanceof Error ? err.message : String(err));
@@ -162,7 +169,10 @@ export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
       const rb = await rollbackSiliconPatches(selectedPort);
       setRollbackReport(rb);
       setStatusMessage(
-        `Rollback verified clean: reverted ${rb.restored_ops} op(s) / ${rb.restored_bytes} B in reverse order.`,
+        translate('silicon.statusRollbackClean', {
+          ops: String(rb.restored_ops),
+          bytes: String(rb.restored_bytes),
+        }),
       );
     } catch (err) {
       setBarrierError(err instanceof Error ? err.message : String(err));

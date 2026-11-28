@@ -2,20 +2,56 @@ import React from 'react';
 import { Select } from '@/components/ui';
 import { MIB_BYTES } from '@/constants/hardwareSpecs';
 import type { DigaModelProfile } from '@/models';
-import { SSOT_AM34_BUS_CONSTANTS, SSOT_MODEL_PROJECTIONS } from '@/models/generated/ssot';
+import {
+  DIGAOS_CONFIG,
+  DIGAOS_DEVICE_CATALOG,
+} from '@/models/generated/digaos';
+import {
+  SSOT_DEFAULT_MODEL_ID,
+  SSOT_MODEL_PROJECTIONS,
+} from '@/models/generated/ssot';
 
-const FALLBACK_MODELS: readonly DigaModelProfile[] = SSOT_MODEL_PROJECTIONS.filter(
-  p => p.sectorBanks.length > 0 && p.modelId === 'DMR-EH55',
-).map(p => {
+const resolveCatalogMeta = (
+  modelId: string,
+): { readonly series: string; readonly socName: string } => {
+  const model = DIGAOS_DEVICE_CATALOG.models.find(m => m.model_id === modelId);
+  if (!model) {
+    return { series: 'UNKNOWN', socName: 'UNKNOWN' };
+  }
+  const board =
+    model.board_idx < DIGAOS_DEVICE_CATALOG.boards.length
+      ? DIGAOS_DEVICE_CATALOG.boards[model.board_idx]
+      : undefined;
+  const soc = board ? DIGAOS_DEVICE_CATALOG.socs.find(s => s.id === board.soc_id) : undefined;
+  const target = soc
+    ? DIGAOS_CONFIG.soc_targets.find(t => t.soc_core_id === soc.core_ref)
+    : undefined;
+  const socName =
+    target && soc
+      ? `${target.isa} (${soc.part_number})`
+      : target
+        ? target.isa
+        : soc
+          ? soc.part_number
+          : 'UNKNOWN';
+  return { series: model.series, socName };
+};
+
+const WITH_SECTOR_BANKS = SSOT_MODEL_PROJECTIONS.filter(p => p.sectorBanks.length > 0);
+const FALLBACK_MODELS: readonly DigaModelProfile[] = [
+  ...WITH_SECTOR_BANKS.filter(p => p.modelId === SSOT_DEFAULT_MODEL_ID),
+  ...WITH_SECTOR_BANKS.filter(p => p.modelId !== SSOT_DEFAULT_MODEL_ID),
+].map(p => {
   const totalBytes = p.sectorBanks.reduce((sum, b) => sum + b.count * b.sectorSizeBytes, 0);
+  const meta = resolveCatalogMeta(p.modelId);
   return {
     model_id: p.modelId,
-    series: 'SSOT Profile',
+    series: meta.series,
     flash_size_mb: totalBytes / MIB_BYTES,
     flash_size_bytes: totalBytes,
-    nvram_base_hex: p.nvramUncachedVaHex ?? SSOT_AM34_BUS_CONSTANTS.nvramCachedBaseHex,
+    nvram_base_hex: p.nvramUncachedVaHex ?? 'UNKNOWN',
     sector_geometry: p.derivedSectorGeometry ?? '',
-    soc_name: 'AM34',
+    soc_name: meta.socName,
   };
 });
 

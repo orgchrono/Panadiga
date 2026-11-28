@@ -240,6 +240,7 @@ pub struct PanadigaBackendState {
     pub gdb_bridge: GdbBridgeController,
     pub nonces: ScopedMutex<OperationNonceStore>,
     pub bench_stream: BenchRuntimeStream,
+    pub silicon_undo: ScopedMutex<Vec<panadiga_core::pico::ndb::VolatilePatchOp>>,
 }
 
 impl Default for PanadigaBackendState {
@@ -251,6 +252,7 @@ impl Default for PanadigaBackendState {
             gdb_bridge: GdbBridgeController::default(),
             nonces: ScopedMutex::new(panadiga_core::bench::new_ssot_nonce_store()),
             bench_stream: BenchRuntimeStream::default(),
+            silicon_undo: ScopedMutex::default(),
         }
     }
 }

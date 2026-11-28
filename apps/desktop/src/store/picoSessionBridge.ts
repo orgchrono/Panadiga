@@ -3,11 +3,17 @@
  * @brief Store-backed Pico session snapshot accessor & updater (replaces module-global `let` store).
  */
 
-import type { PicoDeviceStatus, PicoDiagnosticResult, SerialLogEntry } from '@/models';
+import type {
+  PicoBenchSectionFilter,
+  PicoDeviceStatus,
+  PicoDiagnosticResult,
+  SerialLogEntry,
+} from '@/models';
 import { createIdGenerator } from '@/utils/formatters';
 import { store } from './index';
 import {
   DEFAULT_DISCONNECTED_SESSION_STATUS,
+  setPicoSectionFilter,
   setPicoSessionDiagnostic,
   setPicoSessionGdbStatus,
   setPicoSessionModel,
@@ -19,6 +25,7 @@ import {
   setQueuedPicoCommandRequest,
   setQueuedPicoSerialLine,
 } from './slices/picoSessionSlice';
+import { applyTelemetryStatus } from './slices/shellSlice';
 
 export { DEFAULT_DISCONNECTED_SESSION_STATUS };
 
@@ -31,6 +38,9 @@ export function getPicoSessionSnapshot() {
 
 export function updatePicoSessionStatus(nextStatus: PicoDeviceStatus | null): void {
   store.dispatch(setPicoSessionStatus(nextStatus));
+  if (nextStatus) {
+    store.dispatch(applyTelemetryStatus(nextStatus));
+  }
 }
 
 export function updatePicoSessionPort(nextPort: string): void {
@@ -81,4 +91,8 @@ export function enqueuePicoSerialLine(line: string): void {
 
 export function clearPicoSerialLine(): void {
   store.dispatch(setQueuedPicoSerialLine(null));
+}
+
+export function requestPicoBenchSection(section: PicoBenchSectionFilter): void {
+  store.dispatch(setPicoSectionFilter(section));
 }

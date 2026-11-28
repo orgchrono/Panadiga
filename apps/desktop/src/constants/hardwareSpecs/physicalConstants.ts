@@ -67,6 +67,29 @@ export const AM34_NVRAM_BASE_ADDR = SSOT_AM34_BUS_CONSTANTS.nvramCachedBaseAddr;
 /** Panasonic UniPhier ASIC MMIO Base Physical Address */
 export const AM34_MMIO_BASE_ADDR = 0xc0000000;
 
+/** Lethal AM34 SYSCON MMIO danger trap base & sizes (0xC000100C +4B and 0xDC0F0000 +16B) */
+export const AM34_LETHAL_MMIO_WINDOW_BYTES = 4;
+export const AM34_LETHAL_SYSCON_ADDR = 0xdc0f0000;
+export const AM34_LETHAL_SYSCON_WINDOW_BYTES = 16;
+
+/** Printable ASCII bounds & alias CLI command IDs for Pico P7501 interactive terminal guard */
+export const PICO_ASCII_PRINTABLE_MIN = 0x20;
+export const PICO_ASCII_PRINTABLE_MAX = 0x7e;
+export const PICO_CLI_LINE_MAX_CHARS = 192;
+export const PICO_CONSOLE_ALIAS_COMMANDS: readonly string[] = Object.freeze([
+  'VDD',
+  'HELP',
+  '?',
+  'BOOT_PROFILE',
+  'GDB',
+  'HIZ',
+  'PROBE',
+  'AUTOPROBE',
+  'IR',
+  'FAST_ERASE',
+  'FAULTACK',
+]);
+
 /** PATA / IDE Controller MMIO Base Physical Address */
 export const AM34_PATA_BASE_ADDR = 0xd4000000;
 

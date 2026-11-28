@@ -89,7 +89,7 @@ pub fn set_pico_telemetry_stream(
                                 ts_ms: now_ms,
                                 vdd_mv: (status.vdd_volts.clamp(0.0, 65.535) * 1000.0).round()
                                     as u16,
-                                nsw5v_high: status.target_powered,
+                                nsw5v_high: status.rail.nsw5v_high.unwrap_or(status.target_powered),
                                 jig_asserted: status.breakin_mode > 0,
                                 uart_rx_bytes: u64::from(status.total_probes),
                             },

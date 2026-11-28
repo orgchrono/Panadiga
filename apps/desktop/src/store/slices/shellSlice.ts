@@ -83,9 +83,16 @@ const shellSlice = createSlice({
       return { ...state, mobileNavOpen: action.payload };
     },
     applyTelemetryStatus(state, action: PayloadAction<PicoDeviceStatus>) {
+      const nextHw = mergeTelemetryStatus(state.hardwareStatus, action.payload);
+      if (
+        nextHw.connected === state.hardwareStatus.connected &&
+        nextHw.vdd_volts === state.hardwareStatus.vdd_volts
+      ) {
+        return state;
+      }
       return {
         ...state,
-        hardwareStatus: mergeTelemetryStatus(state.hardwareStatus, action.payload),
+        hardwareStatus: nextHw,
       };
     },
     resetSsotState(state) {

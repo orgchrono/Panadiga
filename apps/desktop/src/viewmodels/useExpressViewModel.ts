@@ -22,6 +22,7 @@ import type {
   SdTargetDriveInfo,
   ViewKey,
 } from '@/models';
+import { SSOT_DEFAULT_MODEL_ID } from '@/models/generated/ssot';
 import {
   fetchExpressPicoPorts,
   fetchExpressSdTargets,
@@ -92,7 +93,7 @@ export function useExpressViewModel(onOpenEngineeringView: (view: ViewKey) => vo
 
   // Mission 1: SD Recovery Card Creator
   const [modelCatalog, setModelCatalog] = useState<readonly DigaModelProfile[]>([]);
-  const [selectedModel, setSelectedModel] = useState('DMR-EH55');
+  const [selectedModel, setSelectedModel] = useState<string>(SSOT_DEFAULT_MODEL_ID);
   const [includePanaSd, setIncludePanaSd] = useState(false);
   const [sdTargets, setSdTargets] = useState<readonly SdTargetDriveInfo[]>([]);
   const [sdTargetsLoading, setSdTargetsLoading] = useState(false);
@@ -115,6 +116,7 @@ export function useExpressViewModel(onOpenEngineeringView: (view: ViewKey) => vo
 
   // Mission 3: Safe 8 MiB NOR Backup & Repair
   const [norSourceMode, setNorSourceMode] = useState<'local' | 'pico'>('local');
+  const [localNorPath, setLocalNorPath] = useState('');
   const [norCapturing, setNorCapturing] = useState(false);
   const [norProgress, setNorProgress] = useState<NorDumpProgressEvent | null>(null);
   const [norDumpReport, setNorDumpReport] = useState<PicoEh55NorDumpResponse | null>(null);
@@ -208,11 +210,12 @@ export function useExpressViewModel(onOpenEngineeringView: (view: ViewKey) => vo
     setNorAuditing(true);
     await executeMissionWithGuard(setNorError, null, showToast, () =>
       runLocalNorInspectMission({
+        localNorPath,
         onAudit: (nvram, bgo) => { setNorAuditNvram(nvram); setNorAuditBgo(bgo); },
       }),
     );
     setNorAuditing(false);
-  }, [showToast]);
+  }, [localNorPath, showToast]);
 
   const executeNorInspect = useCallback(() => {
     if (norSourceMode === 'local') { void runLocalNorInspect(); return; }
@@ -233,26 +236,28 @@ export function useExpressViewModel(onOpenEngineeringView: (view: ViewKey) => vo
 
   const executeNorSafeRepair = useCallback(
     async (liveUpperNor = false) => {
-      setNorPatching(true);
-      await executeMissionWithGuard(
-        setNorError,
-        'errors.pipelines.bgoRepairFailed',
-        showToast,
-        () =>
-          runNorRepairMission({
-            liveUpperNor,
-            portName: picoPortInput,
-            norAuditNvram,
-            norDumpReport,
-            onNvramUpdated: setNorAuditNvram,
-            onBgoUpdated: setNorAuditBgo,
-            onResult: setNorRepairResult,
-            showToast,
-          }),
-      );
-      setNorPatching(false);
+      if (liveUpperNor && !picoPortInput.trim()) {
+        setNorError(translate('errors.pipelines.nvramPortRequired'));
+        return;
+      }
+      const runRepair = async () => {
+        setNorPatching(true);
+        try {
+          await executeMissionWithGuard(setNorError, 'errors.pipelines.bgoRepairFailed', showToast, () =>
+            runNorRepairMission({
+              liveUpperNor, norSourceMode, portName: picoPortInput, localNorPath, selectedModel,
+              norAuditNvram, norDumpReport,
+              onNvramUpdated: setNorAuditNvram, onBgoUpdated: setNorAuditBgo, onResult: setNorRepairResult, showToast,
+            }),
+          );
+        } finally {
+          setNorPatching(false);
+        }
+      };
+      if (liveUpperNor) { runWithPicoSafetyGate(runRepair); return; }
+      await runRepair();
     },
-    [norAuditNvram, norDumpReport, picoPortInput, showToast],
+    [localNorPath, norAuditNvram, norDumpReport, norSourceMode, picoPortInput, runWithPicoSafetyGate, selectedModel, showToast],
   );
 
   return {
@@ -266,7 +271,7 @@ export function useExpressViewModel(onOpenEngineeringView: (view: ViewKey) => vo
     picoPorts, picoPortsLoading, picoPortInput, setPicoPortInput, refreshPicoPorts,
     u99Cleaning, u99Progress, u99Error, u99Report, executeU99QuickRescue,
     // Mission 3
-    norSourceMode, setNorSourceMode, norCapturing, norProgress, norDumpReport, norAuditing,
+    norSourceMode, setNorSourceMode, localNorPath, setLocalNorPath, norCapturing, norProgress, norDumpReport, norAuditing,
     norAuditNvram, norAuditBgo, norPatching, norRepairResult, norError,
     executeNorInspect, executeNorSafeRepair,
   };

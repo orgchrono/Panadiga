@@ -81,6 +81,7 @@ add_executable(picofw
     diag/picofw_diag_busdiag.c
     diag/picofw_diag_pwrtrace.c
     diag/picofw_boottrace_codec.c
+    diag/picofw_boottrace_cycle.c
     diag/picofw_diag_boottrace.c
     diag/picofw_gps_cli.c
     diag/picofw_hotplug_codec.c

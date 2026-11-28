@@ -18,6 +18,7 @@ use super::error::{IpcResult, PanadigaIpcError};
 /// Performs Shannon entropy calculation, cipher frequency analysis, and ECB leak detection.
 #[tauri::command]
 pub fn analyze_frm_command(frm_path: String) -> IpcResult<FrmEntropyReport> {
+    let safe_frm = crate::commands::frm_pack::resolve_safe_read_path(&frm_path)?;
     let hdd_candidates: Vec<&Path> = panadiga_core::constants::CANDIDATE_HDD_RAW_BACKUP_PATHS
         .iter()
         .map(Path::new)
@@ -25,7 +26,7 @@ pub fn analyze_frm_command(frm_path: String) -> IpcResult<FrmEntropyReport> {
     let hdd_path = hdd_candidates.iter().find(|p| p.exists()).copied();
 
     panadiga_core::crypto::analyze_frm_container(
-        Path::new(&frm_path),
+        &safe_frm,
         hdd_path,
         DEFAULT_FRM_ENTROPY_TOP_N,
         None,
@@ -36,8 +37,8 @@ pub fn analyze_frm_command(frm_path: String) -> IpcResult<FrmEntropyReport> {
 /// Dumps and validates the Table of Contents (TOC) descriptors in PANA_DVD.FRM.
 #[tauri::command]
 pub fn dump_frm_toc_command(frm_path: String) -> IpcResult<FrmTocDumpReport> {
-    panadiga_core::crypto::read_and_analyze_frm_toc(Path::new(&frm_path))
-        .map_err(PanadigaIpcError::from)
+    let safe_frm = crate::commands::frm_pack::resolve_safe_read_path(&frm_path)?;
+    panadiga_core::crypto::read_and_analyze_frm_toc(&safe_frm).map_err(PanadigaIpcError::from)
 }
 
 /// Computes the 64-bit ECB Known-Plaintext Attack (KPA) codebook dictionary.
@@ -46,8 +47,14 @@ pub fn get_frm_codebook_command(
     frm_path: String,
     hdd_path: Option<String>,
 ) -> IpcResult<CodebookReport> {
-    let hdd_p = hdd_path.as_deref().map(Path::new);
-    panadiga_core::crypto::print_codebook(Path::new(&frm_path), hdd_p, None)
+    let safe_frm = crate::commands::frm_pack::resolve_safe_read_path(&frm_path)?;
+    let safe_hdd = hdd_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(crate::commands::frm_pack::resolve_safe_read_path)
+        .transpose()?;
+    panadiga_core::crypto::print_codebook(&safe_frm, safe_hdd.as_deref(), None)
         .map_err(PanadigaIpcError::from)
 }
 
@@ -151,4 +158,23 @@ pub fn search_manuals(
         .or(term)
         .unwrap_or_else(|| DEFAULT_MANUAL_SEARCH_TERM.to_string());
     search_manuals_command(q)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frm_ipc_commands_reject_path_traversal() {
+        assert!(analyze_frm_command("../outside.frm".into()).is_err());
+        assert!(dump_frm_toc_command("../outside.frm".into()).is_err());
+        assert!(get_frm_codebook_command("../outside.frm".into(), None).is_err());
+        assert!(
+            get_frm_codebook_command(
+                "firmware_and_images/PANA_DVD.FRM".into(),
+                Some("../../outside_hdd.bin".into())
+            )
+            .is_err()
+        );
+    }
 }

@@ -32,6 +32,9 @@ export interface PicoDeviceStatus {
   open_bus_low: number;
   ram_loader_injected: boolean;
   last_keepalive: string;
+  nsw5v_high?: boolean;
+  fault_latch?: boolean;
+  dropouts?: number;
   wdt_active?: boolean;
   wdt_timeout_ms?: number;
   wdt_recoveries?: number;
@@ -89,6 +92,9 @@ export interface PicoStatusResponse {
   target_powered: boolean;
   firmware_banner: string;
   message: string;
+  nsw5v_high?: boolean;
+  fault_latch?: boolean;
+  dropouts?: number;
 }
 
 export interface GdbBridgeStatus {

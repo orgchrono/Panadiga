@@ -48,6 +48,7 @@ export interface BluetoothRemoteGATTCharacteristic extends EventTarget {
   startNotifications(): Promise<BluetoothRemoteGATTCharacteristic>;
   writeValue(value: BufferSource): Promise<void>;
   addEventListener(type: string, listener: (event: Event) => void): void;
+  removeEventListener(type: string, listener: (event: Event) => void): void;
 }
 
 export interface BluetoothRemoteGATTService {
@@ -66,6 +67,7 @@ export interface BluetoothDevice extends EventTarget {
   name?: string;
   gatt?: BluetoothRemoteGATTServer;
   addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
 }
 
 export interface BluetoothRequestOptions {

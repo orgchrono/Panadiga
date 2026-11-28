@@ -1,6 +1,7 @@
 import {
   BROWSER_ADAPTER_ALLOWLIST,
   BROWSER_GLOBALS,
+  COLLECTION_MUTATION_ALLOWLIST,
   COLLECTION_MUTATION_METHODS,
   HARDWARE_HEX_RAWS,
   HARDWARE_MAGIC_NUMBERS,
@@ -10,6 +11,7 @@ import {
   LAYER_ALLOW_MAP,
   MODULE_BOOT_ALLOWLIST,
   MUTATING_ARRAY_METHODS,
+  OOP_CLASS_ALLOWLIST,
   TIMER_REF_ALLOWLIST,
   USER_FACING_CALLS,
 } from './constants.mjs';
@@ -99,7 +101,7 @@ const noLetOrMutation = {
     const info = getFileInfo(context);
     if (!info.inSrc || info.isTest) return {};
     const allowCollectionMutations =
-      info.layer === 'services' || TIMER_REF_ALLOWLIST.has(info.rel);
+      COLLECTION_MUTATION_ALLOWLIST.has(info.rel) || TIMER_REF_ALLOWLIST.has(info.rel);
 
     const reportLoop = node =>
       context.report({
@@ -153,6 +155,9 @@ const noLetOrMutation = {
         }
       },
       ClassDeclaration(node) {
+        if (OOP_CLASS_ALLOWLIST.has(info.rel)) {
+          return;
+        }
         context.report({
           node,
           message: 'OOP class declarations are forbidden; use pure functions, hooks, and immutable closures.',
@@ -216,8 +221,7 @@ const noGlobalStateOrSideEffects = {
   create(context) {
     const info = getFileInfo(context);
     if (!info.inSrc || info.isTest) return {};
-    const allowBrowserRead =
-      info.layer === 'services' || BROWSER_ADAPTER_ALLOWLIST.has(info.rel);
+    const allowBrowserRead = BROWSER_ADAPTER_ALLOWLIST.has(info.rel);
     const allowTopLevelBoot = MODULE_BOOT_ALLOWLIST.has(info.rel);
 
     return {

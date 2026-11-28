@@ -4,7 +4,6 @@
  * when running in Browser/Workbench Demo Mode or headless Vitest/Playwright suites.
  */
 
-import { logger } from '@/utils/logger';
 import { handleMockBenchExtensionsCommand } from './mockBenchExtensionsHandlers';
 import { handleMockCalibrationCommand } from './mockCalibrationHandlers';
 import { handleMockCryptoCommand } from './mockCryptoHandlers';
@@ -45,9 +44,7 @@ export async function handleMockCommand<T>(
     }
   }
 
-  logger.warn('MockIPC', `Unhandled command: ${cmd}`);
-  const emptyFallback: unknown = {};
-  return emptyFallback as T;
+  throw new Error(`Unhandled mock IPC command: ${cmd}`);
 }
 
 export function subscribeMockEventStream<T>(

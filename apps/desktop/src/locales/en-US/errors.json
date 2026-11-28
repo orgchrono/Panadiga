@@ -108,7 +108,12 @@
       "bleTxError": "Failed transmitting over BLE: {{reason}}",
       "noPortSelected": "No Pico USB CDC / OTG / BLE port selected for transmission.",
       "tauriUnavailable": "Native Tauri runtime unavailable for serial access to Pico.",
-      "cdcError": "CDC Error: {{reason}}"
+      "cdcError": "CDC Error: {{reason}}",
+      "blockedCommandAscii": "Command blocked: only single-line printable ASCII (max 192 chars) is permitted.",
+      "blockedCommandCatalog": "Command '{{head}}' blocked: outside Pico SSOT command catalog.",
+      "blockedCommandLethal": "BLOCKED: lethal AM34 MMIO register access (0xC000100C / 0xDC0F0000) is forbidden.",
+      "blockedCommandIpl": "BLOCKED (E05): write/erase targeting Layer 1 IPL SA0..SA10 is forbidden.",
+      "blockedCommandUpperNor": "BLOCKED: '{{head}}' requires explicit CONFIRM_UPPER_NOR confirmation token."
     },
     "hdd": {
       "formatSuccess": "Formatting Complete",
@@ -198,6 +203,7 @@
       "davisProbeComplete": "DAVIS IDE probe completed",
       "copiedSha": "SHA-256 digest copied to clipboard",
       "validationBlocked": "Pipeline preflight or form validation failed",
+      "localNorRequired": "Select or enter a local NOR .bin backup path (or capture via Pico) before repairing.",
       "nvramPortRequired": "Select or enter the Pico serial port (e.g. COM10 / /dev/ttyACM0) before starting.",
       "panamon1CleanDone": "NVRAM SA134..SA141 cleared (0xFF verified)"
     }

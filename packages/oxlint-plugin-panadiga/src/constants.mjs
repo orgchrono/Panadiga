@@ -27,8 +27,20 @@ export const BROWSER_ADAPTER_ALLOWLIST = new Set([
   'store/storage.ts',
   'config/platform.ts',
   'hooks/usePointerDrag.ts',
+  'services/hostBridge.ts',
+  'services/browserActions.ts',
   'main.tsx',
 ]);
+
+export const COLLECTION_MUTATION_ALLOWLIST = new Set([
+  'services/ipc.ts',
+  'services/bleService.ts',
+  'services/benchStreamService.ts',
+]);
+
+export const FACTORY_LET_ALLOWLIST = new Set(['utils/logger.ts']);
+
+export const OOP_CLASS_ALLOWLIST = new Set(['components/ui/error-boundary.tsx']);
 
 export const MODULE_BOOT_ALLOWLIST = new Set(['main.tsx', 'i18n/i18n.ts']);
 
@@ -55,6 +67,8 @@ export const USER_FACING_CALLS = new Set([
   'setPackError',
   'setUnpackError',
   'setFormError',
+  'setBarrierError',
+  'setStatusMessage',
 ]);
 
 export const HARDWARE_MAGIC_NUMBERS = new Set([

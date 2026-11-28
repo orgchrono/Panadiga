@@ -164,6 +164,8 @@ pub async fn pico_execute_diagnostic(
             if let Some(diag_vdd) = result.vdd_volts
                 && status.vdd_volts <= VDD_ZERO_EPSILON_VOLTS
                 && diag_vdd > VDD_ZERO_EPSILON_VOLTS
+                && status.rail.nsw5v_high != Some(false)
+                && status.rail.fault_latch != Some(true)
             {
                 status.vdd_volts = diag_vdd;
                 status.target_powered =

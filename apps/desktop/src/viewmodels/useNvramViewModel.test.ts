@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import * as storageCryptoService from '@/services/storageCryptoService';
 import { clearLiveNvramCapture, ingestP7501DumpOutput } from '@/store/nvramCaptureBridge';
 import { useNvramViewModel } from './useNvramViewModel';
 
@@ -138,5 +139,25 @@ describe('useNvramViewModel MVVM Test', () => {
     });
     expect(result.current.patchSuccess).toBe(true);
     expect(result.current.report?.output_file).toBe('nor.patched.bin');
+  });
+
+  it('does not auto-fetch analyzeFlashDump on every customInputPath keystroke until refresh() is triggered', async () => {
+    const analyzeSpy = vi.spyOn(storageCryptoService, 'analyzeFlashDump');
+    const { result } = await renderReadyNvramHook();
+    expect(analyzeSpy).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.setCustomInputPath('backups/typed_char_1.bin');
+    });
+    act(() => {
+      result.current.setCustomInputPath('backups/typed_char_2.bin');
+    });
+    expect(analyzeSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(analyzeSpy).toHaveBeenCalledTimes(2);
+    expect(analyzeSpy).toHaveBeenLastCalledWith('backups/typed_char_2.bin');
   });
 });

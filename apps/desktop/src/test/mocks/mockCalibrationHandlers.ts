@@ -71,7 +71,11 @@ export function handleMockCalibrationCommand(
         ? passRaw
         : 'av_passthrough';
       const tvRaw = readStringProp(req, 'tvStandard') ?? 'ntsc';
-      const cowOut = readStringProp(req, 'outputMainPath') ?? 'unbrick_out/MAIN3410PQ_STANDALONE_TBC.bin';
+      const inputMain = readStringProp(req, 'inputMainPath')?.trim() ?? '';
+      const outputMain = readStringProp(req, 'outputMainPath')?.trim() ?? '';
+      if (inputMain && !outputMain) {
+        throw new Error('outputMainPath obrigatório ao informar inputMainPath (CoW estrito).');
+      }
 
       const response: ApplyMainTbcBypassesResponse = {
         appliancePlan: {
@@ -92,15 +96,17 @@ export function handleMockCalibrationCommand(
             },
           ],
         },
-        mainPatchReport: {
-          file_size: MOCK_MAIN_BINARY_SIZE,
-          expected_size_match: true,
-          detected_mode: passMode.toUpperCase(),
-          sites: [],
-          output_path: cowOut,
-          applied_mode: passMode.toUpperCase(),
-        },
-        cowOutputPath: cowOut,
+        mainPatchReport: inputMain
+          ? {
+              file_size: MOCK_MAIN_BINARY_SIZE,
+              expected_size_match: true,
+              detected_mode: passMode.toUpperCase(),
+              sites: [],
+              output_path: outputMain,
+              applied_mode: passMode.toUpperCase(),
+            }
+          : null,
+        cowOutputPath: inputMain ? outputMain : null,
       };
       return response;
     }

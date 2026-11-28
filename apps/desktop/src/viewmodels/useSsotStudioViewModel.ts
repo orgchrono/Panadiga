@@ -155,7 +155,14 @@ export function useSsotStudioViewModel(): SsotStudioViewModel {
     try {
       const nextCfg = buildConfigWithContrast(contrastValue);
       const jsonPayload = JSON.stringify(nextCfg, null, 2);
-      const res = await saveSsotCustomConfig(jsonPayload, contractHashHex);
+      const check = await validateSsotCustomConfig(jsonPayload);
+      if (!check.valid) {
+        setValidationError(
+          check.errors.join(' | ') || 'BLOCKED: DigaOS SSOT validation rejected save request.',
+        );
+        return;
+      }
+      const res = await saveSsotCustomConfig(jsonPayload, check.contractHashHex);
       setConfig(nextCfg);
       setContractHashHex(res.contractHashHex);
       setSaveMessage(res.message);
@@ -164,7 +171,7 @@ export function useSsotStudioViewModel(): SsotStudioViewModel {
     } finally {
       setBusy(false);
     }
-  }, [buildConfigWithContrast, contractHashHex, contrastValue]);
+  }, [buildConfigWithContrast, contrastValue]);
 
   return {
     config,

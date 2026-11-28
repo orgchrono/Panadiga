@@ -436,6 +436,18 @@ export interface MainBgoRetargetAnchors {
   readonly cave_va: string;
 }
 
+export interface ProgBgoUnbrickSpec {
+  readonly base_va: string;
+  readonly expected_size: number;
+  readonly nfrom_format_va: string;
+  readonly panamon1_entry_va: string;
+  readonly bgo_sum_site: BinaryPatchSiteSpec;
+  readonly devinfo_site: BinaryPatchSiteSpec;
+  readonly bgo_init_call_site: BinaryPatchSiteSpec;
+  readonly bgo_fail_hook_autoformat_site: BinaryPatchSiteSpec;
+  readonly bgo_fail_hook_monitor_site: BinaryPatchSiteSpec;
+}
+
 export interface MainBuildSpec {
   readonly build_id: string;
   readonly slot_name: string;
@@ -451,6 +463,7 @@ export interface MainBuildSpec {
   readonly native_bgo_flash_base_va?: string | null;
   readonly supports_bgo_retarget_to?: readonly string[];
   readonly bgo_retarget_anchors?: MainBgoRetargetAnchors | null;
+  readonly fmu_devinfo_site?: BinaryPatchSiteSpec | null;
   readonly sata_bridge_reset_spec?: SataBridgeResetSpec | null;
   readonly av_passthrough_sites?: readonly BinaryPatchSiteSpec[];
   readonly region_localization_sites?: readonly BinaryPatchSiteSpec[];
@@ -478,6 +491,7 @@ export interface FirmwareTrainProfile {
   readonly pana_rebuild_recipe?: PanaRebuildRecipe | null;
   readonly bgo_retarget_spec?: ProgBgoRetargetSpec | null;
   readonly bgo_native_spec?: ProgBgoNativeSpec | null;
+  readonly prog_bgo_unbrick_spec?: ProgBgoUnbrickSpec | null;
   readonly prog_sata_bridge_reset_spec?: SataBridgeResetSpec | null;
   readonly nor_loader_sata_bridge_reset_spec?: NorLoaderSataBridgeResetSpec | null;
   readonly hdd_autoboot_spec?: HddAutobootSpec | null;

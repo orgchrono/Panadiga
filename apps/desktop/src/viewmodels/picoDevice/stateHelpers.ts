@@ -105,3 +105,39 @@ export function classifyVoltageAlert(vddVolts: number): VoltageAlertLevel {
   }
   return 'ok';
 }
+
+const PICO_STATUS_COMPARE_KEYS: ReadonlyArray<keyof PicoDeviceStatus> = [
+  'connected',
+  'port',
+  'baudRate',
+  'vdd_volts',
+  'target_powered',
+  'breakin_mode',
+  'core_state',
+  'bus_freq_hz',
+  'firmware_version',
+  'chip_id',
+  'total_probes',
+  'hits_detected',
+  'open_bus_high',
+  'open_bus_low',
+  'ram_loader_injected',
+  'last_keepalive',
+  'nsw5v_high',
+  'fault_latch',
+  'dropouts',
+  'wdt_active',
+  'wdt_timeout_ms',
+  'wdt_recoveries',
+  'wdt_reboot_src',
+  'wdt_fault_stage',
+  'wdt_last_cmd',
+];
+
+export function isSamePicoDeviceStatus(
+  prev: PicoDeviceStatus | null,
+  next: PicoDeviceStatus,
+): boolean {
+  if (!prev) return false;
+  return PICO_STATUS_COMPARE_KEYS.every(key => prev[key] === next[key]);
+}

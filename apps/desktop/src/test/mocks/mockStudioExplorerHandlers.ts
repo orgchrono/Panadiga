@@ -18,12 +18,23 @@ import type {
   SsotStudioValidationResult,
 } from '@/services/ssotStudioService';
 import { readBooleanProp, readNumberProp, readStringProp } from '@/utils/typeGuards';
+import { verifyAndConsumeMockNonce } from './mockBenchExtensionsHandlers';
 import { readMockRequest } from './mockEventBus';
 
 interface UndoMockEntry {
   readonly addr: number;
   readonly before: readonly number[];
   readonly after: readonly number[];
+}
+
+function computeFnv1a32NormalizedHex(raw: string): string {
+  const bytes = new TextEncoder().encode(raw);
+  let hash = 0x811c_9dc5;
+  for (const b of bytes) {
+    if (b === 0x0d) continue;
+    hash = Math.imul(hash ^ b, 0x0100_0193) >>> 0;
+  }
+  return `0x${hash.toString(16).toUpperCase().padStart(8, '0')}`;
 }
 
 const mockStudioState: { config: DigaOsConfigSpec; hashHex: string } = {
@@ -71,6 +82,7 @@ function validateConfigJson(raw: string): {
   readonly valid: boolean;
   readonly errors: readonly string[];
   readonly parsed?: DigaOsConfigSpec;
+  readonly hashHex?: string;
 } {
   try {
     const parsed = JSON.parse(raw) as DigaOsConfigSpec;
@@ -83,7 +95,8 @@ function validateConfigJson(raw: string): {
         }
       }
     }
-    return { valid: true, errors: [], parsed };
+    const pretty = `${JSON.stringify(parsed, null, 2)}\n`;
+    return { valid: true, errors: [], parsed, hashHex: computeFnv1a32NormalizedHex(pretty) };
   } catch (err) {
     return { valid: false, errors: [String(err)] };
   }
@@ -109,11 +122,12 @@ export function handleMockStudioExplorerCommand(
     case 'ssot_studio_validate_config': {
       const raw = readStringProp(req, 'configJson') ?? '{}';
       const checked = validateConfigJson(raw);
+      const effectiveHashHex = checked.hashHex ?? mockStudioState.hashHex;
       const res: SsotStudioValidationResult = {
         valid: checked.valid,
         errors: checked.errors,
-        contractHash: Number.parseInt(mockStudioState.hashHex.replace(/^0x/i, ''), 16),
-        contractHashHex: mockStudioState.hashHex,
+        contractHash: Number.parseInt(effectiveHashHex.replace(/^0x/i, ''), 16),
+        contractHashHex: effectiveHashHex,
       };
       return res;
     }
@@ -121,10 +135,17 @@ export function handleMockStudioExplorerCommand(
     case 'ssot_studio_save_custom_config': {
       const raw = readStringProp(req, 'configJson') ?? '{}';
       const checked = validateConfigJson(raw);
-      if (!checked.valid || !checked.parsed) {
+      if (!checked.valid || !checked.parsed || !checked.hashHex) {
         throw new Error(checked.errors.join('; '));
       }
+      verifyAndConsumeMockNonce(
+        readStringProp(req, 'nonceId'),
+        'ram_probe',
+        'digaos_ssot',
+        checked.hashHex,
+      );
       mockStudioState.config = checked.parsed;
+      mockStudioState.hashHex = checked.hashHex;
       const saved: SsotStudioSaveResult = {
         saved: true,
         contractHash: Number.parseInt(mockStudioState.hashHex.replace(/^0x/i, ''), 16),
@@ -193,7 +214,8 @@ export function handleMockStudioExplorerCommand(
         throw new Error('Explicit volatile confirmation required.');
       }
       const addrStr = readStringProp(req, 'addrHex') ?? '0x570DF34A';
-      const patchHex = (readStringProp(req, 'patchHex') ?? '40F0').replace(/^0x/i, '').replace(/[\s_]/g, '');
+      const rawPatchInput = (readStringProp(req, 'patchHex') ?? '40F0').trim().toUpperCase() || '00';
+      const patchHex = rawPatchInput.replace(/^0x/i, '').replace(/[\s_]/g, '');
       const addr = Number.parseInt(addrStr.replace(/^0x/i, ''), 16);
       const afterBytes: number[] = [];
       for (let i = 0; i < patchHex.length; i += 2) {
@@ -203,6 +225,12 @@ export function handleMockStudioExplorerCommand(
       if (!barrier.allowed) {
         throw new Error(barrier.reason);
       }
+      verifyAndConsumeMockNonce(
+        readStringProp(req, 'nonceId'),
+        'ram_probe',
+        barrier.normalizedAddrHex,
+        rawPatchInput,
+      );
       const beforeBytes = afterBytes.map((_, idx) => (idx === 0 ? 0xf0 : 0xfc));
       mockSiliconUndoStack.push({ addr, before: beforeBytes, after: afterBytes });
       const changes: VolatileDiffEntry[] = afterBytes.map((afterVal, idx) => ({
@@ -221,6 +249,12 @@ export function handleMockStudioExplorerCommand(
     }
 
     case 'silicon_explorer_rollback': {
+      verifyAndConsumeMockNonce(
+        readStringProp(req, 'nonceId'),
+        'ram_probe',
+        'ndb_rollback',
+        'reverse_undo',
+      );
       const popped = mockSiliconUndoStack.splice(0, mockSiliconUndoStack.length);
       const restoredBytes = popped.reduce((sum, entry) => sum + entry.before.length, 0) || 2;
       const report: RollbackReport = {

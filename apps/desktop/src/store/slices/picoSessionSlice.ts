@@ -5,7 +5,12 @@
 
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { GDB_DEFAULT_LISTEN_ADDR, PICO_DEFAULT_BAUD_RATE } from '@/constants';
-import type { PicoDeviceStatus, PicoDiagnosticResult, SerialLogEntry } from '@/models';
+import type {
+  PicoBenchSectionFilter,
+  PicoDeviceStatus,
+  PicoDiagnosticResult,
+  SerialLogEntry,
+} from '@/models';
 
 export const DEFAULT_DISCONNECTED_SESSION_STATUS: PicoDeviceStatus = Object.freeze({
   connected: false,
@@ -49,6 +54,7 @@ export interface PicoSessionState {
   readonly sc0Active: boolean;
   readonly queuedCommandRequest: QueuedPicoCommandRequest | null;
   readonly queuedSerialLine: QueuedPicoSerialLine | null;
+  readonly sectionFilter: PicoBenchSectionFilter;
 }
 
 const initialState: PicoSessionState = {
@@ -63,6 +69,7 @@ const initialState: PicoSessionState = {
   sc0Active: false,
   queuedCommandRequest: null,
   queuedSerialLine: null,
+  sectionFilter: 'all',
 };
 
 const picoSessionSlice = createSlice({
@@ -106,6 +113,9 @@ const picoSessionSlice = createSlice({
     setQueuedPicoSerialLine(state, action: PayloadAction<QueuedPicoSerialLine | null>) {
       return { ...state, queuedSerialLine: action.payload };
     },
+    setPicoSectionFilter(state, action: PayloadAction<PicoBenchSectionFilter>) {
+      return { ...state, sectionFilter: action.payload };
+    },
   },
 });
 
@@ -120,5 +130,6 @@ export const {
   setPicoSessionSc0Status,
   setQueuedPicoCommandRequest,
   setQueuedPicoSerialLine,
+  setPicoSectionFilter,
 } = picoSessionSlice.actions;
 export const picoSessionReducer = picoSessionSlice.reducer;

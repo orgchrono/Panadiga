@@ -73,9 +73,10 @@ export const PicoDiagnosticsStudio: React.FC<PicoDiagnosticsStudioProps> = ({
 }) => {
   const { t } = useTranslation();
   const [argMap, setArgMap] = useState<Record<string, string>>({});
-  const [activeTab, setActiveTab] = useState<string>(selectedCategory);
+  const [memoryTabActive, setMemoryTabActive] = useState<boolean>(false);
   const [inspectedResult, setInspectedResult] = useState<PicoDiagnosticResult | null>(null);
 
+  const activeTab = memoryTabActive ? 'memory' : selectedCategory;
   const activeResult = inspectedResult ?? latestResult;
   const isBusy = runningCommandId !== null;
 
@@ -117,8 +118,12 @@ export const PicoDiagnosticsStudio: React.FC<PicoDiagnosticsStudioProps> = ({
       <Tabs
         value={activeTab}
         onValueChange={val => {
-          setActiveTab(val);
+          if (val === 'memory') {
+            setMemoryTabActive(true);
+            return;
+          }
           if (isPicoCommandCategory(val)) {
+            setMemoryTabActive(false);
             onSelectCategory(val);
           }
         }}

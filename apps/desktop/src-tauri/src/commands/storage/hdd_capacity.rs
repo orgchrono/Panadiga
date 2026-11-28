@@ -1,7 +1,5 @@
 //! Tauri IPC commands for physical drive discovery, guarded MEIHDFS writing, and HDD capacity unlocking.
 
-use std::path::Path;
-
 use crate::commands::constants::{
     CANDIDATE_HDD_IMAGE_PATHS, CANDIDATE_MAIN_CAPACITY_PATHS, DEFAULT_HDD_IMAGE_PATH,
 };
@@ -150,8 +148,8 @@ pub fn inspect_hdd_capacity_patch(
     input_path: Option<String>,
 ) -> IpcResult<panadiga_core::hdd::MainCapacityInspectionReport> {
     let resolved = resolve_default_main_capacity_path(input_path);
-    panadiga_core::hdd::inspect_main_hdd_capacity(Path::new(&resolved))
-        .map_err(PanadigaIpcError::from)
+    let safe_in = crate::commands::frm_pack::resolve_safe_read_path(&resolved)?;
+    panadiga_core::hdd::inspect_main_hdd_capacity(&safe_in).map_err(PanadigaIpcError::from)
 }
 
 /// Applies a dynamic or fixed GB HDD capacity patch (`src/hdd_cmd.c` + EXTRHEAD repack + optional TBC passthrough).
@@ -164,19 +162,47 @@ pub fn apply_hdd_capacity_patch(
     passthrough_mode: Option<String>,
 ) -> IpcResult<panadiga_core::hdd::MainCapacityPatchReport> {
     let in_str = resolve_default_main_capacity_path(input_path);
-    let in_p = Path::new(&in_str);
-    let out_p = output_path
-        .filter(|s| !s.trim().is_empty())
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            panadiga_core::hdd::default_capacity_patched_output_path(in_p, &mode, target_gb)
-        });
+    let in_p = crate::commands::frm_pack::resolve_safe_read_path(&in_str)?;
+    let out_p = match output_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => crate::commands::frm_pack::resolve_write_path(raw)?,
+        None => {
+            let def =
+                panadiga_core::hdd::default_capacity_patched_output_path(&in_p, &mode, target_gb);
+            crate::commands::frm_pack::resolve_write_path(&def.to_string_lossy())?
+        }
+    };
     panadiga_core::hdd::patch_main_hdd_capacity_with_passthrough(
-        in_p,
+        &in_p,
         &out_p,
         &mode,
         target_gb,
         passthrough_mode.as_deref(),
     )
     .map_err(PanadigaIpcError::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hdd_capacity_patch_rejects_path_traversal_and_system_writes() {
+        assert!(
+            apply_hdd_capacity_patch(
+                Some("firmware_and_images/MAIN3410PQ.bin".into()),
+                Some("../escape_capacity.bin".into()),
+                "dynamic".into(),
+                None,
+                None,
+            )
+            .is_err()
+        );
+
+        assert!(inspect_hdd_capacity_patch(Some("../secret.bin".into())).is_err());
+        assert!(inspect_hdd_capacity_patch(Some(r"\\.\PhysicalDrive0".into())).is_err());
+    }
 }

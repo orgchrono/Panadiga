@@ -44,6 +44,7 @@ const SONNER_DISPATCH: Record<
 const ToastTimerContext = createContext<ToastTimerRegistry | null>(null);
 
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const activeTheme = useAppSelector(state => state.workbench.accessibility.theme);
   const activeTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const cancel = useCallback((id: string) => {
@@ -86,7 +87,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     <ToastTimerContext.Provider value={registry}>
       {children}
       <Toaster
-        theme="dark"
+        theme={activeTheme === 'daylight-bench' ? 'light' : 'dark'}
         position="bottom-right"
         richColors
         closeButton

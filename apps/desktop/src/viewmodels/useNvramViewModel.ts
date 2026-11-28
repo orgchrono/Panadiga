@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AM34_NVRAM_BASE_ADDR, AM34_NVRAM_WORD_COUNT_16BIT } from '@/constants';
 import { useToast } from '@/context/ToastContext';
+import { useAbortSlot } from '@/hooks/useAbortSlot';
 import { translate } from '@/i18n/useTranslation';
 import type { FlashSectorInfo, NvramCleanReport } from '@/models';
 import {
@@ -26,68 +27,78 @@ const SECTOR_FILTER_PREDICATES: Readonly<Record<string, (s: FlashSectorInfo) => 
     os: (sector) => sector.sector_type === 'os_firmware',
   });
 
+function pickDefaultSector(sectors: readonly FlashSectorInfo[]): FlashSectorInfo | null {
+  return (
+    sectors.find((sector) => sector.is_corrupted_area) ??
+    sectors.find((sector) => sector.sector_type === 'nvram_microsector') ??
+    sectors[0] ??
+    null
+  );
+}
+
 export function useNvramViewModel() {
   const { showToast } = useToast();
+  const { acquire, release } = useAbortSlot();
   const liveCapture = useAppSelector((state) => state.nvramCapture.latestCapture);
-  const [report, setReport] = useState<NvramCleanReport | null>(() => liveCapture?.report ?? null);
-  const [sectorMap, setSectorMap] = useState<FlashSectorInfo[]>(() =>
-    liveCapture?.report ? buildSectorMapFromReport(liveCapture.report) : [],
-  );
-  const [selectedSector, setSelectedSector] = useState<FlashSectorInfo | null>(null);
+  const [fileReport, setFileReport] = useState<NvramCleanReport | null>(null);
+  const [manualSelectedSector, setSelectedSector] = useState<FlashSectorInfo | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [capturingLive, setCapturingLive] = useState<boolean>(false);
   const [cleaning, setCleaning] = useState<boolean>(false);
-  const [cleanSuccess, setCleanSuccess] = useState<boolean>(false);
+  const [fileCleanSuccess, setCleanSuccess] = useState<boolean>(false);
   const [filterType, setFilterType] = useState<string>('all');
   const [error, setError] = useState<string | null>(null);
   const [patching, setPatching] = useState<boolean>(false);
   const [patchSuccess, setPatchSuccess] = useState<boolean>(false);
   const [patchError, setPatchError] = useState<string | null>(null);
+  const [customInputPath, setCustomInputPath] = useState<string>('');
 
-  const applyReportState = useCallback((nextReport: NvramCleanReport) => {
-    setReport(nextReport);
-    const dynamicSectors = buildSectorMapFromReport(nextReport);
-    setSectorMap(dynamicSectors);
-    const isCleaned = nextReport.nvram_non_ff_bytes === 0;
-    setCleanSuccess(isCleaned);
-    emitNvramCleanedEvent(isCleaned);
-
-    const firstCorrupted = dynamicSectors.find((sector) => sector.is_corrupted_area);
-    const firstMicro = dynamicSectors.find((sector) => sector.sector_type === 'nvram_microsector');
-    setSelectedSector(firstCorrupted ?? firstMicro ?? dynamicSectors[0] ?? null);
-  }, []);
-
-  useEffect(() => {
-    const captureReport = liveCapture?.report;
-    if (!captureReport) return undefined;
-    const controller = new AbortController();
-    void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) {
-        applyReportState(captureReport);
-        setError(null);
-      }
-    });
-    return () => controller.abort();
-  }, [liveCapture, applyReportState]);
-
-  const loadAnalysis = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await analyzeFlashDump();
-      if (!getLatestLiveNvramCapture()) {
-        applyReportState(data);
-      }
-    } catch (err) {
-      if (!getLatestLiveNvramCapture()) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setError(msg);
-        logger.error('NvramViewModel', 'Failed analyzing flash dump', err);
-      }
-    } finally {
-      setLoading(false);
+  const report = useMemo(() => liveCapture?.report ?? fileReport, [liveCapture, fileReport]);
+  const sectorMap = useMemo(() => (report ? buildSectorMapFromReport(report) : []), [report]);
+  const selectedSector = useMemo(() => {
+    if (
+      manualSelectedSector &&
+      sectorMap.some((sector) => sector.index === manualSelectedSector.index)
+    ) {
+      return manualSelectedSector;
     }
-  }, [applyReportState]);
+    return pickDefaultSector(sectorMap);
+  }, [manualSelectedSector, sectorMap]);
+  const cleanSuccess = useMemo(
+    () => (liveCapture ? liveCapture.report.nvram_non_ff_bytes === 0 : fileCleanSuccess),
+    [liveCapture, fileCleanSuccess],
+  );
+
+  const loadAnalysis = useCallback(
+    async (explicitPath?: string) => {
+      const controller = acquire();
+      setLoading(true);
+      setError(null);
+      const targetPath = (explicitPath ?? '').trim() || undefined;
+      try {
+        const data = await analyzeFlashDump(targetPath);
+        if (controller.signal.aborted) return;
+        setFileReport(data);
+        const isCleaned = data.nvram_non_ff_bytes === 0;
+        setCleanSuccess(isCleaned);
+        if (!getLatestLiveNvramCapture()) {
+          emitNvramCleanedEvent(isCleaned);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted && !getLatestLiveNvramCapture()) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setError(msg);
+          logger.error('NvramViewModel', 'Failed analyzing flash dump', err);
+        }
+      } finally {
+        release(controller);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [acquire, release],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -137,23 +148,17 @@ export function useNvramViewModel() {
 
   const clearLiveCaptureAndReload = useCallback(async () => {
     clearLiveNvramCapture();
-    await loadAnalysis();
-  }, [loadAnalysis]);
-
-  const applyFlashReport = useCallback((data: NvramCleanReport) => {
-    setReport(data);
-    const updatedSectors = buildSectorMapFromReport(data);
-    setSectorMap(updatedSectors);
-    const firstMicro = updatedSectors.find((sector) => sector.sector_type === 'nvram_microsector');
-    if (firstMicro) setSelectedSector(firstMicro);
-  }, []);
+    setCleanSuccess(false);
+    await loadAnalysis(customInputPath);
+  }, [customInputPath, loadAnalysis]);
 
   const executeSurgicalClean = useCallback(async () => {
     setCleaning(true);
     setError(null);
+    const cleanInput = customInputPath.trim() || undefined;
     try {
-      const data = await cleanNvramSurgical();
-      applyFlashReport(data);
+      const data = await cleanNvramSurgical(cleanInput ? { inputPath: cleanInput } : undefined);
+      setFileReport(data);
       setCleanSuccess(true);
       emitNvramCleanedEvent(true);
       showToast({
@@ -173,7 +178,7 @@ export function useNvramViewModel() {
     } finally {
       setCleaning(false);
     }
-  }, [applyFlashReport, showToast]);
+  }, [customInputPath, showToast]);
 
   const executeGuardedPatch = useCallback(
     async (params: {
@@ -208,7 +213,8 @@ export function useNvramViewModel() {
           nvramOffset: parsedOffset,
           patchHex,
         });
-        applyFlashReport(data);
+        setFileReport(data);
+        setCleanSuccess(data.nvram_non_ff_bytes === 0);
         setPatchSuccess(true);
         showToast({
           type: 'success',
@@ -232,7 +238,7 @@ export function useNvramViewModel() {
         setPatching(false);
       }
     },
-    [applyFlashReport, showToast],
+    [showToast],
   );
 
   const filteredSectors = useMemo(() => {
@@ -256,11 +262,13 @@ export function useNvramViewModel() {
     patchError,
     filterType,
     setFilterType,
-    error,
+    error: liveCapture ? null : error,
+    customInputPath,
+    setCustomInputPath,
     executeSurgicalClean,
     executeGuardedPatch,
     captureFromLivePico,
     clearLiveCapture: clearLiveCaptureAndReload,
-    refresh: loadAnalysis,
+    refresh: () => loadAnalysis(customInputPath),
   };
 }

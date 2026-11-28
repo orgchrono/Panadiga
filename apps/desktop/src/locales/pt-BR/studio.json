@@ -58,6 +58,11 @@
     "rollbackSummary": "Rollback reverso verificado={{clean}} | ops={{ops}} | bytes={{bytes}}",
     "barriersNote": "Barreiras Permanentes Fail-Closed: 0xC000100C, 0xDC0F0000..0xDC0F0FFF, BCU 0xD4004000 e NOR CS0 0x80000000..0x87FFFFFF.",
     "loadingPortsLabel": "Buscando portas seriais...",
-    "emptyDdReads": "Nenhuma leitura de palavra dd decodificada."
+    "emptyDdReads": "Nenhuma leitura de palavra dd decodificada.",
+    "statusReplayed": "Replay determinístico de {{source}} concluído.",
+    "statusLiveDd": "Captura dd ao vivo em {{addr}} ({{bytes}} B).",
+    "errConfirmVolatile": "Marque a confirmação de escrita volátil antes de enviar o patch.",
+    "statusAppliedDiff": "Diff aplicado ({{count}} bytes alterados) em {{addr}}.",
+    "statusRollbackClean": "Rollback verificado limpo: {{ops}} op(s) / {{bytes}} B revertidos em ordem reversa."
   }
 }

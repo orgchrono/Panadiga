@@ -27,7 +27,7 @@ export function useDavisProbeViewModel(options?: UseDavisProbeViewModelOptions) 
   const [drive, setDrive] = useState<DavisDriveSelector>('master');
   const [bootMode, setBootMode] = useState<'NORMAL' | 'PASSIVE'>('NORMAL');
 
-  const portName = portOverride ?? (options?.initialPort || 'COM10');
+  const portName = portOverride ?? (options?.initialPort ?? '');
 
   const subscribeProbe = useCallback(
     (onProgress: Parameters<NonNullable<Parameters<typeof usePipelineRunner>[0]['subscribeProgress']>>[0]) =>

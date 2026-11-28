@@ -68,7 +68,9 @@
       "importBodyPlaceholder": "Cole o conteúdo de Filetype: IR signals ou XML <irplus> aqui...",
       "exportXmlTitle": "XML .irplus Exportado",
       "defaultProfileDesc": "Perfil IR Panadiga",
-      "exportIrplusBtn": ".irplus XML"
+      "exportIrplusBtn": ".irplus XML",
+      "defaultImportedName": "Perfil Panasonic Importado",
+      "defaultCustomName": "Perfil Personalizado"
     },
     "editor": {
       "title": "Editar Botão do Controle",

@@ -18,30 +18,45 @@ use super::frm_pack::{resolve_safe_read_path, resolve_safe_write_dir};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct SdUnbrickKitRequestDto {
+    #[serde(alias = "outputDir")]
     pub output_dir: String,
+    #[serde(alias = "panaDvdPath")]
     pub pana_dvd_path: Option<String>,
+    #[serde(alias = "prog061Path")]
     pub prog061_path: Option<String>,
+    #[serde(alias = "mainPath")]
     pub main_path: Option<String>,
+    #[serde(alias = "drvPath")]
     pub drv_path: Option<String>,
+    #[serde(alias = "bgoMode")]
     pub bgo_mode: Option<String>,
+    #[serde(alias = "allowUnsafeAutoFormat")]
     pub allow_unsafe_auto_format: Option<bool>,
+    #[serde(alias = "mainPassthroughMode")]
     pub main_passthrough_mode: Option<String>,
+    #[serde(alias = "loaderProfile")]
     pub loader_profile: Option<String>,
+    #[serde(alias = "includePanaSd")]
     pub include_pana_sd: Option<bool>,
+    #[serde(alias = "unlockHddDynamic")]
     pub unlock_hdd_dynamic: Option<bool>,
+    #[serde(alias = "hddTargetGb")]
     pub hdd_target_gb: Option<u32>,
+    #[serde(alias = "writeExtractedSources")]
     pub write_extracted_sources: Option<bool>,
+    #[serde(alias = "expectedMainBuild")]
     pub expected_main_build: Option<String>,
+    #[serde(alias = "allowTargetMismatch")]
     pub allow_target_mismatch: Option<bool>,
-    #[serde(default)]
+    #[serde(default, alias = "sataBridgeResetFix")]
     pub sata_bridge_reset_fix: Option<bool>,
-    #[serde(default)]
+    #[serde(default, alias = "sataHddAutoboot")]
     pub sata_hdd_autoboot: Option<bool>,
-    #[serde(default)]
+    #[serde(default, alias = "mainBgoRetarget")]
     pub main_bgo_retarget: Option<bool>,
-    #[serde(default)]
+    #[serde(default, alias = "norAutobootCapsule")]
     pub nor_autoboot_capsule: Option<bool>,
-    #[serde(default)]
+    #[serde(default, alias = "m6930lbLocalization")]
     pub m6930lb_localization: Option<bool>,
 }
 
@@ -49,10 +64,15 @@ pub struct SdUnbrickKitRequestDto {
 #[serde(rename_all = "camelCase")]
 pub struct CommonMediaKitDto {
     pub model: Option<String>,
+    #[serde(default, alias = "loader_profile")]
     pub loader_profile: Option<String>,
+    #[serde(default, alias = "digadiag_path")]
     pub digadiag_path: Option<String>,
+    #[serde(default, alias = "pana_dvd_path")]
     pub pana_dvd_path: Option<String>,
+    #[serde(default, alias = "cleanroom_only")]
     pub cleanroom_only: Option<bool>,
+    #[serde(default, alias = "session_id")]
     pub session_id: Option<String>,
 }
 
@@ -216,5 +236,37 @@ mod tests {
         assert!(!raw.wrapped);
 
         assert!(resolve_dir_target("   ").is_err());
+    }
+
+    #[test]
+    fn sd_unbrick_kit_dto_accepts_both_snake_and_camel_case() {
+        let camel: SdUnbrickKitRequestDto = serde_json::from_str(
+            r#"{
+                "outputDir": "out_sd",
+                "panaDvdPath": "PANA_DVD.FRM",
+                "bgoMode": "bypass",
+                "mainPassthroughMode": "av_passthrough",
+                "loaderProfile": "ver061",
+                "includePanaSd": true,
+                "unlockHddDynamic": true,
+                "hddTargetGb": 250
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(camel.output_dir, "out_sd");
+        assert_eq!(camel.pana_dvd_path.as_deref(), Some("PANA_DVD.FRM"));
+        assert_eq!(camel.hdd_target_gb, Some(250));
+
+        let snake: SdUnbrickKitRequestDto = serde_json::from_str(
+            r#"{
+                "output_dir": "out_sd",
+                "pana_dvd_path": "PANA_DVD.FRM",
+                "bgo_mode": "bypass",
+                "hdd_target_gb": 250
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(snake.output_dir, "out_sd");
+        assert_eq!(snake.hdd_target_gb, Some(250));
     }
 }

@@ -185,7 +185,10 @@
       "chip2mb": "Spansion S29AL016J NOR Flash (2 MB / 16 Mbit)",
       "chip4mb": "Spansion S29JL032H NOR Flash (4 MB / 32 Mbit)",
       "chip8mb": "Spansion S29JL064H NOR Flash (8 MB / 64 Mbit)",
-      "chip16mb": "Spansion S29GL128P NOR Flash (16 MB / 128 Mbit)"
+      "chip16mb": "Spansion S29GL128P NOR Flash (16 MB / 128 Mbit)",
+      "pathLabel": "Arquivo de Backup NOR (.bin — Opcional)",
+      "pathPlaceholder": "Ex: firmware_and_images/spansion_s29jl064h_dump.bin (vazio = padrão)",
+      "loadFileBtn": "Analisar Arquivo"
     },
     "topBanner": {
       "title": "LIMPEZA CIRÚRGICA U99 CONCLUÍDA COM SUCESSO!",

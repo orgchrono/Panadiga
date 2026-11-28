@@ -15,8 +15,17 @@ export function handleMockCryptoCommand(
 ): unknown | undefined {
   switch (cmd) {
     case 'clean_nvram':
-    case 'analyze_flash_dump':
-      return mockNvramCleanReport;
+    case 'analyze_flash_dump': {
+      const customPath = String(args?.inputPath ?? args?.input_path ?? '').trim();
+      const customOut = String(args?.outputPath ?? args?.output_path ?? '').trim();
+      return customPath || customOut
+        ? {
+            ...mockNvramCleanReport,
+            ...(customPath ? { input_file: customPath } : {}),
+            ...(customOut ? { output_file: customOut } : {}),
+          }
+        : mockNvramCleanReport;
+    }
     case 'patch_nvram_command': {
       const inputPath = String(args?.inputPath ?? args?.input_path ?? '').trim();
       const outputPath = String(args?.outputPath ?? args?.output_path ?? '').trim();

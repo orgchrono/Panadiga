@@ -1,13 +1,24 @@
 import React from 'react';
-import { ArrowRight, Globe, Layers, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowRight, Globe, Layers, ShieldCheck, SunMoon, Type, Wrench } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import { useTranslation } from '@/i18n/useTranslation';
+import type { FontScaleMode, WorkbenchTheme } from '@/types/workbench';
 
 export interface ExpressHeaderProps {
+  readonly fontScale?: FontScaleMode;
+  readonly onToggleFontScale?: () => void;
+  readonly theme?: WorkbenchTheme;
+  readonly onToggleTheme?: () => void;
   readonly onEnterEngineering: () => void;
 }
 
-export const ExpressHeader: React.FC<ExpressHeaderProps> = ({ onEnterEngineering }) => {
+export const ExpressHeader: React.FC<ExpressHeaderProps> = ({
+  fontScale = 'normal',
+  onToggleFontScale,
+  theme = 'dark-lab',
+  onToggleTheme,
+  onEnterEngineering,
+}) => {
   const { t, locale, setLocale } = useTranslation();
 
   return (
@@ -34,7 +45,47 @@ export const ExpressHeader: React.FC<ExpressHeaderProps> = ({ onEnterEngineering
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {onToggleFontScale && (
+          <Button
+            type="button"
+            variant={fontScale === 'large' ? 'emerald' : 'outline'}
+            size="sm"
+            data-testid="express-font-scale-toggle"
+            onClick={onToggleFontScale}
+            className="h-8 px-2 text-xs font-mono gap-1 border-slate-700 bg-bench-950"
+            title={t('express.header.fontToggleTitle')}
+            aria-label={t('express.header.fontToggleTitle')}
+          >
+            <Type className="w-3.5 h-3.5" />
+            <span>
+              {fontScale === 'large'
+                ? t('express.header.fontLargeLabel')
+                : t('express.header.fontNormalLabel')}
+            </span>
+          </Button>
+        )}
+
+        {onToggleTheme && (
+          <Button
+            type="button"
+            variant={theme === 'daylight-bench' ? 'default' : 'outline'}
+            size="sm"
+            data-testid="express-theme-toggle"
+            onClick={onToggleTheme}
+            className="h-8 px-2 text-xs font-mono gap-1 border-slate-700 bg-bench-950"
+            title={t('express.header.themeToggleTitle')}
+            aria-label={t('express.header.themeToggleTitle')}
+          >
+            <SunMoon className="w-3.5 h-3.5 text-amber-400" />
+            <span>
+              {theme === 'daylight-bench'
+                ? t('express.header.themeLightLabel')
+                : t('express.header.themeDarkLabel')}
+            </span>
+          </Button>
+        )}
+
         <Button
           type="button"
           variant="outline"

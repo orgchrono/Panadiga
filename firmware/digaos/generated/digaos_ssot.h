@@ -8,9 +8,9 @@
 #include <stdint.h>
 
 #define DIGAOS_PROMPT "DIGAOS>"
-#define DIGAOS_SSOT_CONTRACT_HASH              0x13699089UL
+#define DIGAOS_SSOT_CONTRACT_HASH              0x8B2A9983UL
 #define DIGAOS_SSOT_CONTRACT_HASH_U32          0x8B6162D3UL
-#define DIGAOS_SSOT_CONTRACT_HASH_STR          "13699089"
+#define DIGAOS_SSOT_CONTRACT_HASH_STR          "8B2A9983"
 
 #define DIGAOS_SSOT_LETHAL_MMIO_START          0xC000100CUL
 #define DIGAOS_SSOT_LETHAL_MMIO_END            0xC0001010UL
@@ -114,7 +114,7 @@
 #define DIGAOS_SSOT_NOR_SBOX_OFF               0x00032580UL
 #define DIGAOS_SSOT_NOR_KEY_MAT_OFF            0x000355A8UL
 #define DIGAOS_SSOT_NOR_SATA_PATCH_OFF         0x0001AA40UL
-#define DIGAOS_SSOT_EH55LB_MAIN_ADLER32        0x2AE23489UL
+#define DIGAOS_SSOT_EH55LB_MAIN_ADLER32        0xD174348BUL
 #define DIGAOS_SSOT_AVDD_INTMASK0_OFF          0x00000402UL
 #define DIGAOS_SSOT_AVDD_INTMASK1_OFF          0x00000404UL
 #define DIGAOS_SSOT_AVDD_REAL_DACOUT1_OFF      0x00000558UL
@@ -135,7 +135,7 @@
 #define DIGAOS_SSOT_MEIHFS_MIN_DISK_LBA        0x00930E20UL
 #define DIGAOS_SSOT_MEIHFS_MAX_BLOCKS_2KB      0x3FFFFFFFUL
 
-#define DIGAOS_SSOT_MENU_ITEM_COUNT     23u
+#define DIGAOS_SSOT_MENU_ITEM_COUNT     25u
 #define DIGAOS_SSOT_MENU_COUNT          4u
 #define DIGAOS_SSOT_THEME_COUNT         3u
 #define DIGAOS_SSOT_POWER_PROFILE_COUNT 2u
@@ -200,5 +200,78 @@ extern const digaos_menu_t k_digaos_ssot_menus[DIGAOS_SSOT_MENU_COUNT];
 extern const digaos_theme_t k_digaos_ssot_themes[DIGAOS_SSOT_THEME_COUNT];
 extern const digaos_power_profile_t k_digaos_ssot_power_profiles[DIGAOS_SSOT_POWER_PROFILE_COUNT];
 extern const digaos_soc_target_t k_digaos_ssot_soc_targets[DIGAOS_SSOT_SOC_TARGET_COUNT];
+
+
+#define DIGAOS_SSOT_SOC_COUNT           12u
+#define DIGAOS_SSOT_NOR_LAYOUT_COUNT    4u
+#define DIGAOS_SSOT_BOARD_COUNT         31u
+#define DIGAOS_SSOT_TRAIN_COUNT         19u
+#define DIGAOS_SSOT_MODEL_COUNT         89u
+#define DIGAOS_SSOT_NONE_INDEX          0xFFFFu
+
+typedef struct digaos_soc_entry_s {
+    const char *id;
+    const char *part_number;
+    const char *core_ref;
+    uint32_t lethal_mmio0;
+    uint32_t uart_baud;
+    uint8_t nsw5v_hiz_only;
+} digaos_soc_entry_t;
+
+typedef struct digaos_nor_layout_entry_s {
+    const char *id;
+    const char *train_ref;
+    uint32_t flash_bytes;
+    uint32_t ipl_end_off;
+    uint32_t bgo_start_off;
+    uint16_t bgo_sector_count;
+    uint32_t nvram_start_off;
+    uint8_t has_main_xip;
+    uint8_t has_eemul;
+} digaos_nor_layout_entry_t;
+
+typedef struct digaos_board_entry_s {
+    const char *id;
+    const char *pcb_code;
+    const char *soc_id;
+    uint32_t flash_bytes;
+    uint8_t p7501_present;
+    uint8_t has_hdd;
+    uint8_t has_sd;
+} digaos_board_entry_t;
+
+typedef struct digaos_train_entry_s {
+    const char *id;
+    const char *soc_core_id;
+    const char *loader_version;
+    uint32_t prog_load_va;
+    uint32_t main_load_va;
+    uint32_t drv_load_va;
+    uint32_t digadiag_raw_bytes;
+    uint16_t main_build_count;
+    uint32_t bgo_uncached_base_va;
+    uint16_t bgo_sector_count;
+    uint16_t bgo_first_physical_sa;
+    uint32_t eemul_uncached_base_va;
+    uint8_t bgo_flags;
+} digaos_train_entry_t;
+
+typedef struct digaos_model_entry_s {
+    const char *model_id;
+    const char *series;
+    const char *region_suffix;
+    const char *hw_code;
+    uint16_t board_idx;
+    uint16_t train_idx;
+    uint16_t nor_layout_idx;
+    uint8_t board_tier;
+    uint8_t train_tier;
+} digaos_model_entry_t;
+
+extern const digaos_soc_entry_t k_digaos_ssot_socs[DIGAOS_SSOT_SOC_COUNT];
+extern const digaos_nor_layout_entry_t k_digaos_ssot_nor_layouts[DIGAOS_SSOT_NOR_LAYOUT_COUNT];
+extern const digaos_board_entry_t k_digaos_ssot_boards[DIGAOS_SSOT_BOARD_COUNT];
+extern const digaos_train_entry_t k_digaos_ssot_trains[DIGAOS_SSOT_TRAIN_COUNT];
+extern const digaos_model_entry_t k_digaos_ssot_models[DIGAOS_SSOT_MODEL_COUNT];
 
 #endif /* PANADIGA_DIGAOS_GENERATED_SSOT_H */

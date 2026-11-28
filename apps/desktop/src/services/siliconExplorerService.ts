@@ -3,64 +3,52 @@
  * @brief Typed Tauri 2 IPC client for Hot Bare-Metal Silicon Explorer (`ndb>` over PicoFW BRIDGE).
  */
 
+import { HEX32_PAD_WIDTH, MAX_U32_VALUE } from '@/constants';
+import type {
+  NdbBcuFault,
+  NdbDdResult,
+  NdbLogReplaySummary,
+  NdbWriteEcho,
+  RollbackReport,
+  SiliconAccessKind,
+  SiliconBarrierCheck,
+  SiliconEvidenceKind,
+  SiliconPatchWidth,
+  VolatileDiffEntry,
+  VolatileDiffReport,
+} from '@/models';
 import { mintOperationNonceId } from './benchStreamService';
 import { invokeCommand } from './ipc';
 
-export type SiliconEvidenceKind = 'volatile_patch' | 'video_osd_diag';
-export type SiliconAccessKind = 'read' | 'write';
-export type SiliconPatchWidth = 'u16' | 'bytes';
+export type {
+  NdbBcuFault,
+  NdbDdResult,
+  NdbLogReplaySummary,
+  NdbWriteEcho,
+  RollbackReport,
+  SiliconAccessKind,
+  SiliconBarrierCheck,
+  SiliconEvidenceKind,
+  SiliconPatchWidth,
+  VolatileDiffEntry,
+  VolatileDiffReport,
+};
 
-export interface NdbDdResult {
-  readonly base_va: number;
-  readonly words: readonly number[];
-  readonly bytes: readonly number[];
+const HEX_RADIX = 16;
+
+export function normalizeSiliconAddrHex(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^(?:0x)?[0-9a-fA-F]+$/.test(trimmed)) {
+    const parsed = Number.parseInt(trimmed.replace(/^0x/i, ''), HEX_RADIX);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= MAX_U32_VALUE) {
+      return `0x${(parsed >>> 0).toString(HEX_RADIX).toUpperCase().padStart(HEX32_PAD_WIDTH, '0')}`;
+    }
+  }
+  return trimmed.toUpperCase();
 }
 
-export interface NdbWriteEcho {
-  readonly addr: number;
-  readonly old_value: number;
-  readonly new_value: number;
-}
-
-export interface NdbBcuFault {
-  readonly bcberr_hex: string;
-  readonly fault_address: number;
-  readonly task_dump_count: number;
-}
-
-export interface VolatileDiffEntry {
-  readonly addr: number;
-  readonly before: number;
-  readonly after: number;
-}
-
-export interface NdbLogReplaySummary {
-  readonly source_name: string;
-  readonly dd_reads: readonly NdbDdResult[];
-  readonly write_echoes: readonly NdbWriteEcho[];
-  readonly bcu_fault: NdbBcuFault | null;
-  readonly standby_gate_tripped: boolean;
-  readonly standby_gate_reason: string | null;
-  readonly main3060np_osd_caveat: string | null;
-  readonly cleaned_preview: string;
-}
-
-export interface SiliconBarrierCheck {
-  readonly allowed: boolean;
-  readonly normalizedAddrHex: string;
-  readonly reason: string;
-}
-
-export interface VolatileDiffReport {
-  readonly changes: readonly VolatileDiffEntry[];
-  readonly before_snapshots: readonly NdbDdResult[];
-  readonly after_snapshots: readonly NdbDdResult[];
-}
-
-export interface RollbackReport {
-  readonly restored_ops: number;
-  readonly restored_bytes: number;
-  readonly verified_clean: boolean;
+export function normalizeSiliconPatchHex(raw: string): string {
+  return raw.trim().toUpperCase() || '00';
 }
 
 export const replaySiliconEvidenceLog = (
@@ -74,7 +62,7 @@ export const validateSiliconAddress = (
   accessKind: SiliconAccessKind,
 ): Promise<SiliconBarrierCheck> =>
   invokeCommand<SiliconBarrierCheck>('silicon_explorer_validate_address', {
-    addrHex,
+    addrHex: normalizeSiliconAddrHex(addrHex),
     byteLen,
     accessKind,
   });
@@ -95,7 +83,7 @@ export const captureSiliconLiveSnapshot = (
 ): Promise<NdbDdResult> =>
   invokeCommand<NdbDdResult>('silicon_explorer_live_snapshot', {
     portName,
-    addrHex,
+    addrHex: normalizeSiliconAddrHex(addrHex),
     byteLen,
   });
 
@@ -107,16 +95,18 @@ export async function applySiliconVolatilePatch(
   confirmVolatile: boolean,
   nonceId?: string,
 ): Promise<VolatileDiffReport> {
+  const canonicalAddrHex = normalizeSiliconAddrHex(addrHex);
+  const canonicalPatchHex = normalizeSiliconPatchHex(patchHex);
   const resolvedNonce = await mintOperationNonceId(
     'ram_probe',
-    addrHex.trim(),
-    patchHex.trim() || '00',
+    canonicalAddrHex,
+    canonicalPatchHex,
     nonceId,
   );
   return invokeCommand<VolatileDiffReport>('silicon_explorer_apply_volatile_patch', {
     portName,
-    addrHex,
-    patchHex,
+    addrHex: canonicalAddrHex,
+    patchHex: canonicalPatchHex,
     width,
     confirmVolatile,
     ...(resolvedNonce ? { nonceId: resolvedNonce } : {}),

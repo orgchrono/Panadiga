@@ -3,7 +3,6 @@
 #![forbid(unsafe_code)]
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 
@@ -22,12 +21,6 @@ use super::error::{IpcResult, PanadigaIpcError};
 use super::hardware::run_blocking;
 use super::hardware_diag::require_destructive_nonce;
 use super::ssot_studio::resolve_workspace_with_marker;
-
-static SILICON_UNDO_HISTORY: OnceLock<Mutex<Vec<VolatilePatchOp>>> = OnceLock::new();
-
-fn undo_history_mutex() -> &'static Mutex<Vec<VolatilePatchOp>> {
-    SILICON_UNDO_HISTORY.get_or_init(|| Mutex::new(Vec::new()))
-}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -202,7 +195,8 @@ pub async fn silicon_explorer_apply_volatile_patch(
     let addr = parse_u32_radix(&addr_hex).map_err(|e| {
         PanadigaIpcError::validation(format!("Invalid hex address '{addr_hex}': {e}"))
     })?;
-    let (template_op, byte_len) = decode_patch_hex_bytes(&patch_hex, &width)?;
+    let normalized_patch = patch_hex.trim().to_ascii_uppercase();
+    let (template_op, byte_len) = decode_patch_hex_bytes(&normalized_patch, &width)?;
     validate_ndb_access(addr, byte_len as usize, NdbAccessKind::Write)
         .map_err(|e| PanadigaIpcError::validation(e.to_string()))?;
 
@@ -212,7 +206,7 @@ pub async fn silicon_explorer_apply_volatile_patch(
         nonce_id.as_deref(),
         OpKind::RamProbe,
         &target_label,
-        &patch_hex,
+        &normalized_patch,
     )?;
 
     let op = VolatilePatchOp {
@@ -221,31 +215,32 @@ pub async fn silicon_explorer_apply_volatile_patch(
         bytes: template_op.bytes,
     };
 
+    let silicon_undo = state.silicon_undo.clone();
     run_blocking(move || {
         let report = with_live_ndb_session(&port_name, |s| {
             s.apply_patches_with_diff(std::slice::from_ref(&op))
         })?;
 
-        if let Ok(mut guard) = undo_history_mutex().lock() {
-            let before_bytes: Vec<u8> = report
-                .before_snapshots
-                .first()
-                .map(|snap| {
-                    let aligned_base = addr & !3u32;
-                    let off = (addr - aligned_base) as usize;
-                    snap.bytes
-                        .get(off..off + op.bytes.len())
-                        .unwrap_or(&[])
-                        .to_vec()
-                })
-                .unwrap_or_default();
-            if before_bytes.len() == op.bytes.len() {
+        let before_bytes: Vec<u8> = report
+            .before_snapshots
+            .first()
+            .map(|snap| {
+                let aligned_base = addr & !3u32;
+                let off = (addr - aligned_base) as usize;
+                snap.bytes
+                    .get(off..off + op.bytes.len())
+                    .unwrap_or(&[])
+                    .to_vec()
+            })
+            .unwrap_or_default();
+        if before_bytes.len() == op.bytes.len() {
+            silicon_undo.with_lock(|guard| {
                 guard.push(VolatilePatchOp {
                     addr,
                     width: op.width,
                     bytes: before_bytes,
                 });
-            }
+            });
         }
         Ok(report)
     })
@@ -259,10 +254,7 @@ pub async fn silicon_explorer_rollback(
     port_name: String,
     nonce_id: Option<String>,
 ) -> IpcResult<RollbackReport> {
-    let pending_ops: Vec<VolatilePatchOp> = undo_history_mutex()
-        .lock()
-        .map_err(|_| PanadigaIpcError::internal("Rollback history mutex poisoned"))?
-        .clone();
+    let pending_ops: Vec<VolatilePatchOp> = state.silicon_undo.with_lock(|guard| guard.clone());
     if pending_ops.is_empty() {
         return Err(PanadigaIpcError::validation(
             "No live volatile SDRAM/MMIO patches recorded to rollback in this session.",
@@ -276,13 +268,14 @@ pub async fn silicon_explorer_rollback(
         "reverse_undo",
     )?;
 
+    let silicon_undo = state.silicon_undo.clone();
     run_blocking(move || {
         let reverse_ops: Vec<VolatilePatchOp> = pending_ops.iter().rev().cloned().collect();
         let diff = with_live_ndb_session(&port_name, |s| s.apply_patches_with_diff(&reverse_ops))?;
         let restored_bytes = reverse_ops.iter().map(|op| op.bytes.len()).sum();
-        if let Ok(mut guard) = undo_history_mutex().lock() {
+        silicon_undo.with_lock(|guard| {
             guard.clear();
-        }
+        });
         Ok(RollbackReport {
             restored_ops: reverse_ops.len(),
             restored_bytes,
@@ -294,7 +287,10 @@ pub async fn silicon_explorer_rollback(
 
 #[cfg(test)]
 mod tests {
-    use super::{silicon_explorer_replay_log, silicon_explorer_validate_address};
+    use super::{
+        OpKind, PanadigaBackendState, VolatilePatchOp, parse_u32_radix, require_destructive_nonce,
+        silicon_explorer_replay_log, silicon_explorer_validate_address,
+    };
 
     #[test]
     fn silicon_explorer_replays_live_logs_and_blocks_dangerous_regions() {
@@ -316,5 +312,50 @@ mod tests {
             let chk = silicon_explorer_validate_address(addr.into(), 4, kind.into()).expect("chk");
             assert!(!chk.allowed, "must block {kind} at {addr}");
         }
+    }
+
+    #[test]
+    fn silicon_explorer_nonce_normalizes_canonical_hex_and_blocks_missing_or_mismatched_nonce() {
+        let state = PanadigaBackendState::default();
+        let other_state = PanadigaBackendState::default();
+        state
+            .silicon_undo
+            .with_lock(|guard| guard.push(VolatilePatchOp::write_u16(0x9050_0000, 0x40F0)));
+        assert!(other_state.silicon_undo.with_lock(|guard| guard.is_empty()));
+
+        let canonical_target = format!("0x{:08X}", parse_u32_radix("0x570df34a").unwrap());
+        let challenge = crate::commands::hardware_diag::issue_operation_nonce_with_state(
+            &state,
+            &crate::commands::hardware_diag::RequestOperationNonceDto {
+                op_kind: OpKind::RamProbe,
+                target: canonical_target.clone(),
+                input_sha256: "40F0".to_string(),
+            },
+        )
+        .expect("issue nonce");
+        assert!(
+            require_destructive_nonce(&state, None, OpKind::RamProbe, &canonical_target, "40F0",)
+                .is_err()
+        );
+        assert!(
+            require_destructive_nonce(
+                &state,
+                Some(&challenge.nonce_id),
+                OpKind::RamProbe,
+                &canonical_target,
+                "40F0",
+            )
+            .is_ok()
+        );
+        assert!(
+            require_destructive_nonce(
+                &state,
+                Some(&challenge.nonce_id),
+                OpKind::RamProbe,
+                &canonical_target,
+                "40F0",
+            )
+            .is_err()
+        );
     }
 }

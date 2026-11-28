@@ -14,6 +14,7 @@
  */
 
 #include "drivers/digaos_drivers.h"
+#include "kernel/digaos_adapt_cmds.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -276,20 +277,43 @@ static bool mock_storage_write_cb(uint32_t start_lba, uint32_t sector_count, uin
     return true;
 }
 
+static void assert_am34_mmio_isolated_shell(void) {
+    assert(!digaos_adapt_active_plan()->allow_am34_mmio);
+    g_mock.uart_len = 0u;
+    g_mock.uart_log[0] = '\0';
+    assert(!digaos_shell_exec_line("bgo"));
+    assert(strstr(g_mock.uart_log, "[DIGAOS] ERR AM34_MMIO_ISOLATED") != NULL);
+    assert(!digaos_shell_exec_line("peek 0x88000000"));
+    assert(!digaos_shell_exec_line("poke16 0x88000000 0x8021"));
+}
+
 int main(void) {
     memset(&g_mock, 0, sizeof(g_mock));
 
-    /* 1. Verify lethal MMIO & SA0..SA10 IPL write barriers + SSOT AIOF_VMODESEL offset */
+    /* 1. Verify lethal MMIO & SA0..SA10 IPL write barriers (incl. straddling/wrap) + SSOT AIOF_VMODESEL offset */
     assert(AM34_DIGAOS_AIOF_VMODESEL_OFF == 0x0000UL);
     assert(am34_mmio_is_forbidden(0xC000100CUL));
     assert(am34_mmio_is_forbidden(0xDC0F0000UL));
     assert(am34_mmio_is_forbidden(0xDC0F0FFCUL));
+    assert(am34_mmio_span_is_forbidden(0xC000100AUL, 4UL));
+    assert(am34_mmio_span_is_forbidden(0xFFFFFFFFUL, 4UL));
+    assert(!am34_mmio_write_span_allowed(0x8003FFFEUL, 4UL));
     uint32_t dummy = 0u;
+    uint16_t dummy16 = 0u;
     assert(!am34_mmio_read32(0xC000100CUL, &dummy));
+    assert(!am34_mmio_read32(0xC000100AUL, &dummy));
+    assert(!am34_mmio_read16(0xC000100BUL, &dummy16));
+    assert(!am34_mmio_read32(0xFFFFFFFFUL, &dummy));
+    assert(!am34_mmio_read16(0xFFFFFFFFUL, &dummy16));
     assert(!am34_mmio_write32(0xC000100CUL, 0x12345678UL));
+    assert(!am34_mmio_write32(0xC000100AUL, 0x12345678UL));
+    assert(!am34_mmio_write16(0xC000100BUL, 0x1234u));
     assert(!am34_mmio_write32(0xDC0F0FFCUL, 0x12345678UL));
     assert(!am34_mmio_write32(0x80000000UL, 0xDEADBEEFUL));
+    assert(!am34_mmio_write32(0x8003FFFEUL, 0xDEADBEEFUL));
+    assert(!am34_mmio_write16(0x8003FFFFUL, 0xBEEFu));
     assert(!am34_mmio_write32(0x8403FFFCUL, 0xDEADBEEFUL));
+    assert(!am34_mmio_write32(0xFFFFFFFFUL, 0xDEADBEEFUL));
     assert(!g_mock.forbidden_touched);
 
     /* 2. Verify IC7501 TBUS 255s frame, VFD builder, and BR IC7501 safe-opcode guard */
@@ -338,7 +362,17 @@ int main(void) {
     assert(strstr(g_mock.uart_log, "[DIGAOS] M0..M3 bring-up OK (TV=NTSC, SATA_WAIT=300ms, IPL=RO_E05)") != NULL);
     assert(strstr(g_mock.uart_log, "DIGAOS> ") != NULL);
 
-    /* 4. Verify NFROM ID0117 + TBC + SECAM/SSOT/declarative shell dispatcher */
+    /* 4. Verify initial fail-closed adapt state BEFORE explicitly adapting DMR-EH55 */
+    {
+        const digaos_hw_plan_t *init_plan = digaos_adapt_active_plan();
+        assert((init_plan != NULL) && !init_plan->allow_am34_mmio && !init_plan->bgo.supported);
+        assert(strcmp(init_plan->adaptation_reason, "UNVERIFIED_UNINITIALIZED_FAIL_CLOSED") == 0);
+        assert_am34_mmio_isolated_shell();
+        assert(digaos_adapt_set_active_model("DMR-EH55", 0UL, 0u));
+        assert(digaos_adapt_active_plan()->allow_am34_mmio);
+    }
+
+    /* 4b. Verify NFROM ID0117 + TBC + SECAM/SSOT/declarative shell dispatcher */
     assert(digaos_tv_from_nfrom_id0117(0u) == DIGAOS_TV_NTSC);
     assert(digaos_tv_from_nfrom_id0117(1u) == DIGAOS_TV_PAL);
 
@@ -528,9 +562,11 @@ int main(void) {
     assert(!digaos_shell_exec_line("poke32 0xDC0F0000 0x0"));
     assert(!digaos_shell_exec_line("poke32 0x80000000 0x12345678"));
     assert(!digaos_shell_exec_line("poke32 0x8403FFFC 0x12345678"));
+    assert(!digaos_shell_exec_line("poke32 0x84040000 0x12345678"));
+    assert(!digaos_shell_exec_line("poke16 0x80130000 0xFFFF"));
     assert(!g_mock.forbidden_touched);
 
-    /* 10. Verify DMR-EH55LB status (300ms), vhs preset, and root/tui console commands */
+    /* 10. Verify DMR-EH55 status (300ms), vhs preset, and root/tui console commands */
     g_mock.uart_len = 0u;
     g_mock.uart_log[0] = '\0';
     assert(digaos_shell_exec_line("status"));
@@ -543,13 +579,13 @@ int main(void) {
     g_mock.uart_len = 0u;
     g_mock.uart_log[0] = '\0';
     assert(digaos_shell_exec_line("root"));
-    assert(strstr(g_mock.uart_log, "DigaOS DMR-EH55LB ROOT HARDWARE CONSOLE") != NULL);
+    assert(strstr(g_mock.uart_log, "DigaOS DMR-EH55 ROOT HARDWARE CONSOLE") != NULL);
     assert(strstr(g_mock.uart_log, "[TBC=ON ]") != NULL);
     assert(strstr(g_mock.uart_log, "D1=0x0DDF") != NULL);
     g_mock.uart_len = 0u;
     g_mock.uart_log[0] = '\0';
     assert(digaos_shell_exec_line("tui"));
-    assert(strstr(g_mock.uart_log, "DigaOS DMR-EH55LB ROOT HARDWARE CONSOLE") != NULL);
+    assert(strstr(g_mock.uart_log, "DigaOS DMR-EH55 ROOT HARDWARE CONSOLE") != NULL);
 
     /* 10. Verify auto-IC3001 fallback, TBUS RX non-fatal 0x7F, WakeupReason, ODD bypass, & 3410PQ helpers */
     digaos_board_video_ic_t auto_ic = DIGAOS_VIDEO_IC_C1AB2379_EC;
@@ -614,6 +650,164 @@ int main(void) {
     const uint8_t stream4[4] = { 0x03u, 0x80u, 0x00u, 0x22u };
     assert(digaos_iic_write_stream_checked(AM34_DIGAOS_IIC0_BASE, 0x84u, stream4, sizeof(stream4)));
     assert(!digaos_iic_write_stream_checked(0xC0001000UL, 0x84u, stream4, sizeof(stream4)));
+
+    /* 12. Verify multi-device SSOT catalog (`89` models / `31` boards / `12` SoCs / `19` trains / `4` NOR layouts) */
+    {
+        assert(DIGAOS_SSOT_MODEL_COUNT == 89u);
+        assert(DIGAOS_SSOT_BOARD_COUNT == 31u);
+        assert(DIGAOS_SSOT_SOC_COUNT == 12u);
+        assert(DIGAOS_SSOT_TRAIN_COUNT == 19u);
+        assert(DIGAOS_SSOT_NOR_LAYOUT_COUNT == 4u);
+
+        size_t non_am34_count = 0u;
+        size_t xip_count = 0u;
+        size_t flash_4mb_count = 0u;
+        const char *first_non_am34_model = NULL;
+        const char *first_xip_model = NULL;
+
+        for (size_t i = 0u; i < DIGAOS_SSOT_MODEL_COUNT; ++i) {
+            const digaos_hw_probe_t probe = { k_digaos_ssot_models[i].model_id, 0UL, 0u, NULL };
+            digaos_hw_plan_t hw;
+            assert(digaos_resolve_hw_adaptation(&probe, &hw));
+            assert(hw.model == &k_digaos_ssot_models[i]);
+            assert(hw.lethal_mmio_guard);
+            assert(hw.ipl_ro_end_off >= 0x00040000UL);
+            if (!hw.allow_am34_mmio) {
+                ++non_am34_count;
+                if ((first_non_am34_model == NULL) &&
+                    (strcmp(hw.adaptation_reason, "UNVERIFIED_NON_AM34_ISOLATED") == 0)) {
+                    first_non_am34_model = hw.model->model_id;
+                }
+                assert(!hw.bgo.supported);
+                assert(
+                    (strcmp(hw.adaptation_reason, "UNVERIFIED_NON_AM34_ISOLATED") == 0) ||
+                    (strcmp(hw.adaptation_reason, "UNVERIFIED_AM34_MISSING_TRAIN_AND_LAYOUT") == 0)
+                );
+            }
+            if (hw.bgo.xip_main_guard) {
+                ++xip_count;
+                if (first_xip_model == NULL) {
+                    first_xip_model = hw.model->model_id;
+                }
+            }
+            if ((hw.board != NULL) && (hw.board->flash_bytes == 0x00400000UL)) {
+                ++flash_4mb_count;
+            }
+        }
+        assert((non_am34_count > 0u) && (first_non_am34_model != NULL));
+        assert((xip_count > 0u) && (first_xip_model != NULL));
+        assert(flash_4mb_count > 0u);
+
+        const digaos_model_entry_t *eh55_alias = digaos_find_model("dmr-eh55lb-s");
+        assert((eh55_alias != NULL) && (strcmp(eh55_alias->model_id, "DMR-EH55") == 0));
+        const digaos_model_entry_t *eh55_short = digaos_find_model("EH55");
+        assert((eh55_short != NULL) && (strcmp(eh55_short->model_id, "DMR-EH55") == 0));
+
+        const digaos_hw_probe_t probe_4mb_ov = { "DMR-EH55", 0x00400000UL, 0x90u, NULL };
+        digaos_hw_plan_t plan_4mb;
+        assert(digaos_resolve_hw_adaptation(&probe_4mb_ov, &plan_4mb));
+        assert(plan_4mb.allow_am34_mmio);
+        assert(plan_4mb.bgo.supported);
+        assert(plan_4mb.bgo.bgo_uncached_base_va == 0x84200000UL);
+        assert(plan_4mb.bgo.sector_count == 31u);
+        assert(plan_4mb.bgo.first_physical_sa == 32u);
+        assert(plan_4mb.bgo.eemul_uncached_base_va == 0x843F0000UL);
+        assert(plan_4mb.video_strategy == DIGAOS_VIDEO_STRAT_BH7629_BR_NA);
+
+        const digaos_hw_probe_t probe_eh55 = { "DMR-EH55", 0UL, 0u, NULL };
+        digaos_hw_plan_t plan_eh55;
+        assert(digaos_resolve_hw_adaptation(&probe_eh55, &plan_eh55));
+        assert(plan_eh55.ipl_ro_end_off == 0x00040000UL);
+        assert(plan_eh55.bgo.bgo_uncached_base_va == DIGAOS_SSOT_BGO_BASE);
+        assert(plan_eh55.bgo.sector_count == DIGAOS_SSOT_BGO_SECTOR_COUNT);
+        assert(plan_eh55.bgo.first_physical_sa == 26u);
+        digaos_unbrick_status_t ap_st;
+        assert(digaos_nor_inspect_aperture(&plan_eh55.bgo, &ap_st));
+        assert((ap_st.bgo_p1_sa == 29u) && (ap_st.bgo_p2_count == 40u) && ap_st.nor_autoboot_ready);
+
+        const digaos_hw_probe_t probe_xip = { first_xip_model, 0UL, 0u, NULL };
+        digaos_hw_plan_t plan_xip;
+        assert(digaos_resolve_hw_adaptation(&probe_xip, &plan_xip));
+        assert(plan_xip.ipl_ro_end_off == 0x00040000UL);
+        assert(plan_xip.bgo.xip_main_guard);
+        assert(!plan_xip.bgo.has_sa11_norfrom);
+        assert(plan_xip.bgo.first_physical_sa == 119u);
+        assert(digaos_nor_inspect_aperture(&plan_xip.bgo, &ap_st));
+        assert(!ap_st.sa11_is_erased);
+
+        const digaos_hw_probe_t probe_ez49v = { "DMR-EZ49V", 0UL, 0u, NULL };
+        digaos_hw_plan_t plan_ez49v;
+        assert(digaos_resolve_hw_adaptation(&probe_ez49v, &plan_ez49v));
+        assert(plan_ez49v.allow_am34_mmio && plan_ez49v.bgo.supported);
+        assert(plan_ez49v.bgo.bgo_uncached_base_va == 0x84720000UL);
+        assert(plan_ez49v.bgo.first_physical_sa == 121u);
+
+        const digaos_hw_probe_t probe_ex773 = { "DMR-EX773", 0UL, 0u, NULL };
+        digaos_hw_plan_t plan_ex773;
+        assert(digaos_resolve_hw_adaptation(&probe_ex773, &plan_ex773));
+        assert(plan_ex773.allow_am34_mmio && plan_ex773.bgo.supported);
+        assert(plan_ex773.bgo.bgo_uncached_base_va == 0x84200000UL);
+        assert(plan_ex773.bgo.first_physical_sa == 32u);
+
+        const digaos_hw_probe_t probe_eh58 = { "DMR-EH58", 0UL, 0u, NULL };
+        digaos_hw_plan_t plan_eh58;
+        assert(digaos_resolve_hw_adaptation(&probe_eh58, &plan_eh58));
+        assert(plan_eh58.allow_am34_mmio && plan_eh58.bgo.supported);
+        assert(plan_eh58.bgo.bgo_uncached_base_va == 0x84200000UL);
+        assert(plan_eh58.bgo.sector_count == 31u);
+        assert(plan_eh58.bgo.first_physical_sa == 32u);
+        assert(plan_eh58.bgo.eemul_uncached_base_va == 0x843F0000UL);
+
+        const digaos_hw_probe_t probe_bw500 = { "DMR-BW500", 0UL, 0u, NULL };
+        digaos_hw_plan_t plan_bw500;
+        assert(digaos_resolve_hw_adaptation(&probe_bw500, &plan_bw500));
+        assert(!plan_bw500.allow_am34_mmio && !plan_bw500.bgo.supported);
+        assert(!digaos_nor_inspect_aperture(&plan_bw500.bgo, &ap_st));
+        assert(strcmp(plan_bw500.adaptation_reason, "UNVERIFIED_AM34_MISSING_TRAIN_AND_LAYOUT") == 0);
+
+        const digaos_hw_probe_t probe_isolated = { first_non_am34_model, 0UL, 0u, NULL };
+        digaos_hw_plan_t plan_isolated;
+        assert(digaos_resolve_hw_adaptation(&probe_isolated, &plan_isolated));
+        assert(!plan_isolated.bgo.supported);
+        assert(!digaos_nor_inspect_aperture(&plan_isolated.bgo, &ap_st));
+
+        g_mock.uart_len = 0u;
+        g_mock.uart_log[0] = '\0';
+        assert(digaos_shell_exec_line("models"));
+        assert(strstr(g_mock.uart_log, "[MODELS] ssot_total=89 boards=31 socs=12 trains=19") != NULL);
+
+        g_mock.uart_len = 0u;
+        g_mock.uart_log[0] = '\0';
+        assert(digaos_shell_exec_line("models EH55"));
+        assert(strstr(g_mock.uart_log, "DMR-EH55") != NULL);
+        assert(digaos_shell_exec_line("profile EH55LB"));
+        assert(strstr(g_mock.uart_log, "[PROFILE] model=DMR-EH55") != NULL);
+        assert(digaos_shell_exec_line("board"));
+        assert(strstr(g_mock.uart_log, "[BOARD] caps") != NULL);
+
+        char cmd_buf[48];
+        (void)snprintf(cmd_buf, sizeof(cmd_buf), "adapt %s", first_xip_model);
+        assert(digaos_shell_exec_line(cmd_buf));
+        assert(digaos_nor_inspect_unbrick(&ap_st));
+        assert(!ap_st.sa11_is_erased);
+
+        (void)snprintf(cmd_buf, sizeof(cmd_buf), "adapt %s", first_non_am34_model);
+        assert(digaos_shell_exec_line(cmd_buf));
+        assert(strstr(g_mock.uart_log, "am34_mmio=ISOLATED") != NULL);
+        assert_am34_mmio_isolated_shell();
+        assert(!digaos_shell_exec_line("sata"));
+        assert(!digaos_nor_inspect_unbrick(&ap_st));
+        assert(digaos_shell_exec_line("board"));
+
+        assert(digaos_shell_exec_line("adapt DMR-BW500"));
+        assert(!digaos_adapt_active_plan()->allow_am34_mmio);
+        assert(!digaos_shell_exec_line("bgo"));
+
+        assert(!digaos_shell_exec_line("profile UNKNOWN_XYZ_999"));
+        assert(!digaos_shell_exec_line("adapt UNKNOWN_XYZ_999"));
+        assert(digaos_shell_exec_line("adapt DMR-EH55"));
+        assert(digaos_adapt_active_plan()->allow_am34_mmio);
+    }
 
     printf("[PASS] test_digaos_host: MMIO barriers, multi-SoC UNVERIFIED_MMIO stubs, SECAM/TBC, SSOT tables, storage, SDCD/BGO RO & DIGAOS> shell verified.\n");
     return 0;

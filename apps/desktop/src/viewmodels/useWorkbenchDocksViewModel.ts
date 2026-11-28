@@ -4,11 +4,12 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import type { ColdBreakinMode, ViewKey } from '@/models';
+import type { ColdBreakinMode, PicoBenchSectionFilter, ViewKey } from '@/models';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   enqueuePicoCommandRequest,
   enqueuePicoSerialLine,
+  requestPicoBenchSection,
   updatePicoSessionSerialLogs,
 } from '@/store/picoSessionBridge';
 import { setCurrentView } from '@/store/slices/shellSlice';
@@ -40,7 +41,8 @@ export function useWorkbenchDocksViewModel() {
   );
 
   const navigateAndFocusPicoSection = useCallback(
-    (_section?: string) => {
+    (section: PicoBenchSectionFilter = 'all') => {
+      requestPicoBenchSection(section);
       ensurePicoBenchView();
     },
     [ensurePicoBenchView],

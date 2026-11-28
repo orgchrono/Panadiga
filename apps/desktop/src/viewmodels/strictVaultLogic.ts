@@ -13,11 +13,12 @@ import type {
   VaultBucket,
   VaultSessionManifest,
 } from '@/models';
+import { SSOT_DEFAULT_MODEL_ID } from '@/models/generated/ssot';
 import { detectPicoBootselDrives } from '@/services/picoService';
 import { inspectSafeTargetDisks } from '@/services/pipelineService';
 import { getResolvedModelProfile, inspectOpticalBurners } from '@/services/vaultService';
 
-export const DEFAULT_MODEL_ID = 'DMR-EH55';
+export const DEFAULT_MODEL_ID = SSOT_DEFAULT_MODEL_ID;
 export const DEFAULT_DVD_LABEL = 'PANADIGA_REC';
 export const DEFAULT_INGEST_SAMPLE = 'ic5001_nor_8mb.bin';
 export const SECTOR_COUNT_ST3250 = 488_397_168;

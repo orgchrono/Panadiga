@@ -24,12 +24,16 @@ export const IrImportProfileDialog: React.FC<IrImportProfileDialogProps> = ({
 }) => {
   const { t } = useTranslation();
   const [importFormat, setImportFormat] = useState<'flipper' | 'irplus'>('flipper');
-  const [importName, setImportName] = useState('Imported Panasonic Profile');
+  const [importName, setImportName] = useState(() => t('irCommander.catalog.defaultImportedName'));
   const [importBody, setImportBody] = useState('');
 
   const handleConfirm = () => {
     if (!importBody.trim()) return;
-    onConfirmImport(importFormat, importBody, importName.trim() || 'Custom Profile');
+    onConfirmImport(
+      importFormat,
+      importBody,
+      importName.trim() || t('irCommander.catalog.defaultCustomName'),
+    );
     onOpenChange(false);
     setImportBody('');
   };

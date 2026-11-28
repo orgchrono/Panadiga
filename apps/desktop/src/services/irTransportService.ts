@@ -90,6 +90,7 @@ export async function dispatchIrSignal(params: {
   picoGpioPin: number;
   unitOverride: IrTimingOverride;
   repeatCount: number;
+  portName?: string;
 }): Promise<IrDispatchOutcome> {
   const caps = getAndroidIrCapabilities();
   const prepared = await irPrepareTransmission({
@@ -133,6 +134,7 @@ export async function dispatchIrSignal(params: {
     gpioPin: params.picoGpioPin,
     repeatCount: params.repeatCount,
     prepared,
+    portName: params.portName,
   });
 }
 
@@ -165,6 +167,7 @@ async function dispatchViaPicoTransport(params: {
   gpioPin: number;
   repeatCount: number;
   prepared: IrPreparedSignal;
+  portName?: string;
 }): Promise<IrDispatchOutcome> {
   const effectiveSub =
     params.respectRemoteMode && params.device === DIGA_KASEIKYO_DEVICE_ID && params.remoteUnit > 1
@@ -211,7 +214,11 @@ async function dispatchViaPicoTransport(params: {
   }
 
   try {
-    const out = await invokeCommand<string>('pico_send_serial_command', { command: cmd });
+    const cleanPort = params.portName?.trim();
+    const out = await invokeCommand<string>('pico_send_serial_command', {
+      command: cmd,
+      ...(cleanPort ? { portName: cleanPort } : {}),
+    });
     return {
       ok: !out.includes('IRTX: ERROR'),
       backendUsed: `Pico IPC (GP${params.gpioPin})`,

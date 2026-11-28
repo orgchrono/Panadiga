@@ -3,7 +3,6 @@
 //! Tauri IPC commands exposing resolved v2 relational JSON hardware, NOR Flash, EEPROM & capability policies.
 
 use std::fs;
-use std::path::Path;
 
 use panadiga_core::ssot::{
     Authorization, Capability, Denial, HardwareProfileRegistry, LabOverride, NorFingerprintReport,
@@ -12,6 +11,7 @@ use panadiga_core::ssot::{
 };
 
 use crate::commands::error::{IpcResult, PanadigaIpcError};
+use crate::commands::frm_pack::resolve_safe_read_path;
 
 /// Combined IPC decision payload returned by `authorize_profile_capability_command`.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -72,8 +72,10 @@ pub fn fingerprint_nor_dump_command(file_path: String) -> IpcResult<NorFingerpri
     if trimmed.is_empty() {
         return Err(PanadigaIpcError::validation("file_path cannot be empty"));
     }
-    let bytes = fs::read(Path::new(trimmed))
-        .map_err(|e| PanadigaIpcError::io(format!("Failed reading '{trimmed}': {e}")))?;
+    let safe_path = resolve_safe_read_path(trimmed)?;
+    let bytes = fs::read(&safe_path).map_err(|e| {
+        PanadigaIpcError::io(format!("Failed reading '{}': {e}", safe_path.display()))
+    })?;
     Ok(fingerprint_nor_or_firmware(&bytes))
 }
 
@@ -120,5 +122,7 @@ mod tests {
         assert!(!ez485v_auth.allowed);
 
         assert!(get_resolved_model_profile_command("UNKNOWN_MODEL".into()).is_err());
+        assert!(fingerprint_nor_dump_command("../outside_nor.bin".into()).is_err());
+        assert!(fingerprint_nor_dump_command("   ".into()).is_err());
     }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { HardDrive, Unlock } from 'lucide-react';
 import {
   HddActiveTabContent,
@@ -53,11 +53,10 @@ export const HddStorageView: React.FC<{ onNavigate?: (view: ViewKey) => void }> 
   const [inputPath, setInputPath] = useState(imagePath || '');
   const [showPathInput, setShowPathInput] = useState(false);
 
-  useEffect(() => {
-    if (!isAdvanced && (activeTab === 'meihdfs' || activeTab === 'journal' || activeTab === 'density')) {
-      setActiveTab('overview');
-    }
-  }, [activeTab, isAdvanced, setActiveTab]);
+  const effectiveActiveTab =
+    !isAdvanced && (activeTab === 'meihdfs' || activeTab === 'journal' || activeTab === 'density')
+      ? 'overview'
+      : activeTab;
 
   const handleOpenPath = () => {
     if (inputPath.trim()) {
@@ -94,7 +93,7 @@ export const HddStorageView: React.FC<{ onNavigate?: (view: ViewKey) => void }> 
         onChangeRoleFilter={hddInspectorDrives.setRoleFilter}
         loadingDrives={hddInspectorDrives.loading}
         onRefreshDrives={() => void hddInspectorDrives.refresh()}
-        activeTab={activeTab}
+        activeTab={effectiveActiveTab}
         onSelectTab={setActiveTab}
         isAdvanced={isAdvanced}
         onEnableAdvanced={() => setMode('engineering')}
@@ -102,9 +101,9 @@ export const HddStorageView: React.FC<{ onNavigate?: (view: ViewKey) => void }> 
       />
 
       {!hddReport &&
-        activeTab !== 'writer' &&
-        activeTab !== 'capacity' &&
-        activeTab !== 'safe-flash' && (
+        effectiveActiveTab !== 'writer' &&
+        effectiveActiveTab !== 'capacity' &&
+        effectiveActiveTab !== 'safe-flash' && (
         <div className="p-8 rounded-2xl bg-bench-900 border border-slate-800 text-center space-y-4 max-w-2xl mx-auto shadow-xl">
           <div className="w-12 h-12 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 flex items-center justify-center mx-auto">
             <HardDrive className="w-6 h-6" />
@@ -184,7 +183,7 @@ export const HddStorageView: React.FC<{ onNavigate?: (view: ViewKey) => void }> 
       )}
 
       <HddActiveTabContent
-        activeTab={activeTab}
+        activeTab={effectiveActiveTab}
         hddReport={hddReport}
         meihdfsReport={meihdfsReport}
         filteredRecords={filteredRecords}

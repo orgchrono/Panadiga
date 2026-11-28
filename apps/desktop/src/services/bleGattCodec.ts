@@ -51,6 +51,8 @@ export interface BleActiveSession {
   readonly txCharacteristic: BluetoothRemoteGATTCharacteristic | null;
   readonly androidNativeConnected: boolean;
   readonly unsubAndroidRx: (() => void) | null;
+  readonly onDisconnected: (() => void) | null;
+  readonly onCharacteristicChanged: ((event: Event) => void) | null;
 }
 
 export function extractCharacteristicDataView(event: Event): DataView | null {

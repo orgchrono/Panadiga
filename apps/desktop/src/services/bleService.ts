@@ -64,9 +64,32 @@ export function createBleUartService(): BleUartClient {
     }
   };
 
+  const setSession = (patch: Partial<BleActiveSession>): void => {
+    sessions.set('active', {
+      device: null,
+      server: null,
+      rxCharacteristic: null,
+      txCharacteristic: null,
+      androidNativeConnected: false,
+      unsubAndroidRx: null,
+      onDisconnected: null,
+      onCharacteristicChanged: null,
+      ...patch,
+    });
+  };
+
   const cleanup = (): void => {
     const current = sessions.get('active');
     current?.unsubAndroidRx?.();
+    if (current?.device && current.onDisconnected) {
+      current.device.removeEventListener('gattserverdisconnected', current.onDisconnected);
+    }
+    if (current?.txCharacteristic && current.onCharacteristicChanged) {
+      current.txCharacteristic.removeEventListener(
+        'characteristicvaluechanged',
+        current.onCharacteristicChanged,
+      );
+    }
     sessions.delete('active');
   };
 
@@ -98,14 +121,7 @@ export function createBleUartService(): BleUartClient {
         unsubAndroidRx();
         throw new Error(res.message || translate('errors.ble.androidConnectFailed'));
       }
-      sessions.set('active', {
-        device: null,
-        server: null,
-        rxCharacteristic: null,
-        txCharacteristic: null,
-        androidNativeConnected: true,
-        unsubAndroidRx,
-      });
+      setSession({ androidNativeConnected: true, unsubAndroidRx });
       return {
         id: res.deviceName || 'ANDROID-BLE-PICO-W',
         name: res.deviceName || 'Pico W BLE (Android GATT)',
@@ -129,7 +145,11 @@ export function createBleUartService(): BleUartClient {
         optionalServices: [NUS_SERVICE_UUID],
       });
 
-      device.addEventListener('gattserverdisconnected', cleanup);
+      const onDisconnected = (): void => {
+        cleanup();
+      };
+      device.addEventListener('gattserverdisconnected', onDisconnected);
+      setSession({ device, onDisconnected });
       if (!device.gatt) {
         throw new Error(translate('errors.ble.gattUnavailable'));
       }
@@ -141,20 +161,21 @@ export function createBleUartService(): BleUartClient {
 
       const utf8StreamDecoder = new TextDecoder('utf-8');
       await txCharacteristic.startNotifications();
-      txCharacteristic.addEventListener('characteristicvaluechanged', (event: Event) => {
+      const onCharacteristicChanged = (event: Event): void => {
         const value = extractCharacteristicDataView(event);
         if (value) {
           emitChunk(utf8StreamDecoder.decode(value, { stream: true }));
         }
-      });
+      };
+      txCharacteristic.addEventListener('characteristicvaluechanged', onCharacteristicChanged);
 
-      sessions.set('active', {
+      setSession({
         device,
         server,
         rxCharacteristic,
         txCharacteristic,
-        androidNativeConnected: false,
-        unsubAndroidRx: null,
+        onDisconnected,
+        onCharacteristicChanged,
       });
 
       return {

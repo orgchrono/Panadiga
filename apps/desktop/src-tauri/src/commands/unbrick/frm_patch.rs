@@ -12,7 +12,6 @@ use panadiga_core::re::{
     patch_prog061_or_build_digadiag_with_policy,
 };
 use serde_json::Value;
-use std::path::PathBuf;
 
 use crate::commands::constants::{
     DEFAULT_MAIN_PASSTHROUGH_MODE, SAMPLE_UNLOCK_PAYLOAD_BYTE, SAMPLE_UNLOCK_PAYLOAD_LEN,
@@ -30,7 +29,9 @@ fn serialize_value<T: serde::Serialize>(val: T) -> IpcResult<Value> {
 pub fn inspect_unbrick_workbench(
     workspace_path: Option<String>,
 ) -> IpcResult<UnbrickWorkspaceReport> {
-    let override_path = opt_trimmed(&workspace_path).map(PathBuf::from);
+    let override_path = opt_trimmed(&workspace_path)
+        .map(resolve_safe_read_path)
+        .transpose()?;
     Ok(inspect_unbrick_workspace(override_path.as_deref()))
 }
 

@@ -96,7 +96,7 @@ where
 
     if opt_trimmed(&req.confirm_token) != Some(UPPER_NOR_CONFIRM_TOKEN) {
         return Err(PanadigaIpcError::validation(format!(
-            "Bloqueio E05 Upper NOR: confirmToken deve ser '{}' para live repair (SA0..SA3 seguem travados).",
+            "Bloqueio E05 Upper NOR: confirmToken deve ser '{}' para live repair (SA0..SA10 seguem travados).",
             UPPER_NOR_CONFIRM_TOKEN
         )));
     }
@@ -141,7 +141,7 @@ pub fn normalize_bgo_nonce_input_ref(req: &PicoEh55BgoRepairRequestDto) -> Strin
 }
 
 /// Builds a CoW BGO FTL repair plan (`dryRunOnly=true`) or applies it live with `CONFIRM_UPPER_NOR`
-/// (`SA0..SA3` permanently locked `E05`), emitting `"bgo://repair-progress"`.
+/// (`SA0..SA10` permanently locked `E05`), emitting `"bgo://repair-progress"`.
 #[tauri::command]
 pub async fn pico_eh55_bgo_repair_command(
     app: tauri::AppHandle,

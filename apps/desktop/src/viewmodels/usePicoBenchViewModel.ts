@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useToast } from '@/context/ToastContext';
+import { translate } from '@/i18n/useTranslation';
 import type { PicoBenchSectionFilter, PicoDiagnosticResult } from '@/models';
 import { isAndroidNativeBridgeAvailable } from '@/services/androidBridge';
-import { useAppSelector } from '@/store/hooks';
-import { clearPicoCommandRequest, clearPicoSerialLine } from '@/store/picoSessionBridge';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import {
+  clearPicoCommandRequest,
+  clearPicoSerialLine,
+} from '@/store/picoSessionBridge';
+import { setPicoSectionFilter } from '@/store/slices/picoSessionSlice';
 import { isTargetPowered, resolveEffectiveVddVolts } from '@/utils/formatters';
 import { useGdbBridge } from './useGdbBridge';
 import { useHardwareSsot } from './useHardwareSsot';
@@ -49,6 +55,7 @@ export function usePicoBenchViewModel() {
     return () => controller.abort();
   }, [console.latestCommandTelemetry, handleDiagnosticTelemetry]);
 
+  const { showToast } = useToast();
   const diagnostics = usePicoDiagnostics({
     selectedPort: device.selectedPort,
     ssot,
@@ -56,23 +63,81 @@ export function usePicoBenchViewModel() {
     onTelemetryUpdate: handleDiagnosticTelemetry,
   });
 
+  const dispatch = useAppDispatch();
   const queuedCommandRequest = useAppSelector((s) => s.picoSession.queuedCommandRequest);
   const queuedSerialLine = useAppSelector((s) => s.picoSession.queuedSerialLine);
+  const sectionFilter = useAppSelector((s) => s.picoSession.sectionFilter);
   const executeDiagnosticCommand = diagnostics.executeCommand;
   const sendSerialLine = console.sendCommandLine;
+  const addConsoleLog = console.addLog;
   const selectedPort = device.selectedPort;
+  const firstAvailablePort = device.availablePorts[0] ?? '';
+  const selectDevicePort = device.setSelectedPort;
+
+  const setSectionFilter = useCallback(
+    (next: PicoBenchSectionFilter) => {
+      dispatch(setPicoSectionFilter(next));
+    },
+    [dispatch],
+  );
 
   useEffect(() => {
-    if (!queuedCommandRequest || !selectedPort) return;
-    clearPicoCommandRequest();
-    void executeDiagnosticCommand(queuedCommandRequest.commandId, queuedCommandRequest.arg);
-  }, [queuedCommandRequest, selectedPort, executeDiagnosticCommand]);
+    if (!queuedCommandRequest) return undefined;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      if (!selectedPort && firstAvailablePort) {
+        selectDevicePort(firstAvailablePort);
+        return;
+      }
+      clearPicoCommandRequest();
+      if (!selectedPort) {
+        const msg = translate('errors.pipelines.nvramPortRequired');
+        addConsoleLog('warn', 'HOST', msg);
+        showToast({ type: 'warning', title: translate('errors.pico.noPortSelected'), message: msg });
+        return;
+      }
+      void executeDiagnosticCommand(queuedCommandRequest.commandId, queuedCommandRequest.arg);
+    });
+    return () => controller.abort();
+  }, [
+    addConsoleLog,
+    executeDiagnosticCommand,
+    firstAvailablePort,
+    queuedCommandRequest,
+    selectDevicePort,
+    selectedPort,
+    showToast,
+  ]);
 
   useEffect(() => {
-    if (!queuedSerialLine || !selectedPort) return;
-    clearPicoSerialLine();
-    void sendSerialLine(queuedSerialLine.line, selectedPort);
-  }, [queuedSerialLine, selectedPort, sendSerialLine]);
+    if (!queuedSerialLine) return undefined;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      const effectivePort = selectedPort || firstAvailablePort;
+      if (!selectedPort && effectivePort) {
+        selectDevicePort(effectivePort);
+      }
+      clearPicoSerialLine();
+      if (!effectivePort) {
+        const msg = translate('errors.serial.noPortSelected');
+        addConsoleLog('warn', 'HOST', msg);
+        showToast({ type: 'warning', title: translate('errors.pico.noPortSelected'), message: msg });
+        return;
+      }
+      void sendSerialLine(queuedSerialLine.line, effectivePort);
+    });
+    return () => controller.abort();
+  }, [
+    addConsoleLog,
+    firstAvailablePort,
+    queuedSerialLine,
+    selectDevicePort,
+    selectedPort,
+    sendSerialLine,
+    showToast,
+  ]);
 
   const gdb = useGdbBridge({
     selectedPort: device.selectedPort,
@@ -87,7 +152,6 @@ export function usePicoBenchViewModel() {
     }, [setDeviceStatus]),
   });
 
-  const [sectionFilter, setSectionFilter] = useState<PicoBenchSectionFilter>('all');
   const showsSection = useCallback(
     (section: Exclude<PicoBenchSectionFilter, 'all'>): boolean =>
       sectionFilter === 'all' || sectionFilter === section,

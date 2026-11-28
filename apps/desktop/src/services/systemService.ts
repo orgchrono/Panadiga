@@ -42,8 +42,18 @@ export const readEngineeringDoc = (relativePath: string): Promise<string> =>
 export const decodeEngineeringLog = (relativePath: string): Promise<Am34BootLogReport> =>
   invokeCommand<Am34BootLogReport>('decode_engineering_log', { relativePath });
 
-export const readHexDump = (offset: number, count: number): Promise<HexDumpRow[]> =>
-  invokeCommand<HexDumpRow[]>('read_hex_dump', { offset, count });
+export const readHexDump = (
+  offset: number,
+  count: number,
+  filePath?: string,
+): Promise<HexDumpRow[]> => {
+  const trimmed = filePath?.trim();
+  return invokeCommand<HexDumpRow[]>('read_hex_dump', {
+    offset,
+    count,
+    ...(trimmed ? { filePath: trimmed } : {}),
+  });
+};
 
 export const installDesktopShortcut = (
   createDesktopShortcut = true,

@@ -1,7 +1,5 @@
 //! Tauri IPC commands for HDD MEIHDFS inspection, allocation decoding, and partition extraction.
 
-use std::path::Path;
-
 use crate::commands::constants::{
     CANDIDATE_HDD_IMAGE_PATHS, DEFAULT_HDD_EXTRACT_DIR, DEFAULT_HDD_IMAGE_PATH,
 };
@@ -10,11 +8,13 @@ use crate::commands::dto::{
     MeihdfsAllocationReport, PartitionExtractionManifestDto, resolve_candidate,
 };
 use crate::commands::error::{IpcResult, PanadigaIpcError};
+use crate::commands::frm_pack::{resolve_safe_read_path, resolve_safe_write_dir};
 
 /// Inspects HDD image layout, MBR tables, partition metadata, and allocation density.
 #[tauri::command]
 pub fn inspect_hdd_command(image_path: String, show_density: bool) -> IpcResult<HddAnalysisReport> {
-    panadiga_core::hdd::inspect_hdd_image(Path::new(&image_path), show_density, None)
+    let safe_path = resolve_safe_read_path(&image_path)?;
+    panadiga_core::hdd::inspect_hdd_image(&safe_path, show_density, None)
         .map_err(PanadigaIpcError::from)
 }
 
@@ -24,7 +24,8 @@ pub fn decode_meihdfs_command(
     image_path: String,
     include_journal: bool,
 ) -> IpcResult<MeihdfsAllocationReport> {
-    panadiga_core::hdd::decode_meihdfs_descriptors(Path::new(&image_path), include_journal, None)
+    let safe_path = resolve_safe_read_path(&image_path)?;
+    panadiga_core::hdd::decode_meihdfs_descriptors(&safe_path, include_journal, None)
         .map_err(PanadigaIpcError::from)
 }
 
@@ -34,8 +35,14 @@ pub fn extract_hdd_partitions_command(
     image_path: String,
     output_dir: Option<String>,
 ) -> IpcResult<Vec<ExtractedPartitionReport>> {
-    let out_dir = output_dir.unwrap_or_else(|| DEFAULT_HDD_EXTRACT_DIR.to_string());
-    panadiga_core::hdd::extract_hdd_partitions(Path::new(&image_path), Path::new(&out_dir), None)
+    let safe_img = resolve_safe_read_path(&image_path)?;
+    let out_raw = output_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_HDD_EXTRACT_DIR);
+    let safe_out = resolve_safe_write_dir(out_raw)?;
+    panadiga_core::hdd::extract_hdd_partitions(&safe_img, &safe_out, None)
         .map_err(PanadigaIpcError::from)
 }
 
@@ -129,4 +136,29 @@ fn format_utc_iso8601_now() -> String {
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
         year, m, d, hour, minute, second
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hdd_ipc_commands_reject_path_traversal_and_outside_roots() {
+        assert!(inspect_hdd_command("../escape_hdd.bin".into(), false).is_err());
+        assert!(decode_meihdfs_command("../../secret_hdd.bin".into(), false).is_err());
+        assert!(
+            extract_hdd_partitions_command(
+                "../escape_hdd.bin".into(),
+                Some("output/extracted".into())
+            )
+            .is_err()
+        );
+        assert!(
+            extract_hdd_partitions_command(
+                "firmware_and_images/nonexistent_safe.bin".into(),
+                Some("../../etc".into())
+            )
+            .is_err()
+        );
+    }
 }

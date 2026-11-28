@@ -4,8 +4,8 @@
 //! over Pico `P7501` `BRIDGE 115200 PASSIVE` (`PANAMON1>`), emitting `"nvram://clean-progress"`.
 
 use panadiga_core::constants::{
-    AM34_FLASH_BASE, AM34_FLASH_SIZE, AM34_NVRAM_BASE, AM34_NVRAM_SIZE,
-    SPANSION_MICROSECTOR_BASE_INDEX, SPANSION_MICROSECTOR_SIZE, resolve_writable_data_root,
+    AM34_NVRAM_SIZE, SPANSION_MICROSECTOR_BASE_INDEX, SPANSION_MICROSECTOR_SIZE,
+    resolve_writable_data_root,
 };
 use panadiga_core::nvram::calculate_hashes;
 use panadiga_core::pico::panamon1::{Panamon1Client, Panamon1Transport};
@@ -91,7 +91,7 @@ where
         ));
     }
     for (idx, &sector_va) in sector_vas.iter().enumerate() {
-        let sa = 134 + idx;
+        let sa = SPANSION_MICROSECTOR_BASE_INDEX + idx;
         let off = idx * SPANSION_MICROSECTOR_SIZE;
         let verify_head = client
             .mem_read_bytes(sector_va, POLL_CHECK_BYTES)
@@ -105,17 +105,9 @@ where
     let (_, sha256_before) = calculate_hashes(&before_bytes);
     let backup_path = write_verified_nvram_backup(&backup_dir, &before_bytes, &sha256_before)?;
 
-    let mut orig_sim = vec![0xFFu8; AM34_FLASH_SIZE as usize];
-    let nvram_off = (AM34_NVRAM_BASE - AM34_FLASH_BASE) as usize;
-    let nvram_copy_len = before_bytes.len().min(AM34_NVRAM_SIZE as usize);
-    orig_sim[nvram_off..nvram_off + nvram_copy_len]
-        .copy_from_slice(&before_bytes[..nvram_copy_len]);
-    let mut clean_sim = orig_sim.clone();
-    clean_sim[nvram_off..nvram_off + nvram_copy_len].fill(0xFF);
-    let emu_gate = require_prewrite_gate(PreWriteTarget::NorCowRepair {
-        original_nor: &orig_sim,
-        repaired_nor: &clean_sim,
-        allow_upper_nor: false,
+    let emu_gate = require_prewrite_gate(PreWriteTarget::LiveNvramErase {
+        nvram_before: &before_bytes,
+        sector_vas: &sector_vas,
     })
     .map_err(|e| PanadigaIpcError::classify(format!("Mn103Vm Gate bloqueou erase NVRAM: {e}")))?;
 

@@ -6,6 +6,7 @@ use std::time::SystemTime;
 fn main() {
     ensure_frontend_built();
 
+    println!("cargo:rerun-if-env-changed=PANADIGA_SKIP_FRONTEND_BUILD");
     println!("cargo:rerun-if-changed=../src");
     println!("cargo:rerun-if-changed=../package.json");
     println!("cargo:rerun-if-changed=tauri.conf.json");
@@ -32,6 +33,9 @@ fn ensure_frontend_built() {
     } else {
         Path::new("../dist/index.html")
     };
+    if dist_index.exists() && std::env::var("PANADIGA_SKIP_FRONTEND_BUILD").as_deref() == Ok("1") {
+        return;
+    }
     let mut needs_build = !dist_index.exists();
 
     if !needs_build
@@ -72,11 +76,25 @@ fn is_src_newer(dist_time: SystemTime) -> bool {
     check_dir_newer(src_dir, dist_time)
 }
 
+fn is_ignored_frontend_test(path: &Path, is_dir: bool) -> bool {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if is_dir {
+        return name == "test";
+    }
+    name.ends_with(".test.ts") || name.ends_with(".test.tsx")
+}
+
 fn check_dir_newer(dir: &Path, threshold: SystemTime) -> bool {
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            let is_dir = path.is_dir();
+            if is_ignored_frontend_test(&path, is_dir) {
+                continue;
+            }
+            if is_dir {
                 if check_dir_newer(&path, threshold) {
                     return true;
                 }

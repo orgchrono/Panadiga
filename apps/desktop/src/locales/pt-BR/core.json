@@ -117,7 +117,15 @@
       "gdbIdle": "OCIOSO",
       "sc0LinkLabel": "Ponte SC0",
       "sc0Active": "ATIVA",
-      "sc0Standby": "STANDBY"
+      "sc0Standby": "STANDBY",
+      "cmdDesc": {
+        "PINCHECK": "Verificar pinos 3.3V e fiação",
+        "STATUS": "Ler status seguro da placa",
+        "BUSDIAG": "Checar transições de sinal e clock",
+        "BOOTTRACE": "Monitorar boot ao ligar",
+        "BAUDSCAN": "Detectar taxa UART com segurança",
+        "DUMP": "Ler cópia de 64 KB da NVRAM"
+      }
     },
     "statusBar": {
       "ariaLabel": "Barra inferior de painéis rápidos e segurança do workbench",

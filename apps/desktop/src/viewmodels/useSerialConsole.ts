@@ -15,7 +15,28 @@ import { isPicoIpcAvailable, sendPicoSerialCommand, subscribePicoSerialLog } fro
 import { ingestP7501DumpOutput } from '@/store/nvramCaptureBridge';
 import { updatePicoSessionSerialLogs } from '@/store/picoSessionBridge';
 import { createIdGenerator } from '@/utils/formatters';
+import {
+  validateInteractivePicoCommandClient,
+  type PicoCommandGuardReason,
+} from '@/utils/picoCommandGuard';
 import { registerAsyncSubscriptions } from '@/utils/subscription';
+
+const GUARD_ERROR_KEYS: Readonly<
+  Record<
+    Exclude<PicoCommandGuardReason, 'empty'>,
+    | 'errors.serial.blockedCommandAscii'
+    | 'errors.serial.blockedCommandCatalog'
+    | 'errors.serial.blockedCommandLethal'
+    | 'errors.serial.blockedCommandIpl'
+    | 'errors.serial.blockedCommandUpperNor'
+  >
+> = {
+  ascii: 'errors.serial.blockedCommandAscii',
+  catalog: 'errors.serial.blockedCommandCatalog',
+  lethal_mmio: 'errors.serial.blockedCommandLethal',
+  ipl_ro: 'errors.serial.blockedCommandIpl',
+  upper_nor_confirm: 'errors.serial.blockedCommandUpperNor',
+};
 
 const nextSerialLogId = createIdGenerator('serial');
 
@@ -133,8 +154,13 @@ export function useSerialConsole({
 
   const sendCommandLine = useCallback(
     async (commandLine: string, overridePort?: string): Promise<void> => {
-      if (!commandLine.trim()) return;
-      const cmd = commandLine.trim().toUpperCase();
+      const guarded = validateInteractivePicoCommandClient(commandLine);
+      if (!guarded.ok) {
+        if (guarded.reason === 'empty') return;
+        addLog('error', 'HOST', translate(GUARD_ERROR_KEYS[guarded.reason], { head: guarded.head }));
+        return;
+      }
+      const cmd = guarded.command;
       const targetPort = overridePort || selectedPort || '';
       setConsoleState({ status: 'sending', command: cmd });
       addLog('tx', 'HOST', `> ${cmd}`);

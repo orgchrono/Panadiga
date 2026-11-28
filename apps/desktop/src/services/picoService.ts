@@ -89,6 +89,9 @@ export interface PicoConnectTestResult {
   target_powered: boolean;
   firmware_banner: string;
   message: string;
+  nsw5v_high?: boolean;
+  fault_latch?: boolean;
+  dropouts?: number;
 }
 
 export const connectAndTestPicoPort = (

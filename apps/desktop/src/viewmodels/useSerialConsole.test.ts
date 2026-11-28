@@ -73,4 +73,19 @@ describe('useSerialConsole ViewModel', () => {
     const errLog = result.current.logs[result.current.logs.length - 1];
     expect(errLog.level).toBe('error');
   });
+
+  it('blocks lethal MMIO, SA0..SA10 IPL writes, and unconfirmed upper NOR writes on Android OTG/BLE too', async () => {
+    const { result } = renderHook(() => useSerialConsole({ selectedPort: 'ANDROID-USB-OTG [001]' }));
+
+    await act(async () => {
+      await result.current.sendCommandLine('FAST_READ 0xC000100C 4');
+      await result.current.sendCommandLine('UARTTXHEX 522043303030313030430D');
+      await result.current.sendCommandLine('UARTSEND E 84000000');
+      await result.current.sendCommandLine('FAST_WRITE 843F0100 0000');
+      await result.current.sendCommandLine('RM_RF_SLASH');
+    });
+
+    expect(result.current.logs.length).toBe(5);
+    expect(result.current.logs.every((entry) => entry.level === 'error')).toBe(true);
+  });
 });

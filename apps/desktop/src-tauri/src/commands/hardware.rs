@@ -228,10 +228,10 @@ pub async fn pico_flash_firmware(
 #[tauri::command]
 pub fn start_gdb_bridge_command(
     state: tauri::State<'_, PanadigaBackendState>,
-    port_name: String,
+    port_name: Option<String>,
     listen_addr: String,
 ) -> IpcResult<GdbBridgeStatus> {
-    super::super::pico::start_gdb_bridge(state.inner(), port_name, listen_addr)
+    super::super::pico::start_gdb_bridge(state.inner(), port_name.unwrap_or_default(), listen_addr)
 }
 
 /// Stops the GDB TCP-to-Serial bridge server.

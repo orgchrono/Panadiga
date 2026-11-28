@@ -142,4 +142,48 @@ test.describe('Panadiga Express Mode (3 Missions x 3 Clicks & JIT Safety) E2E', 
     await writeBtn.click();
     await expect(page.getByTestId('express-vault-write-success')).toBeVisible();
   });
+
+  test('Customer UX: header toggles, 1-Click Self-Test, Symptom Assistant, and Guided TV/TBC + Safe HDD setup', async ({
+    page,
+  }) => {
+    await installMockIpcBridge(page);
+    await page.goto('/');
+
+    const fontToggle = page.getByTestId('express-font-scale-toggle');
+    await fontToggle.click();
+    await expect(fontToggle).toContainText('A+');
+
+    await page.getByTestId('express-theme-toggle').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'daylight-bench');
+
+    await page.getByTestId('express-selftest-run-btn').click();
+    await expect(page.getByTestId('express-selftest-item-profiles')).toBeVisible();
+    await expect(page.getByTestId('express-selftest-item-emulator')).toBeVisible();
+    await expect(page.getByTestId('express-selftest-item-media')).toBeVisible();
+    await expect(page.getByTestId('express-selftest-item-probe')).toBeVisible();
+
+    await page.getByTestId('express-symptom-tv-hdd').click();
+    await expect(page.getByTestId('express-mission-guided')).toBeVisible();
+
+    await expect(page.getByTestId('express-guided-tv-standard-select')).toHaveValue('pal_m');
+    await page.getByTestId('express-guided-tv-inspect-btn').click();
+    await expect(page.getByTestId('express-guided-tv-audit')).toContainText('br_pal_m_r4');
+
+    await page.getByTestId('express-guided-tv-apply-btn').click();
+    await expect(page.getByTestId('express-guided-tv-success')).toContainText('Checklist Only');
+
+    await page
+      .getByTestId('express-guided-main-path-input')
+      .fill('firmware_and_images/extracted_partitions/hdd_partition_firmware_0x02000000.bin');
+    await page.getByTestId('express-guided-tv-apply-btn').click();
+    await expect(page.getByTestId('express-guided-tv-success')).toContainText('MAIN3410PQ_GUIDED_TBC.bin');
+
+    const hddFlashBtn = page.getByTestId('express-guided-hdd-flash-btn');
+    await expect(hddFlashBtn).toBeDisabled();
+    await expect(page.getByTestId('express-guided-hdd-select')).toHaveValue('\\\\.\\PhysicalDrive2');
+    await page.getByTestId('express-guided-hdd-confirm-input').fill('CONFIRM-PhysicalDrive2');
+    await expect(hddFlashBtn).toBeEnabled();
+    await hddFlashBtn.click();
+    await expect(page.getByTestId('express-guided-hdd-success')).toContainText('pre_flash_64k_backup.bin');
+  });
 });

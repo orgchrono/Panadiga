@@ -108,7 +108,12 @@
       "bleTxError": "Falha ao transmitir via BLE: {{reason}}",
       "noPortSelected": "Nenhuma porta Pico USB CDC / OTG / BLE selecionada para transmissão.",
       "tauriUnavailable": "Runtime nativo Tauri indisponível para acesso serial ao Pico.",
-      "cdcError": "Erro CDC: {{reason}}"
+      "cdcError": "Erro CDC: {{reason}}",
+      "blockedCommandAscii": "Comando bloqueado: use apenas ASCII imprimível em linha única (máx. 192 caracteres).",
+      "blockedCommandCatalog": "Comando '{{head}}' bloqueado: fora do catálogo SSOT do Pico.",
+      "blockedCommandLethal": "BLOQUEADO: acesso a registrador MMIO letal (0xC000100C / 0xDC0F0000) proibido.",
+      "blockedCommandIpl": "BLOQUEADO (E05): escrita/apagamento no bootloader IPL SA0..SA10 é proibida.",
+      "blockedCommandUpperNor": "BLOQUEADO: '{{head}}' requer token explícito CONFIRM_UPPER_NOR."
     },
     "hdd": {
       "formatSuccess": "Formatação Concluída",
@@ -198,6 +203,7 @@
       "davisProbeComplete": "Sonda DAVIS IDE concluída",
       "copiedSha": "Digest SHA-256 copiado para a área de transferência",
       "validationBlocked": "Pré-voo ou validação de formulário pendente",
+      "localNorRequired": "Informe o caminho de um backup .bin local da Flash NOR (ou capture via Pico) antes de reparar.",
       "nvramPortRequired": "Selecione ou informe a porta serial do Pico (ex: COM10 / /dev/ttyACM0) antes de iniciar.",
       "panamon1CleanDone": "NVRAM SA134..SA141 limpa (0xFF verificado)"
     }

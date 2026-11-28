@@ -117,7 +117,15 @@
       "gdbIdle": "IDLE",
       "sc0LinkLabel": "SC0 Bridge",
       "sc0Active": "ACTIVE",
-      "sc0Standby": "STANDBY"
+      "sc0Standby": "STANDBY",
+      "cmdDesc": {
+        "PINCHECK": "Verify 3.3V pins & wiring",
+        "STATUS": "Read safe board & power status",
+        "BUSDIAG": "Check signal transitions & clock",
+        "BOOTTRACE": "Monitor power-on startup trace",
+        "BAUDSCAN": "Detect UART baud rate safely",
+        "DUMP": "Read 64 KB NVRAM backup"
+      }
     },
     "statusBar": {
       "ariaLabel": "Workbench quick dock and safety status bar",

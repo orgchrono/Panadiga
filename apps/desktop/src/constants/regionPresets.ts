@@ -3,7 +3,10 @@
  * @brief SSOT presets and MMIO descriptors for TV/Region calibration, MAIN 3410PQ TBC bypasses, and DAVIS IDE probing.
  */
 
-import { SSOT_AM34_BUS_CONSTANTS } from '@/models/generated/ssot';
+import {
+  SSOT_DAVIS_MMIO_SPECS,
+  SSOT_MAIN_TBC_BYPASS_SITES,
+} from '@/models/generated/ssot';
 
 export type RegionPresetLabelKey =
   | 'pipelines.calibration.presets.brPalM.label'
@@ -132,80 +135,36 @@ export interface MainBypassDescriptor {
   readonly standaloneDefault: boolean;
 }
 
-export const MAIN_TBC_BYPASS_SPECS: readonly MainBypassDescriptor[] = Object.freeze([
-  {
-    id: 'fpc_status_ctrl',
-    vaHex: '0x5771ABFB',
-    offsetHex: '0x71ABFB',
-    origHex: 'cfe0f8fed082',
-    patchedHex: '8001f0fccbcb',
+const MAIN_BYPASS_I18N: Readonly<
+  Record<MainBypassId, { readonly labelKey: MainBypassLabelKey; readonly descKey: MainBypassDescKey }>
+> = {
+  fpc_status_ctrl: {
     labelKey: 'pipelines.tbcSd.bypasses.fpcStatus.label',
     descKey: 'pipelines.tbcSd.bypasses.fpcStatus.desc',
-    standaloneDefault: true,
   },
-  {
-    id: 'odd_state_branch',
-    vaHex: '0x574F7B8C',
-    offsetHex: '0x4F7B8C',
-    origHex: 'bf03c110',
-    patchedHex: 'ccd000cb',
+  odd_state_branch: {
     labelKey: 'pipelines.tbcSd.bypasses.oddBranch.label',
     descKey: 'pipelines.tbcSd.bypasses.oddBranch.desc',
-    standaloneDefault: true,
   },
-  {
-    id: 'odd_init_status',
-    vaHex: '0x574F7C5C',
-    offsetHex: '0x4F7C5C',
-    origHex: 'ddcd3c00000000',
-    patchedHex: '8000cbcbcbcbcb',
+  odd_init_status: {
     labelKey: 'pipelines.tbcSd.bypasses.oddInit.label',
     descKey: 'pipelines.tbcSd.bypasses.oddInit.desc',
-    standaloneDefault: true,
   },
-  {
-    id: 'hdd_cmd',
-    vaHex: '0x574DD1FC',
-    offsetHex: '0x4DD1FC',
-    origHex: 'c6',
-    patchedHex: 'ca',
+  hdd_cmd: {
     labelKey: 'pipelines.tbcSd.bypasses.hddCmd.label',
     descKey: 'pipelines.tbcSd.bypasses.hddCmd.desc',
-    standaloneDefault: true,
   },
-  {
-    id: 'fmu_devinfo',
-    vaHex: '0x57498738',
-    offsetHex: '0x498738',
-    origHex: 'deviceinfo_strict',
-    patchedHex: 'deviceinfo_bypass',
+  fmu_devinfo: {
     labelKey: 'pipelines.tbcSd.bypasses.fmuDevinfo.label',
     descKey: 'pipelines.tbcSd.bypasses.fmuDevinfo.desc',
-    standaloneDefault: true,
   },
-]);
+};
 
-export const DAVIS_MMIO_SPECS = Object.freeze({
-  ch0BaseHex: '0x89000500',
-  ch1BaseHex: '0x89000D00',
-  ch0StatusHex: '0x8900053C',
-  ch1StatusHex: '0x89000D3C',
-  ch0AltStatusHex: '0x89000558',
-  ch1AltStatusHex: '0x89000D58',
-  ch0DriveHeadHex: '0x89000538',
-  ch1DriveHeadHex: '0x89000D38',
-  sysStatusHex: '0xC0001008',
-  wdbcHex: '0xC0001000',
-  lethalRegHex: SSOT_AM34_BUS_CONSTANTS.lethalMmioRegHex,
-  errAtapi40dHex: '0x8000040D',
-  errTimeout32sHex: '0x8000040F',
-  ataIdentifyCmdHex: '0xEC',
-  atapiIdentifyCmdHex: '0xA1',
-  atapiLbaMid: 0x14,
-  atapiLbaHigh: 0xeb,
-  statusBsyBit: 0x80,
-  statusDrdyBit: 0x40,
-  statusDrqBit: 0x08,
-  statusErrBit: 0x01,
-  driveHeadSlaveBit: 0x10,
-});
+export const MAIN_TBC_BYPASS_SPECS: readonly MainBypassDescriptor[] = Object.freeze(
+  SSOT_MAIN_TBC_BYPASS_SITES.map((site) => ({
+    ...site,
+    ...MAIN_BYPASS_I18N[site.id],
+  })),
+);
+
+export const DAVIS_MMIO_SPECS = Object.freeze(SSOT_DAVIS_MMIO_SPECS);

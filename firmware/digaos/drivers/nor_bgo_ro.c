@@ -13,27 +13,31 @@
 
 #include <string.h>
 
-bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out) {
+bool digaos_nor_inspect_aperture(const digaos_bgo_aperture_t *ap, digaos_unbrick_status_t *out) {
     if (out == NULL) {
         return false;
     }
     memset(out, 0, sizeof(*out));
     out->bgo_p1_sa = 0xFFFFu;
-
-    uint32_t sa11_w0 = 0UL;
-    uint32_t sa11_magic = 0UL;
-    if (!am34_mmio_read32(DIGAOS_SSOT_NORFROM_SA11_BASE, &sa11_w0) ||
-        !am34_mmio_read32(
-            DIGAOS_SSOT_NORFROM_SA11_BASE + DIGAOS_SSOT_NOR_AUTOBOOT_MAGIC_OFFSET,
-            &sa11_magic)) {
+    if ((ap == NULL) || !ap->supported || (ap->sector_bytes == 0UL)) {
         return false;
     }
-    out->sa11_is_erased = (sa11_w0 == 0xFFFFFFFFUL) && (sa11_magic == 0xFFFFFFFFUL);
-    out->sa11_has_autoboot_capsule = (sa11_magic == DIGAOS_SSOT_NOR_AUTOBOOT_MAGIC_LE);
 
-    for (uint32_t idx = 0UL; idx < DIGAOS_SSOT_BGO_SECTOR_COUNT; ++idx) {
-        const uint32_t lbn_va =
-            DIGAOS_SSOT_BGO_BASE + (idx * DIGAOS_SSOT_BGO_SECTOR_BYTES) + 4UL;
+    if (ap->has_sa11_norfrom) {
+        uint32_t sa11_w0 = 0UL;
+        uint32_t sa11_magic = 0UL;
+        if (!am34_mmio_read32(DIGAOS_SSOT_NORFROM_SA11_BASE, &sa11_w0) ||
+            !am34_mmio_read32(
+                DIGAOS_SSOT_NORFROM_SA11_BASE + DIGAOS_SSOT_NOR_AUTOBOOT_MAGIC_OFFSET,
+                &sa11_magic)) {
+            return false;
+        }
+        out->sa11_is_erased = (sa11_w0 == 0xFFFFFFFFUL) && (sa11_magic == 0xFFFFFFFFUL);
+        out->sa11_has_autoboot_capsule = (sa11_magic == DIGAOS_SSOT_NOR_AUTOBOOT_MAGIC_LE);
+    }
+
+    for (uint32_t idx = 0UL; idx < (uint32_t)ap->sector_count; ++idx) {
+        const uint32_t lbn_va = ap->bgo_uncached_base_va + (idx * ap->sector_bytes) + 4UL;
         uint16_t lbn = 0u;
         if (!am34_mmio_read16(lbn_va, &lbn)) {
             return false;
@@ -42,7 +46,7 @@ bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out) {
             out->bgo_erased_count = (uint16_t)(out->bgo_erased_count + 1u);
         } else if (lbn == 0xF101u) {
             if (out->bgo_p1_sa == 0xFFFFu) {
-                out->bgo_p1_sa = (uint16_t)(26u + idx);
+                out->bgo_p1_sa = (uint16_t)(ap->first_physical_sa + idx);
             }
             out->bgo_p1_count = (uint16_t)(out->bgo_p1_count + 1u);
         } else if ((lbn >= 0xF201u) && (lbn <= 0xF23Fu)) {
@@ -50,14 +54,31 @@ bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out) {
         }
     }
 
-    uint32_t eemul_w0 = 0UL;
-    if (!am34_mmio_read32(DIGAOS_SSOT_EEMUL_BASE, &eemul_w0)) {
+    if (ap->eemul_uncached_base_va != 0UL) {
+        uint32_t eemul_w0 = 0UL;
+        if (!am34_mmio_read32(ap->eemul_uncached_base_va, &eemul_w0)) {
+            return false;
+        }
+        out->eemul_has_1284 = (eemul_w0 == DIGAOS_SSOT_EEMUL_TAG_1284_LE);
+    }
+
+    const uint16_t min_p2 = (ap->sector_count > 5u) ? (uint16_t)(ap->sector_count - 5u) : 1u;
+    const bool sa11_ok = (!ap->has_sa11_norfrom) || out->sa11_is_erased;
+    out->nor_autoboot_ready =
+        (out->bgo_p1_count >= 1u) && (out->bgo_p2_count >= min_p2) && sa11_ok;
+    return true;
+}
+
+bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out) {
+    const digaos_hw_plan_t *plan = digaos_adapt_active_plan();
+    if ((plan == NULL) || !plan->allow_am34_mmio) {
+        if (out != NULL) {
+            memset(out, 0, sizeof(*out));
+            out->bgo_p1_sa = 0xFFFFu;
+        }
         return false;
     }
-    out->eemul_has_1284 = (eemul_w0 == DIGAOS_SSOT_EEMUL_TAG_1284_LE);
-    out->nor_autoboot_ready =
-        (out->bgo_p1_count >= 1u) && (out->bgo_p2_count >= 40u) && out->sa11_is_erased;
-    return true;
+    return digaos_nor_inspect_aperture(&plan->bgo, out);
 }
 
 bool digaos_autoboot_stamp_matches(uint32_t prog_stamp_0x504395fc, uint32_t hdd_extrhead_0x28) {

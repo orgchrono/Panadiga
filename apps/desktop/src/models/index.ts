@@ -9,3 +9,5 @@ export * from './rag';
 export * from './unbrick';
 export * from './pipelines';
 export * from './vault';
+export * from './silicon';
+export * from './expressSelfTest';

@@ -147,7 +147,9 @@ const AppShell: React.FC = () => {
   if (mode === 'express') {
     return (
       <MotionConfig reducedMotion={accessibility.reducedMotion ? 'always' : 'user'}>
-        <ExpressView onEnterEngineering={handleEnterEngineering} />
+        <ErrorBoundary fallbackTitle={t('express.header.badge')}>
+          <ExpressView onEnterEngineering={handleEnterEngineering} />
+        </ErrorBoundary>
         <ComplianceDialog open={complianceModalOpen} onOpenChange={setComplianceModalOpen} onAccept={acceptCompliance} />
       </MotionConfig>
     );
@@ -178,7 +180,9 @@ const AppShell: React.FC = () => {
             open={docks.leftOpen}
             onClose={toggleLeftDock}
             onRunCommand={docksVm.runQuickCommand}
-            onOpenPicoBench={() => handleSelectView('picobench')}
+            onOpenPicoBench={() => docksVm.navigateAndFocusPicoSection('all')}
+            onOpenSc0Bridge={() => docksVm.navigateAndFocusPicoSection('bridge')}
+            onOpenGdbServer={() => docksVm.navigateAndFocusPicoSection('gdb')}
             runningCommandId={docksVm.runningCommandId}
             hardwareConnected={hardwareStatus.connected}
             breakinMode={docksVm.breakinMode}

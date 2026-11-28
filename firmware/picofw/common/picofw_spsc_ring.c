@@ -52,11 +52,13 @@ bool picofw_spsc_pop(picofw_spsc_ring_t *r, uint8_t *out_byte) {
         return false;
     }
     const uint32_t t = r->tail;
-    if (t == r->head) {
+    const uint32_t h = r->head;
+    if (t == h) {
         return false;
     }
     PICOFW_MEM_BARRIER();
     *out_byte = r->buf[t];
+    PICOFW_MEM_BARRIER();
     r->tail = (t + 1u) & r->mask;
     return true;
 }

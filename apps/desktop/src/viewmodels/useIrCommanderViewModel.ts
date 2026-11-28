@@ -3,6 +3,7 @@ import irCommanderReducer, {
   initialIrCommanderState,
   irCommanderActions,
 } from '@/store/slices/irCommanderSlice';
+import { getPicoSessionSnapshot } from '@/store/picoSessionBridge';
 import { useToast } from '@/context/ToastContext';
 import { useTranslation } from '@/i18n/useTranslation';
 import {
@@ -81,6 +82,7 @@ export function useIrCommanderViewModel() {
           picoGpioPin: state.picoGpioPin,
           unitOverride: state.timingUnitOverride,
           repeatCount: state.repeatCount,
+          portName: getPicoSessionSnapshot().port || undefined,
         });
 
         dispatch(

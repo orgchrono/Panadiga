@@ -11,6 +11,7 @@
 #define PANADIGA_DIGAOS_DRIVERS_H
 
 #include "hal/am34_mmio.h"
+#include "hal/digaos_hw_adapt.h"
 #include "hal/digaos_soc_stubs.h"
 
 #include <stdbool.h>
@@ -255,6 +256,9 @@ typedef struct digaos_unbrick_status {
     bool eemul_has_1284;
     bool nor_autoboot_ready;
 } digaos_unbrick_status_t;
+
+/** Inspect live NOR flash using a resolved `digaos_bgo_aperture_t` strictly read-only. */
+bool digaos_nor_inspect_aperture(const digaos_bgo_aperture_t *ap, digaos_unbrick_status_t *out);
 
 /** Inspect live NOR flash `SA11`, `SA26..SA70` headers, and `EEMUL` tag strictly read-only. */
 bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out);

@@ -9,7 +9,6 @@ import { translate } from '@/i18n/useTranslation';
 import type { PicoDeviceStatus } from '@/models';
 import { subscribeBrowserUsbHotplug } from '@/services/browserActions';
 import {
-  emitPicoTelemetry,
   subscribePicoDiagnosticResult,
   subscribePicoPortsChanged,
   subscribePicoTelemetry,
@@ -25,6 +24,7 @@ import { registerAsyncSubscriptions } from '@/utils/subscription';
 import {
   classifyVoltageAlert,
   DEFAULT_DISCONNECTED_STATUS,
+  isSamePicoDeviceStatus,
   type UsePicoDeviceOptions,
   type VoltageAlertLevel,
 } from './stateHelpers';
@@ -88,13 +88,17 @@ export function usePicoTelemetryEffects({
                     : prev?.connected && incoming.connected && prev.vdd_volts > 0
                       ? prev.vdd_volts
                       : incoming.vdd_volts;
-                const powered = isTargetPowered(preservedVdd, PICO_MIN_VDD_THRESHOLD_VOLTS);
-                return {
+                const powered =
+                  isTargetPowered(preservedVdd, PICO_MIN_VDD_THRESHOLD_VOLTS) &&
+                  incoming.nsw5v_high !== false &&
+                  incoming.fault_latch !== true;
+                const nextStatus: PicoDeviceStatus = {
                   ...(prev || DEFAULT_DISCONNECTED_STATUS),
                   ...incoming,
                   vdd_volts: preservedVdd,
                   target_powered: powered,
                 };
+                return isSamePicoDeviceStatus(prev, nextStatus) ? prev : nextStatus;
               });
             }
           }).catch((err) => {
@@ -124,7 +128,6 @@ export function usePicoTelemetryEffects({
   useEffect(() => {
     updatePicoSessionStatus(deviceStatus);
     if (!deviceStatus) return undefined;
-    emitPicoTelemetry(deviceStatus);
     const alertLevel = classifyVoltageAlert(deviceStatus.vdd_volts);
     if (alertLevel === lastAlertLevel) return undefined;
 

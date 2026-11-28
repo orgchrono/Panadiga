@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   Disc3,
   HardDrive,
@@ -19,8 +18,6 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
-  Input,
-  Select,
 } from '@/components/ui';
 import { SD_MBR_FAT16B_TYPE_HEX, SD_MBR_START_LBA } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -33,6 +30,7 @@ import type {
 import { DigaModelSelect } from './DigaModelSelect';
 import { ExpressModeChoiceGroup } from './ExpressModeChoiceGroup';
 import { RecorderDisplayGuide } from './RecorderDisplayGuide';
+import { SdPhysicalDrivePicker } from './SdPhysicalDrivePicker';
 import { TechnicalDetailsDrawer, type TechnicalDetailRow } from './TechnicalDetailsDrawer';
 
 const PCT_FULL = 100;
@@ -60,66 +58,6 @@ export interface SdRecoveryMissionProps {
   readonly onExecuteFlash: () => void;
   readonly onOpenEngineering: () => void;
 }
-
-const SdPhysicalDrivePicker: React.FC<{
-  readonly sdTargets: readonly SdTargetDriveInfo[];
-  readonly selectedDevicePath: string;
-  readonly onSelectDevicePath: (path: string) => void;
-  readonly selectedSdDrive: SdTargetDriveInfo | null;
-  readonly sdConfirmToken: string;
-  readonly onChangeConfirmToken: (token: string) => void;
-}> = ({
-  sdTargets,
-  selectedDevicePath,
-  onSelectDevicePath,
-  selectedSdDrive,
-  sdConfirmToken,
-  onChangeConfirmToken,
-}) => {
-  const { t } = useTranslation();
-  if (sdTargets.length === 0) {
-    return <EmptyState compact title={t('express.sdMission.noPhysicalSd')} />;
-  }
-  return (
-    <div className="space-y-2 pt-1">
-      <Select
-        aria-label={t('express.sdMission.targetModePhysical')}
-        data-testid="express-sd-drive-select"
-        value={selectedDevicePath}
-        onChange={e => onSelectDevicePath(e.target.value)}
-      >
-        {sdTargets.map(drive => (
-          <option key={drive.device_path} value={drive.device_path}>
-            {drive.display_name} ({drive.size_gb} GB • {drive.advisory.card_class})
-          </option>
-        ))}
-      </Select>
-      {selectedSdDrive?.advisory.is_sdxc_warning && (
-        <Alert variant="warning" className="py-2">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>{t('express.sdMission.sdxcWarningTitle')}</AlertTitle>
-          <AlertDescription className="text-[11px]">{selectedSdDrive.advisory.detail}</AlertDescription>
-        </Alert>
-      )}
-      {selectedSdDrive && (
-        <div className="space-y-1">
-          <label htmlFor="express-sd-confirm" className="text-[11px] font-mono text-amber-300 block">
-            {t('express.sdMission.confirmTokenLabel', {
-              expected: selectedSdDrive.expected_confirm_token,
-            })}
-          </label>
-          <Input
-            id="express-sd-confirm"
-            data-testid="express-sd-confirm-input"
-            value={sdConfirmToken}
-            onChange={e => onChangeConfirmToken(e.target.value)}
-            placeholder={t('express.sdMission.confirmTokenPlaceholder')}
-          />
-        </div>
-      )}
-    </div>
-  );
-};
 
 export const SdRecoveryMission: React.FC<SdRecoveryMissionProps> = ({
   modelCatalog,
@@ -299,11 +237,15 @@ export const SdRecoveryMission: React.FC<SdRecoveryMissionProps> = ({
               <AlertTitle>{t('express.sdMission.successTitle')}</AlertTitle>
               <AlertDescription className="space-y-1 text-xs">
                 <div className="font-mono break-all">{sdReport.target}</div>
-                <ul className="list-disc pl-4 text-slate-200 space-y-0.5 pt-1">
-                  {sdReport.next_steps.map(step => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ul>
+                {sdReport.next_steps.length === 0 ? (
+                  <EmptyState compact title={t('express.vfdGuide.emptySteps')} />
+                ) : (
+                  <ul className="list-disc pl-4 text-slate-200 space-y-0.5 pt-1">
+                    {sdReport.next_steps.map(step => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ul>
+                )}
               </AlertDescription>
             </Alert>
             <RecorderDisplayGuide />

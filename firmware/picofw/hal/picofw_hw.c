@@ -129,6 +129,7 @@ void picofw_hw_poll_rail_recovery(void) {
     picofw_hotplug_fsm_t *const fsm = picofw_hw_hotplug_fsm();
     picofw_hotplug_fsm_step(fsm, vdd_mv, nsw_h, fault, &changed, &clear_fault);
 
+    const bool fault_after = (clear_fault && (s_nsw5v_dropouts == drops_snap)) ? false : fault;
     if (clear_fault && (s_nsw5v_dropouts == drops_snap)) {
         s_nsw5v_acked_dropouts = drops_snap;
         s_nsw5v_recoveries += 1u;
@@ -143,7 +144,7 @@ void picofw_hw_poll_rail_recovery(void) {
     }
     if (changed && fsm->push_enabled) {
         char kv[160];
-        if (picofw_hotplug_format_kv(fsm, picofw_hw_is_nsw5v_fault_latched(), s_nsw5v_dropouts, kv, sizeof(kv)) > 0u) {
+        if (picofw_hotplug_format_kv(fsm, fault_after, drops_snap, kv, sizeof(kv)) > 0u) {
             printf("@PICO_HOTPLUG %s\n", kv);
             fflush(stdout);
         }

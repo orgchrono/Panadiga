@@ -2,21 +2,92 @@
 
 use std::time::Duration;
 
-use panadiga_core::pico::cdc::{PICO_PROMPT_STOP_TOKENS, contains_pico_prompt, parse_vdd_reply};
+use panadiga_core::pico::bench_decoders::{evaluate_live_rail_gate, parse_status_output_report};
+use panadiga_core::pico::cdc::{PICO_PROMPT_STOP_TOKENS, contains_pico_prompt};
 use panadiga_core::pico::diag_rows::parse_wdt_status;
 
 use crate::commands::constants::{
     CHIP_ID_RP2040, CHIP_ID_RP2350, DEFAULT_BAUD_RATE, DEFAULT_COLD_BREAKIN_MODE,
     DEFAULT_OCD_BUS_FREQ_HZ, DEFAULT_PICO_FW_FALLBACK, DEFAULT_PIO_UART_BAUD_115200_CMD,
     DEFAULT_PIO_UART_FRAMING_8N1_CMD, SERIAL_AUTODETECT_TIMEOUT_MS, SERIAL_OPEN_TIMEOUT_MS,
-    SERIAL_PING_STATUS_TIMEOUT_MS, SERIAL_RETRY_BACKOFF_MS, SERIAL_UART_SYNC_TIMEOUT_MS,
-    VDD_TARGET_FLOATING_CEIL_VOLTS, VDD_TARGET_MIN_VOLTS,
+    SERIAL_PING_STATUS_TIMEOUT_MS, SERIAL_UART_SYNC_TIMEOUT_MS, VDD_TARGET_FLOATING_CEIL_VOLTS,
 };
 use crate::commands::error::{IpcResult, PanadigaIpcError};
 use crate::state::PanadigaBackendState;
 
-use super::super::types::{PicoDeviceStatusDto, PicoStatusResponse, PicoWdtFields};
+use super::super::types::{
+    PicoDeviceStatusDto, PicoRailHealthFields, PicoStatusResponse, PicoWdtFields,
+};
 use super::transport::open_validated_cdc;
+
+#[derive(Debug, Clone)]
+pub(crate) struct EvaluatedPicoTelemetry {
+    pub vdd_volts: f32,
+    pub probe_floating: bool,
+    pub target_powered: bool,
+    pub nsw5v_high: Option<bool>,
+    pub fault_latch: Option<bool>,
+    pub dropouts: Option<u32>,
+    pub has_reply: bool,
+    pub wdt: PicoWdtFields,
+    pub standby_reason: Option<String>,
+}
+
+impl EvaluatedPicoTelemetry {
+    /// Extracts the flattened electrical rail health DTO projection.
+    pub(crate) fn rail_health(&self) -> PicoRailHealthFields {
+        PicoRailHealthFields {
+            nsw5v_high: self.nsw5v_high,
+            fault_latch: self.fault_latch,
+            dropouts: self.dropouts,
+        }
+    }
+}
+
+/// Pure evaluation of Pico `PING` / `STATUS` text using `parse_status_output_report` + `evaluate_live_rail_gate`.
+pub(crate) fn evaluate_pico_status_telemetry(
+    response_text: &str,
+    status_text: &str,
+) -> EvaluatedPicoTelemetry {
+    let status_report = parse_status_output_report(status_text);
+    let rail_gate = evaluate_live_rail_gate(&status_report);
+    let wdt = parse_wdt_status(status_text)
+        .map(|w| PicoWdtFields {
+            wdt_active: Some(w.active),
+            wdt_timeout_ms: Some(w.timeout_ms),
+            wdt_recoveries: Some(w.recoveries),
+            wdt_reboot_src: Some(w.reboot_src),
+            wdt_fault_stage: Some(w.fault_stage),
+            wdt_last_cmd: Some(w.last_cmd),
+        })
+        .unwrap_or_default();
+
+    let has_pong = response_text.contains("PONG") || contains_pico_prompt(response_text);
+    let has_status = status_report.vdd_volts.is_some()
+        || status_report.nsw5v_high.is_some()
+        || status_report.fault_latch.is_some()
+        || contains_pico_prompt(status_text)
+        || status_text.contains("VDD");
+    let has_reply =
+        (has_pong || has_status) && !(response_text.is_empty() && status_text.trim().is_empty());
+
+    let vdd_volts = status_report.vdd_volts.unwrap_or(0.0f32);
+    let probe_floating = vdd_volts >= VDD_TARGET_FLOATING_CEIL_VOLTS;
+    let standby_reason = rail_gate.err().map(|e| e.to_string());
+    let target_powered = !probe_floating && standby_reason.is_none();
+
+    EvaluatedPicoTelemetry {
+        vdd_volts,
+        probe_floating,
+        target_powered,
+        nsw5v_high: status_report.nsw5v_high,
+        fault_latch: status_report.fault_latch,
+        dropouts: status_report.dropouts,
+        has_reply,
+        wdt,
+        standby_reason,
+    }
+}
 
 fn ensure_default_uart_and_probe_target(
     port: &mut dyn serialport::SerialPort,
@@ -89,33 +160,25 @@ fn pico_connect_and_test_unlocked(
     let (clean, mut port) =
         open_validated_cdc(backend, port_name, baud_rate, SERIAL_OPEN_TIMEOUT_MS)?;
 
-    let response_text = panadiga_core::pico::cdc::send_and_read_until(
-        &mut *port,
-        "PING",
-        &["PONG"],
-        Duration::from_millis(SERIAL_PING_STATUS_TIMEOUT_MS),
-    );
-    let mut vdd_text = panadiga_core::pico::cdc::send_and_read_until(
+    let response_text = if probe_target_on_connect {
+        panadiga_core::pico::cdc::send_and_read_until(
+            &mut *port,
+            "PING",
+            &["PONG"],
+            Duration::from_millis(SERIAL_PING_STATUS_TIMEOUT_MS),
+        )
+    } else {
+        String::new()
+    };
+    let status_text = panadiga_core::pico::cdc::send_and_read_until(
         &mut *port,
         "STATUS",
         PICO_PROMPT_STOP_TOKENS,
         Duration::from_millis(SERIAL_PING_STATUS_TIMEOUT_MS),
     );
-    let mut vdd_reading = parse_vdd_reply(&vdd_text);
-    if vdd_reading.is_none() {
-        std::thread::sleep(Duration::from_millis(SERIAL_RETRY_BACKOFF_MS));
-        vdd_text = panadiga_core::pico::cdc::send_and_read_until(
-            &mut *port,
-            "STATUS",
-            PICO_PROMPT_STOP_TOKENS,
-            Duration::from_millis(SERIAL_PING_STATUS_TIMEOUT_MS),
-        );
-        vdd_reading = parse_vdd_reply(&vdd_text);
-    }
-    let wdt = parse_wdt_status(&vdd_text);
+    let eval = evaluate_pico_status_telemetry(&response_text, &status_text);
 
-    let has_pong = response_text.contains("PONG") || contains_pico_prompt(&response_text);
-    if (!has_pong && vdd_reading.is_none()) || (response_text.is_empty() && vdd_reading.is_none()) {
+    if !eval.has_reply {
         return Err(PanadigaIpcError::serial(format!(
             "O Pico em {} abriu a porta mas não respondeu a PING/STATUS (firmware Panadiga ausente ou DTR não aceito). \
              Grave o firmware pelo botão \"Flash Pico (BOOTSEL)\" ou reconecte o cabo USB.",
@@ -123,11 +186,18 @@ fn pico_connect_and_test_unlocked(
         )));
     }
 
-    let vdd_volts = vdd_reading.unwrap_or(0.0f32);
-    let probe_floating = vdd_volts >= VDD_TARGET_FLOATING_CEIL_VOLTS;
-    let target_powered = !probe_floating && vdd_volts >= VDD_TARGET_MIN_VOLTS;
+    if !eval.target_powered {
+        let _ = panadiga_core::pico::cdc::send_and_read_until(
+            &mut *port,
+            "ISOLATE",
+            PICO_PROMPT_STOP_TOKENS,
+            Duration::from_millis(SERIAL_UART_SYNC_TIMEOUT_MS),
+        );
+    }
 
-    let is_pico2 = response_text.contains("RP2350") || response_text.contains("Pico 2");
+    let is_pico2 = response_text.contains("RP2350")
+        || response_text.contains("Pico 2")
+        || status_text.contains("RP2350");
     let dev_label = if is_pico2 {
         "Raspberry Pi Pico 2 (RP2350)"
     } else {
@@ -140,26 +210,28 @@ fn pico_connect_and_test_unlocked(
         response_text.trim().to_string()
     };
 
-    let target_note = if probe_target_on_connect {
-        ensure_default_uart_and_probe_target(&mut *port, target_powered)
+    let target_note = if probe_target_on_connect && eval.target_powered {
+        ensure_default_uart_and_probe_target(&mut *port, true)
     } else {
         None
     };
 
-    let base_msg = if probe_floating {
+    let base_msg = if eval.probe_floating {
         format!(
             "ALERTA: VDD={:.2}V (ADC flutuante — cabo P7501 NÃO conectado ou pino SW_UART em circuito aberto em GP26).",
-            vdd_volts
+            eval.vdd_volts
         )
-    } else if !target_powered {
-        format!(
-            "ALERTA: VDD={:.2}V abaixo do limiar. Gravadora desligada ou cabo ruim.",
-            vdd_volts
-        )
+    } else if !eval.target_powered {
+        eval.standby_reason.clone().unwrap_or_else(|| {
+            format!(
+                "ALERTA: VDD={:.2}V abaixo do limiar. Gravadora desligada ou cabo ruim.",
+                eval.vdd_volts
+            )
+        })
     } else {
         format!(
             "{} operacional na porta. VDD={:.2}V OK.",
-            dev_label, vdd_volts
+            dev_label, eval.vdd_volts
         )
     };
     let vdd_msg = match target_note {
@@ -171,20 +243,12 @@ fn pico_connect_and_test_unlocked(
         connected: true,
         port_name: clean,
         baud_rate,
-        vdd_voltage: vdd_volts,
-        target_powered,
+        vdd_voltage: eval.vdd_volts,
+        target_powered: eval.target_powered,
         firmware_banner: banner,
         message: vdd_msg,
-        wdt: wdt
-            .map(|w| PicoWdtFields {
-                wdt_active: Some(w.active),
-                wdt_timeout_ms: Some(w.timeout_ms),
-                wdt_recoveries: Some(w.recoveries),
-                wdt_reboot_src: Some(w.reboot_src),
-                wdt_fault_stage: Some(w.fault_stage),
-                wdt_last_cmd: Some(w.last_cmd),
-            })
-            .unwrap_or_default(),
+        rail: eval.rail_health(),
+        wdt: eval.wdt,
     })
 }
 
@@ -217,6 +281,7 @@ fn build_disconnected_status_dto() -> PicoDeviceStatusDto {
         open_bus_low: 0,
         ram_loader_injected: false,
         last_keepalive: "".to_string(),
+        rail: PicoRailHealthFields::default(),
         wdt: PicoWdtFields::default(),
     }
 }
@@ -269,6 +334,7 @@ fn pico_get_device_status_dto_unlocked(
         open_bus_low: 0,
         ram_loader_injected: ram_loaded,
         last_keepalive: "OK".to_string(),
+        rail: status.rail,
         wdt: status.wdt,
     })
 }
@@ -298,4 +364,55 @@ pub fn try_pico_get_device_status_dto(
     backend
         .serial
         .try_with_lock(|| pico_get_device_status_dto_unlocked(backend, port_name, None))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standby_gate_blocks_nsw5v_zero_and_fault_latch_even_when_vdd_high() {
+        let nsw_low = evaluate_pico_status_telemetry(
+            "",
+            "[STANDBY] RXD=1 NSW5V=0 VDD=3.29V fault_latch=0 dropouts=0\r\nPICO> ",
+        );
+        assert!(nsw_low.has_reply);
+        assert_eq!(nsw_low.nsw5v_high, Some(false));
+        assert!(!nsw_low.target_powered);
+        assert!(
+            nsw_low
+                .standby_reason
+                .as_deref()
+                .unwrap_or("")
+                .contains("NSW5V=0")
+        );
+
+        let faulted = evaluate_pico_status_telemetry(
+            "PONG",
+            "[STANDBY] RXD=1 NSW5V=1 VDD=3.29V fault_latch=1 dropouts=3\r\nPICO> ",
+        );
+        assert!(faulted.has_reply);
+        assert_eq!(faulted.fault_latch, Some(true));
+        assert_eq!(faulted.dropouts, Some(3));
+        assert!(!faulted.target_powered);
+        assert!(
+            faulted
+                .standby_reason
+                .as_deref()
+                .unwrap_or("")
+                .contains("fault_latch")
+        );
+
+        let healthy = evaluate_pico_status_telemetry(
+            "PONG",
+            "[READY] RXD=1 NSW5V=1 VDD=3.29V fault_latch=0 dropouts=0\r\nPICO> ",
+        );
+        assert!(healthy.has_reply);
+        assert!(healthy.target_powered);
+        assert!(healthy.standby_reason.is_none());
+
+        let floating = evaluate_pico_status_telemetry("", "VDD: 3.55V (OK)\r\nPICO> ");
+        assert!(floating.probe_floating);
+        assert!(!floating.target_powered);
+    }
 }

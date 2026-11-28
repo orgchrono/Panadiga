@@ -333,6 +333,9 @@
     "footerMode": "Zero-Copy Mmap Mode • ATA/IDE 512B Alignment",
     "footerPrev": "Prev Page (-384B)",
     "footerNext": "Next Page (+384B)",
+    "pathLabel": "Dump / Image File (.bin / .img / .FRM — Optional)",
+    "pathPlaceholder": "Blank = auto-detect default HDD / FRM image",
+    "loadFileBtn": "Open File",
     "bookmarkItems": {
       "mbr_lba0": {
         "label": "LBA 0: Primary MBR (\"SH\")",

@@ -12,6 +12,7 @@ import {
   SD_DEFAULT_VOLUME_MB,
 } from '@/constants';
 import type { PhysicalDriveInfo } from '@/models';
+import { SSOT_DEFAULT_MODEL_ID } from '@/models/generated/ssot';
 import { resolvePrimaryDriveTarget } from '@/utils/storageDrives';
 
 export function buildWorkbenchInspectArgs(workspacePath?: string) {
@@ -26,12 +27,13 @@ export function shouldNotifyUnbrickVerified(overallStatus?: string | null): bool
 }
 
 export function buildFat16SdFlashPayload(params: {
+  readonly model?: string;
   readonly panaDvdPath?: string;
   readonly includePanaSd?: boolean;
   readonly loaderProfile?: 'ver061' | 'ver063';
 }) {
   return {
-    model: 'DMR-EH55',
+    model: params.model?.trim() || SSOT_DEFAULT_MODEL_ID,
     volumeMb: SD_DEFAULT_VOLUME_MB,
     loaderProfile: params.loaderProfile ?? 'ver061',
     panaDvdPath: params.panaDvdPath?.trim() || undefined,

@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Disc3, HardDriveDownload, Loader2 } from 'lucide-react';
+import { Disc3, HardDriveDownload, Loader2 } from 'lucide-react';
 import type {
   SdCardCreatorReport,
   SdUnbrickKitReport,
   SdUnbrickKitRequestDto,
 } from '@/models';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   Badge,
   Button,
   Card,
@@ -16,7 +13,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
 } from '@/components/ui';
 import { useTranslation } from '@/i18n/useTranslation';
 import { SdHardenSection } from './SdHardenSection';
@@ -31,65 +27,10 @@ import {
   type SdDiskVerificationProps,
   type SdLoaderProfile,
 } from './unbrickDomain';
+import { SdFat16ResultBanner } from './SdFat16ResultBanner';
+import { SdKitPathInputs } from './SdKitPathInputs';
 import { SdKitProfileControls } from './SdKitProfileControls';
 import { SdVerificationPanel } from './SdVerificationPanel';
-
-interface SdFat16ResultBannerProps {
-  readonly fat16Error: string | null;
-  readonly fat16Report: SdCardCreatorReport | null;
-  readonly kitError: string | null;
-  readonly kitResult: SdUnbrickKitReport | null;
-  readonly kitSuccess: string | null;
-}
-
-const SdFat16ResultBanner: React.FC<SdFat16ResultBannerProps> = ({
-  fat16Error,
-  fat16Report,
-  kitError,
-  kitResult,
-  kitSuccess,
-}) => {
-  const { t } = useTranslation();
-  return (
-    <>
-      {fat16Error && (
-        <Alert variant="destructive">
-          <AlertDescription>{fat16Error}</AlertDescription>
-        </Alert>
-      )}
-      {fat16Report && (
-        <Alert variant="success" data-testid="unbrick-sd-fat16-result">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-          <div className="space-y-0.5 min-w-0">
-            <AlertTitle>{t('express.sdMission.successTitle')}</AlertTitle>
-            <AlertDescription className="font-mono text-[11px] break-all">
-              {fat16Report.target} • {t('express.sdMission.badgeFat16')} • SHA-256:{' '}
-              {fat16Report.image_sha256}
-            </AlertDescription>
-          </div>
-        </Alert>
-      )}
-      {kitError && (
-        <Alert variant="destructive">
-          <AlertTitle>{t('unbrick.sdKit.errorTitle')}</AlertTitle>
-          <AlertDescription>{kitError}</AlertDescription>
-        </Alert>
-      )}
-      {kitResult && (
-        <Alert variant="success">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-          <div className="space-y-1 min-w-0">
-            <AlertTitle>{kitSuccess ?? t('unbrick.sdKit.successTitle')}</AlertTitle>
-            <AlertDescription className="font-mono text-[11px] break-all">
-              DIGADIAG: {kitResult.digadiag_path} ({kitResult.bgo_mode_applied})
-              {kitResult.pana_sd_path && ` | PANA__SD: ${kitResult.pana_sd_path}`}
-            </AlertDescription>
-          </div>
-        </Alert>
-      )}
-    </>
-  );
-};
 
 interface SdKitBuilderCardProps extends SdDiskVerificationProps {
   discoveredPanaDvd: string | null;
@@ -201,58 +142,22 @@ export const SdKitBuilderCard: React.FC<SdKitBuilderCardProps> = ({
 
       <CardContent className="space-y-4 flex-1">
         <form onSubmit={handleBuildSubmit} className="space-y-3 text-xs" noValidate>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label htmlFor="sd-kit-outdir" className="text-slate-400 block font-mono">
-                {t('unbrick.sdKit.outputDir')}
-              </label>
-              <Input
-                id="sd-kit-outdir"
-                value={outputDir}
-                aria-invalid={Boolean(outDirError)}
-                aria-describedby={outDirError ? 'sd-kit-outdir-err' : undefined}
-                onChange={e => {
-                  setOutputDir(e.target.value);
-                  hardenVm?.setSdOutputDir(e.target.value);
-                  if (outDirError) setOutDirError(null);
-                }}
-                placeholder="firmware_and_images/sd_unbrick_kit"
-              />
-              {outDirError && (
-                <p id="sd-kit-outdir-err" className="text-[11px] text-rose-400 font-mono">
-                  {outDirError}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="sd-kit-pana-dvd" className="text-slate-400 block font-mono">
-                {t('unbrick.sdKit.sourceFrm')}
-              </label>
-              <Input
-                id="sd-kit-pana-dvd"
-                value={panaDvdPath}
-                onChange={e => {
-                  setEditedPanaDvd(e.target.value);
-                  hardenVm?.setPanaDvdPath(e.target.value);
-                }}
-                placeholder="firmware_and_images/PANA_DVD.FRM"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="sd-kit-main-path" className="text-slate-400 block font-mono">
-              {t('unbrick.sdKit.mainPath')}
-            </label>
-            <Input
-              id="sd-kit-main-path"
-              data-testid="sd-kit-main-path"
-              value={mainPath}
-              onChange={e => setMainPath(e.target.value)}
-              placeholder={t('unbrick.sdKit.mainPathPlaceholder')}
-            />
-          </div>
+          <SdKitPathInputs
+            outputDir={outputDir}
+            outDirError={outDirError}
+            onChangeOutputDir={val => {
+              setOutputDir(val);
+              hardenVm?.setSdOutputDir(val);
+              if (outDirError) setOutDirError(null);
+            }}
+            panaDvdPath={panaDvdPath}
+            onChangePanaDvdPath={val => {
+              setEditedPanaDvd(val);
+              hardenVm?.setPanaDvdPath(val);
+            }}
+            mainPath={mainPath}
+            onChangeMainPath={setMainPath}
+          />
 
           <SdKitProfileControls
             bgoMode={bgoMode}

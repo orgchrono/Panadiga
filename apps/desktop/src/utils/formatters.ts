@@ -171,3 +171,29 @@ export function parseNvramOffsetInput(raw: string | number): number | null {
  */
 export const formatErrorMessage = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
+
+const RGB565_R_SHIFT = 11;
+const RGB565_G_SHIFT = 5;
+const RGB565_R_MASK = 0x1f;
+const RGB565_G_MASK = 0x3f;
+const RGB565_B_MASK = 0x1f;
+const RGB565_CHANNEL_MAX = 255;
+
+/**
+ * Pure converter translating 16-bit DigaOS RGB565 palette literals (`0xFFFF`) into CSS `#RRGGBB`.
+ */
+export function rgb565ToCssHex(rawHex: string): string {
+  const clean = rawHex.trim().replace(/^0x/i, '');
+  const parsed = Number.parseInt(clean, HEX_RADIX);
+  if (!Number.isFinite(parsed) || Number.isNaN(parsed)) {
+    return '#1e293b';
+  }
+  const r5 = (parsed >> RGB565_R_SHIFT) & RGB565_R_MASK;
+  const g6 = (parsed >> RGB565_G_SHIFT) & RGB565_G_MASK;
+  const b5 = parsed & RGB565_B_MASK;
+  const r8 = Math.round((r5 * RGB565_CHANNEL_MAX) / RGB565_R_MASK);
+  const g8 = Math.round((g6 * RGB565_CHANNEL_MAX) / RGB565_G_MASK);
+  const b8 = Math.round((b5 * RGB565_CHANNEL_MAX) / RGB565_B_MASK);
+  const toHex = (v: number): string => v.toString(HEX_RADIX).padStart(2, '0');
+  return `#${toHex(r8)}${toHex(g8)}${toHex(b8)}`;
+}

@@ -141,6 +141,9 @@ export async function establishTransportConnection({
     firmware_version: result.firmware_banner || 'P7501 UART / Panadiga Master',
     chip_id: isRp2350 ? 'RP2350-A2' : 'RP2040-B2',
     last_keepalive: 'OK',
+    ...(result.nsw5v_high !== undefined ? { nsw5v_high: result.nsw5v_high } : {}),
+    ...(result.fault_latch !== undefined ? { fault_latch: result.fault_latch } : {}),
+    ...(result.dropouts !== undefined ? { dropouts: result.dropouts } : {}),
   }));
 
   onLog?.('success', 'PICO', result.firmware_banner);

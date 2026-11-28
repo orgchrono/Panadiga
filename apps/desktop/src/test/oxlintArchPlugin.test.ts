@@ -74,10 +74,10 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
     expect(reports).toHaveLength(2);
   });
 
-  it('permits let inside closed non-UI create* factory closures while blocking UI/top-level let', () => {
+  it('permits let only inside FACTORY_LET_ALLOWLIST create* factory closures and blocks UI/other util let', () => {
     const utilCheck = createRuleHarness(
       archPlugin.rules['no-let-or-mutation'],
-      'C:/repo/apps/desktop/src/utils/counter.ts',
+      'C:/repo/apps/desktop/src/utils/logger.ts',
     );
     const letDecl = {
       type: 'VariableDeclaration',
@@ -106,6 +106,14 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
     utilCheck.visitors.VariableDeclaration?.(letDeclWithParent);
     utilCheck.visitors.AssignmentExpression?.(assignExpr);
     expect(utilCheck.reports).toHaveLength(0);
+
+    const unallowlistedUtilCheck = createRuleHarness(
+      archPlugin.rules['no-let-or-mutation'],
+      'C:/repo/apps/desktop/src/utils/counter.ts',
+    );
+    unallowlistedUtilCheck.visitors.VariableDeclaration?.(letDeclWithParent);
+    unallowlistedUtilCheck.visitors.AssignmentExpression?.(assignExpr);
+    expect(unallowlistedUtilCheck.reports).toHaveLength(2);
 
     const componentCheck = createRuleHarness(
       archPlugin.rules['no-let-or-mutation'],

@@ -25,6 +25,8 @@ export function useHexInspectorViewModel() {
   const [bookmarks] = useState<HexBookmark[]>(DIGA_HEX_BOOKMARKS);
   const [selectedBookmark, setSelectedBookmark] = useState<HexBookmark | null>(DIGA_HEX_BOOKMARKS[0]);
   const [jumpInput, setJumpInput] = useState<string>('0x00000000');
+  const [filePathInput, setFilePathInput] = useState<string>('');
+  const [activeFilePath, setActiveFilePath] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
   const rowsPerPage = Math.max(
@@ -32,21 +34,30 @@ export function useHexInspectorViewModel() {
     Math.floor(getRuntimeSettingsSnapshot().storage.hex_page_bytes / HEX_INSPECTOR_BYTES_PER_ROW),
   );
 
-  const fetchRows = useCallback(async (offset: number) => {
-    setLoading(true);
-    try {
-      const data = await readHexDump(offset, rowsPerPage);
-      setHexRows(data);
-    } catch (err) {
-      logger.error('HexInspectorViewModel', 'Failed reading hex dump', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [rowsPerPage]);
+  const fetchRows = useCallback(
+    async (offset: number, filePath?: string) => {
+      setLoading(true);
+      try {
+        const data = await readHexDump(offset, rowsPerPage, filePath);
+        setHexRows(data);
+      } catch (err) {
+        logger.error('HexInspectorViewModel', 'Failed reading hex dump', err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [rowsPerPage],
+  );
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchRows(currentOffset));
-  }, [currentOffset, fetchRows]);
+    void Promise.resolve().then(() => fetchRows(currentOffset, activeFilePath || undefined));
+  }, [activeFilePath, currentOffset, fetchRows]);
+
+  const applyFilePath = useCallback(() => {
+    setActiveFilePath(filePathInput.trim());
+    setCurrentOffset(0);
+    setJumpInput('0x00000000');
+  }, [filePathInput]);
 
   const jumpToOffset = useCallback((offset: number) => {
     const cleanOffset = Math.max(0, offset - (offset % HEX_INSPECTOR_BYTES_PER_ROW));
@@ -106,6 +117,10 @@ export function useHexInspectorViewModel() {
     jumpInput,
     setJumpInput,
     loading,
+    filePathInput,
+    setFilePathInput,
+    activeFilePath,
+    applyFilePath,
     feedbackMessage: hasFeedback ? feedbackText : null,
     selectBookmark,
     jumpToOffset,
@@ -113,6 +128,6 @@ export function useHexInspectorViewModel() {
     jumpToInputOffset,
     nextPage,
     prevPage,
-    refresh: () => fetchRows(currentOffset),
+    refresh: () => fetchRows(currentOffset, activeFilePath || undefined),
   };
 }

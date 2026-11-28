@@ -17,6 +17,7 @@ import type {
   VerifiedIrMacro,
 } from '@/models/ir';
 import { dispatchIrSignal } from '@/services/irTransportService';
+import { getPicoSessionSnapshot } from '@/store/picoSessionBridge';
 import { irCommanderActions } from '@/store/slices/irCommanderSlice';
 import { buildMacroStepTelemetryPayload, getErrorMessage } from './irStorage';
 
@@ -99,6 +100,7 @@ async function runMacroStepsSequentially(
     picoGpioPin: ctx.picoGpioPin,
     unitOverride: ctx.timingUnitOverride,
     repeatCount: Math.max(ctx.repeatCount, step.hold_ms > IR_LONG_HOLD_THRESHOLD_MS ? 2 : 1),
+    portName: getPicoSessionSnapshot().port || undefined,
   });
   ctx.dispatch(
     irCommanderActions.setTransmissionTelemetry(
@@ -137,6 +139,7 @@ async function runBeaconPulses(pulse: number, ctx: BeaconPulseContext): Promise<
     picoGpioPin: ctx.picoGpioPin,
     unitOverride: ctx.timingUnitOverride,
     repeatCount: 1,
+    portName: getPicoSessionSnapshot().port || undefined,
   });
   const ok = await sleepAbortable(IR_CAMERA_BEACON_INTERVAL_MS, ctx.signal);
   if (!ok) return;

@@ -68,7 +68,9 @@
       "importBodyPlaceholder": "Paste Filetype: IR signals file or <irplus> XML here...",
       "exportXmlTitle": "Exported .irplus XML",
       "defaultProfileDesc": "Panadiga IR Profile",
-      "exportIrplusBtn": ".irplus XML"
+      "exportIrplusBtn": ".irplus XML",
+      "defaultImportedName": "Imported Panasonic Profile",
+      "defaultCustomName": "Custom Profile"
     },
     "editor": {
       "title": "Edit Remote Button",

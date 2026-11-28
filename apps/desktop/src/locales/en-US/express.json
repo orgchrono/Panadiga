@@ -2,22 +2,117 @@
   "express": {
     "header": {
       "badge": "EXPRESS RESCUE",
-      "subtitle": "Panasonic DMR-EH55 Guided Recovery • 3 Missions",
+      "subtitle": "Panasonic DMR-EH55 Guided Assistant • Check-Up, SD/DVD, Pico, TV & HDD",
       "modePillActive": "Express Mode",
       "switchToEngineering": "Engineering Mode →",
       "toggleLanguage": "Language",
+      "fontNormalLabel": "A",
+      "fontLargeLabel": "A+",
+      "fontToggleTitle": "Toggle larger readable font size",
+      "themeDarkLabel": "Dark",
+      "themeLightLabel": "Daylight",
+      "themeToggleTitle": "Toggle light or dark contrast theme",
       "safetyGateNote": "Electrical P7501 checks run Just-In-Time before live cable steps."
     },
     "hero": {
       "title": "Choose Your Recovery Mission",
-      "subtitle": "3 guided steps with automatic backups and fail-closed safety guards. Open technical hashes anytime or switch to Engineering Mode."
+      "subtitle": "Pick your symptom in plain language or run the 1-Click Self-Test before connecting anything. Automatic backups and safety lockouts protect every step."
+    },
+    "symptoms": {
+      "title": "What is happening with your recorder?",
+      "subtitle": "Pick a plain-language symptom below to jump straight to the right guided tab.",
+      "u99Sd": {
+        "title": "U99 Error (No Cable)",
+        "desc": "Front panel stuck on U99 and you only have a PC card reader.",
+        "cta": "Create SD Card"
+      },
+      "u99Cable": {
+        "title": "U99 Error (Pico USB)",
+        "desc": "Erase NVRAM U99 cleanly in one click with your P7501 Pico cable.",
+        "cta": "Clear via Pico"
+      },
+      "tvHdd": {
+        "title": "B&W Color / VHS / New HDD",
+        "desc": "Switch PAL-M/NTSC/PAL color, stabilize VHS playback, or prepare up to 2 TB HDD.",
+        "cta": "Open TV & HDD"
+      },
+      "norBackup": {
+        "title": "8 MiB Flash Health",
+        "desc": "Audit or safely repair a local .bin backup or live NOR chip via Pico.",
+        "cta": "Inspect NOR"
+      },
+      "dvdVault": {
+        "title": "Recovery DVD-R & Vault",
+        "desc": "Create a verified 1x ISO/DVD-R recovery disc or full Mn103Vm pipeline.",
+        "cta": "Open Vault & DVD"
+      }
+    },
+    "selfTest": {
+      "title": "1-Click Health Check & Simulator Test",
+      "subtitle": "Safely verifies hardware profiles, virtual write protection, USB readers, and passive cable state (never wakes Standby hardware without confirmation).",
+      "badgeSafe": "Non-Destructive • Standby Guard",
+      "runBtn": "Run 1-Click Self-Test",
+      "runningBtn": "Running Checks...",
+      "emptyHint": "Click Run 1-Click Self-Test to validate your PC setup, simulator, USB card/disk readers, and optional Pico cable.",
+      "errorTitle": "Self-Test Error",
+      "overallPass": "READY",
+      "overallStandby": "STANDBY DETECTED — STOP",
+      "overallAttention": "ATTENTION",
+      "standbyAlertTitle": "Recorder is in Standby / Power-Off — Active Cable Steps Paused",
+      "standbyAlertDesc": "Passive check detected low VDD or Standby (P-OFF) on P7501. Turn on the recorder and confirm power stability before running active serial commands.",
+      "profilesTitle": "1. Hardware Database & Physical Limits",
+      "profilesOk": "Verified {{models}} DIGA models ({{checks}} safety checks).",
+      "profilesFail": "Profile validation failed ({{failed}} checks).",
+      "emulatorTitle": "2. Virtual Write-Protection Simulator (Mn103Vm)",
+      "emulatorOk": "Safe ({{steps}} virtual steps; Bootloader IPL & fatal registers locked).",
+      "emulatorFail": "Virtual write-protection check failed.",
+      "mediaTitle": "3. SD Readers, DVD Burners & Safe Disks",
+      "mediaSummary": "Detected {{sd}} safe SD card(s), {{dvd}} DVD burner(s), and {{hdd}} safe spare HDD(s).",
+      "probeTitle": "4. USB Service Cable (Passive Check)",
+      "probeNoCable": "No Pico cable connected right now — offline SD/DVD, TV/HDD prep, and simulator tools work normally.",
+      "probeStandby": "Port {{port}} in Standby ({{volts}} V) — active tests paused.",
+      "probeReady": "Port {{port}} awake ({{volts}} V LVTTL)."
     },
     "tabs": {
       "tablistAria": "Express Recovery Missions",
       "mission1": "1. Create SD Recovery Card",
       "mission2": "2. Clear U99 via Pico Cable",
       "mission3": "3. Safe 8 MiB NOR Backup & Repair",
-      "mission4Vault": "4. Strict Pipeline (Vault + DVD 1x + Gate)"
+      "mission4Vault": "4. Strict Pipeline (Vault + DVD 1x + Gate)",
+      "mission5Guided": "5. TV Standard (PAL-M/VHS) & New HDD"
+    },
+    "guidedSetup": {
+      "title": "5. Guided TV Signal (PAL-M / NTSC / VHS) & New HDD Setup",
+      "desc": "Check color standards cleanly or prepare a spare SATA/IDE drive for DMR-EH55 while your PC's OS drive and NVMe disks remain locked out.",
+      "badgeSafe": "Anti-OS Disk Lockout • Copy-on-Write",
+      "tvCardTitle": "A. TV Color Standard & VHS Stabilizer (TBC)",
+      "tvCardDesc": "Fixes black-and-white composite/S-Video output across PAL-M/NTSC/PAL and prepares safe stabilizer files.",
+      "tvStandardLabel": "Your TV Signal Standard",
+      "stdPalM": "Brazil — PAL-M (Region 4)",
+      "stdNtsc": "USA / Japan — NTSC (Region 1)",
+      "stdPal": "Europe — PAL (Region 2)",
+      "inspectTvBtn": "Check TV Color Settings",
+      "applyTbcBtn": "Prepare Color & VHS Fix (Safe Copy)",
+      "tvWorkingBtn": "Applying...",
+      "tvEmptyHint": "Choose your TV signal standard above and inspect recommended settings.",
+      "tvAuditReady": "Preset: {{preset}} • Chassis {{chassis}} • {{ops}} register rule(s) inspected.",
+      "mainPathLabel": "MAIN Firmware File (Optional — to write patched copy)",
+      "mainPathPlaceholder": "Blank = plan checklist only (or e.g. firmware_and_images/extracted_partitions/hdd_partition_firmware_0x02000000.bin)",
+      "tvTbcPlanTitle": "TV & VHS Stabilizer Plan Calculated (Checklist Only)",
+      "tvTbcPlanDesc": "Plan ready with {{steps}} step(s) and {{sites}} verified site(s). No MAIN binary was written because no input file was selected.",
+      "tvTbcSuccessTitle": "TV & VHS Stabilizer Output Ready",
+      "tvTbcSuccessDesc": "Saved safely to {{path}} with {{sites}} bypass points.",
+      "hddCardTitle": "B. Prepare New Replacement HDD (Up to 2 TB)",
+      "hddCardDesc": "Hides your PC's OS and NVMe drives automatically, backs up the initial 64 KiB, and formats the spare HDD for DIGA.",
+      "scanDisksBtn": "Scan Safe Disks",
+      "noSafeDisks": "No safe spare SATA/USB disk detected (OS and NVMe drives stay locked out).",
+      "diskSelectLabel": "Safe Target Replacement Disk",
+      "confirmTokenLabel": "Safety Confirmation (type {{expected}})",
+      "confirmTokenPlaceholder": "CONFIRM-PhysicalDrive...",
+      "flashHddBtn": "Format & Verify Replacement HDD",
+      "flashingHddBtn": "Preparing & Verifying HDD...",
+      "hddSuccessTitle": "Replacement HDD Ready & Verified",
+      "hddSuccessDesc": "Verified {{bytes}} bytes • Mirror LBA {{lba}} • Backup: {{backup}}"
     },
     "stepper": {
       "heading": "Strict Deterministic 6-Step Workflow",
@@ -130,7 +225,7 @@
       "modelLabel": "Panasonic DIGA Model",
       "includePanaSdLabel": "Also bundle PANA__SD.FRM (Full PROG/MAIN Firmware)",
       "targetModeImg": "Offline Verified .img File (Safe Default)",
-      "targetModePhysical": "Physical SD Card (StorageMediaRole::SdCard)",
+      "targetModePhysical": "Physical SD Card (USB Reader)",
       "refreshTargetsBtn": "Scan SD Readers",
       "noPhysicalSd": "No removable SD card reader detected yet. Use Offline .img mode or plug an SD reader and click Scan SD Readers.",
       "sdxcWarningTitle": "SDXC >= 64 GiB Compatibility Warning",
@@ -193,6 +288,8 @@
       "step3Title": "Step 3 — Safe CoW Backup & Repair",
       "sourceLocalBtn": "Local NOR Dump (Non-Destructive)",
       "sourcePicoBtn": "Capture Live via Pico (Auto Backup)",
+      "localPathLabel": "Local .bin Backup File (Optional — blank = auto-detect)",
+      "localPathPlaceholder": "Ex: backups/dmr_eh55_nor_8mb.bin",
       "inspectBtn": "Inspect 8 MiB NOR Health",
       "captureInspectBtn": "Capture & Inspect via Pico",
       "inspectingBtn": "Auditing NOR Sectors...",

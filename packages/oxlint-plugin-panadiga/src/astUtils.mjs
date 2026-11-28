@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { KNOWN_LAYERS } from './constants.mjs';
+import { FACTORY_LET_ALLOWLIST, KNOWN_LAYERS } from './constants.mjs';
 
 const LOOP_NODE_TYPES = new Set([
   'ForStatement',
@@ -141,10 +141,7 @@ function getFactoryClosureName(fnNode) {
 }
 
 function isClosedFactoryFunction(fnNode, info) {
-  if (!info || info.rel.endsWith('.tsx')) return false;
-  if (info.layer === 'components' || info.layer === 'views' || info.layer === 'viewmodels') {
-    return false;
-  }
+  if (!info || !FACTORY_LET_ALLOWLIST.has(info.rel)) return false;
   const name = getFactoryClosureName(fnNode);
   return typeof name === 'string' && /^create[A-Z]/.test(name);
 }

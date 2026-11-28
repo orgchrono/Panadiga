@@ -30,6 +30,17 @@ pub struct PicoWdtFields {
     pub wdt_last_cmd: Option<String>,
 }
 
+/// Flatten-ready electrical rail health fields embedded in Pico status DTOs.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PicoRailHealthFields {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nsw5v_high: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault_latch: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dropouts: Option<u32>,
+}
+
 /// Diagnostic connection and telemetry response from the Pico controller.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PicoStatusResponse {
@@ -40,6 +51,8 @@ pub struct PicoStatusResponse {
     pub target_powered: bool,
     pub firmware_banner: String,
     pub message: String,
+    #[serde(flatten)]
+    pub rail: PicoRailHealthFields,
     #[serde(flatten)]
     pub wdt: PicoWdtFields,
 }
@@ -96,6 +109,8 @@ pub struct PicoDeviceStatusDto {
     pub open_bus_low: u32,
     pub ram_loader_injected: bool,
     pub last_keepalive: String,
+    #[serde(flatten)]
+    pub rail: PicoRailHealthFields,
     #[serde(flatten)]
     pub wdt: PicoWdtFields,
 }

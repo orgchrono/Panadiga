@@ -163,12 +163,16 @@ pub fn compute_mock_rsp_response_with_policy(
     } else if cmd.starts_with('G') {
         build_rsp_packet("OK")
     } else if let Some(rest) = cmd.strip_prefix('m') {
-        let mut parts = rest.split(',');
-        let addr = u32::from_str_radix(parts.next().unwrap_or("0"), 16).unwrap_or(0);
-        let len = usize::from_str_radix(parts.next().unwrap_or("4"), 16)
-            .unwrap_or(4)
-            .min(512);
-        if is_lethal_am34_register(addr, len) {
+        let Some((addr, raw_len)) = parse_rsp_addr_len(rest) else {
+            return build_rsp_packet("E01");
+        };
+        if raw_len == 0 {
+            return build_rsp_packet("");
+        }
+        let len = raw_len.min(512);
+        if is_lethal_am34_register(addr, len)
+            || panadiga_core::pico::rsp_codec::policy::span_wraps_u32(addr, len)
+        {
             return build_rsp_packet("E05");
         }
         let mut hex_out = String::with_capacity(len * 2);

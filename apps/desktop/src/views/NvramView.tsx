@@ -41,6 +41,8 @@ export const NvramView: React.FC<NvramViewProps> = ({ onNavigate }) => {
     filterType,
     setFilterType,
     error,
+    customInputPath,
+    setCustomInputPath,
     executeSurgicalClean,
     executeGuardedPatch,
     captureFromLivePico,
@@ -103,6 +105,8 @@ export const NvramView: React.FC<NvramViewProps> = ({ onNavigate }) => {
         cleanSuccess={cleanSuccess}
         liveCapture={liveCapture}
         capturingLive={capturingLive}
+        customInputPath={customInputPath}
+        onChangeCustomInputPath={setCustomInputPath}
         onExecuteClean={executeSurgicalClean}
         onCaptureLive={() => {
           void captureFromLivePico();

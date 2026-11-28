@@ -24,16 +24,24 @@ pub struct FrmPackModuleInputDto {
 #[derive(Debug, Clone, Deserialize)]
 pub struct PackFrmRequestDto {
     pub mode: String,
+    #[serde(alias = "outPath")]
     pub out_path: String,
     #[serde(default)]
     pub modules: Vec<FrmPackModuleInputDto>,
+    #[serde(alias = "inputPath")]
     pub input_path: Option<String>,
+    #[serde(alias = "dstAddr")]
     pub dst_addr: Option<String>,
     pub tag: Option<String>,
+    #[serde(alias = "buildName")]
     pub build_name: Option<String>,
+    #[serde(alias = "hwFamily")]
     pub hw_family: Option<String>,
+    #[serde(alias = "modelGroup")]
     pub model_group: Option<String>,
+    #[serde(alias = "versionU16")]
     pub version_u16: Option<String>,
+    #[serde(alias = "targetFlag")]
     pub target_flag: Option<u8>,
 }
 
@@ -304,4 +312,49 @@ pub fn list_frm_containers_command() -> IpcResult<Vec<String>> {
     found.sort();
     found.dedup();
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PackFrmRequestDto;
+
+    #[test]
+    fn pack_frm_dto_accepts_camel_and_snake_case() {
+        let camel: PackFrmRequestDto = serde_json::from_str(
+            r#"{
+                "mode": "digadiag",
+                "outPath": "out/DIGADIAG.FRM",
+                "inputPath": "in/diag.bin",
+                "dstAddr": "0x50400000",
+                "buildName": "DIAG01",
+                "hwFamily": "M6930",
+                "modelGroup": "EH55",
+                "versionU16": "0x0061",
+                "targetFlag": 1
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(camel.out_path, "out/DIGADIAG.FRM");
+        assert_eq!(camel.input_path.as_deref(), Some("in/diag.bin"));
+        assert_eq!(camel.dst_addr.as_deref(), Some("0x50400000"));
+        assert_eq!(camel.target_flag, Some(1));
+
+        let snake: PackFrmRequestDto = serde_json::from_str(
+            r#"{
+                "mode": "digadiag",
+                "out_path": "out/DIAG_SN.FRM",
+                "input_path": "in/diag_sn.bin",
+                "dst_addr": "0x50400000",
+                "build_name": "DIAG01",
+                "hw_family": "M6930",
+                "model_group": "EH55",
+                "version_u16": "0x0061",
+                "target_flag": 2
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(snake.out_path, "out/DIAG_SN.FRM");
+        assert_eq!(snake.input_path.as_deref(), Some("in/diag_sn.bin"));
+        assert_eq!(snake.target_flag, Some(2));
+    }
 }

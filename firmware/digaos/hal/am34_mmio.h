@@ -165,27 +165,72 @@ typedef enum digaos_board_video_ic {
     DIGAOS_VIDEO_IC_BH7629KS2_GPIO_M6930LB = 2
 } digaos_board_video_ic_t;
 
+static inline bool am34_mmio_span_wraps_u32(uint32_t addr, uint32_t width) {
+    return (width == 0UL) || (((uint64_t)addr + (uint64_t)width) > 0x100000000ULL);
+}
+
+static inline bool am34_mmio_span_overlaps(
+    uint32_t addr,
+    uint32_t width,
+    uint32_t start,
+    uint32_t end_excl
+) {
+    if ((width == 0UL) || (end_excl <= start)) {
+        return false;
+    }
+    const uint64_t a_lo = (uint64_t)addr;
+    const uint64_t a_hi = a_lo + (uint64_t)width;
+    const uint64_t r_lo = (uint64_t)start;
+    const uint64_t r_hi = (uint64_t)end_excl;
+    return (a_lo < r_hi) && (r_lo < a_hi);
+}
+
+#define AM34_DIGAOS_CS0_NOR_START           0x80000000UL
+#define AM34_DIGAOS_CS0_NOR_END             0x88000000UL
+
+static inline bool am34_mmio_span_is_ipl(uint32_t addr, uint32_t width) {
+    return am34_mmio_span_overlaps(addr, width, AM34_DIGAOS_IPL_CS0_BASE, AM34_DIGAOS_IPL_CS0_END) ||
+           am34_mmio_span_overlaps(addr, width, AM34_DIGAOS_IPL_CS1_BASE, AM34_DIGAOS_IPL_CS1_END);
+}
+
+static inline bool am34_mmio_span_is_nor_ro(uint32_t addr, uint32_t width) {
+    return am34_mmio_span_overlaps(addr, width, AM34_DIGAOS_CS0_NOR_START, AM34_DIGAOS_CS0_NOR_END);
+}
+
 static inline bool am34_mmio_is_ipl_addr(uint32_t addr) {
-    return ((addr >= AM34_DIGAOS_IPL_CS0_BASE) && (addr < AM34_DIGAOS_IPL_CS0_END)) ||
-           ((addr >= AM34_DIGAOS_IPL_CS1_BASE) && (addr < AM34_DIGAOS_IPL_CS1_END));
+    return am34_mmio_span_is_ipl(addr, 1UL);
 }
 
 /**
- * Returns `true` for ANY forbidden read/write address (`0xC000100C..100F`, `0xDC0F0000..1000`).
- * Writes to IPL `SA0..SA10` are additionally blocked via `am34_mmio_write_allowed`.
+ * Returns `true` when `[addr, addr + width)` overlaps lethal MMIO (`0xC000100C..100F`),
+ * SYSCON (`0xDC0F0000..1000`), or wraps across the 32-bit physical boundary.
+ * Writes across the entire CS0 NOR aperture (`0x80000000..0x87FFFFFF`) are additionally blocked via `am34_mmio_write_span_allowed`.
  */
-static inline bool am34_mmio_is_forbidden(uint32_t addr) {
-    if ((addr >= AM34_DIGAOS_LETHAL_MMIO_START) && (addr < AM34_DIGAOS_LETHAL_MMIO_END)) {
+static inline bool am34_mmio_span_is_forbidden(uint32_t addr, uint32_t width) {
+    if (am34_mmio_span_wraps_u32(addr, width)) {
         return true;
     }
-    if ((addr >= AM34_DIGAOS_SYSCON_DANGER_START) && (addr < AM34_DIGAOS_SYSCON_DANGER_END)) {
+    if (am34_mmio_span_overlaps(
+            addr, width, AM34_DIGAOS_LETHAL_MMIO_START, AM34_DIGAOS_LETHAL_MMIO_END)) {
+        return true;
+    }
+    if (am34_mmio_span_overlaps(
+            addr, width, AM34_DIGAOS_SYSCON_DANGER_START, AM34_DIGAOS_SYSCON_DANGER_END)) {
         return true;
     }
     return false;
 }
 
+static inline bool am34_mmio_is_forbidden(uint32_t addr) {
+    return am34_mmio_span_is_forbidden(addr, 1UL);
+}
+
+static inline bool am34_mmio_write_span_allowed(uint32_t addr, uint32_t width) {
+    return !am34_mmio_span_is_forbidden(addr, width) && !am34_mmio_span_is_nor_ro(addr, width);
+}
+
 static inline bool am34_mmio_write_allowed(uint32_t addr) {
-    return !am34_mmio_is_forbidden(addr) && !am34_mmio_is_ipl_addr(addr);
+    return am34_mmio_write_span_allowed(addr, 1UL);
 }
 
 #if defined(PANADIGA_DIGAOS_HOST_TEST) && (PANADIGA_DIGAOS_HOST_TEST != 0)
@@ -219,7 +264,7 @@ void digaos_host_sleep_ms(uint32_t ms);
 #endif
 
 static inline bool am34_mmio_read32(uint32_t addr, uint32_t *out_val) {
-    if ((out_val == NULL) || am34_mmio_is_forbidden(addr)) {
+    if ((out_val == NULL) || am34_mmio_span_is_forbidden(addr, 4UL)) {
         return false;
     }
     *out_val = digaos_host_mmio_read32(addr);
@@ -227,7 +272,7 @@ static inline bool am34_mmio_read32(uint32_t addr, uint32_t *out_val) {
 }
 
 static inline bool am34_mmio_read16(uint32_t addr, uint16_t *out_val) {
-    if ((out_val == NULL) || am34_mmio_is_forbidden(addr)) {
+    if ((out_val == NULL) || am34_mmio_span_is_forbidden(addr, 2UL)) {
         return false;
     }
     *out_val = digaos_host_mmio_read16(addr);
@@ -235,7 +280,7 @@ static inline bool am34_mmio_read16(uint32_t addr, uint16_t *out_val) {
 }
 
 static inline bool am34_mmio_read8(uint32_t addr, uint8_t *out_val) {
-    if ((out_val == NULL) || am34_mmio_is_forbidden(addr)) {
+    if ((out_val == NULL) || am34_mmio_span_is_forbidden(addr, 1UL)) {
         return false;
     }
     *out_val = digaos_host_mmio_read8(addr);
@@ -243,7 +288,7 @@ static inline bool am34_mmio_read8(uint32_t addr, uint8_t *out_val) {
 }
 
 static inline bool am34_mmio_write32(uint32_t addr, uint32_t val) {
-    if (!am34_mmio_write_allowed(addr)) {
+    if (!am34_mmio_write_span_allowed(addr, 4UL)) {
         return false;
     }
     digaos_host_mmio_write32(addr, val);
@@ -251,7 +296,7 @@ static inline bool am34_mmio_write32(uint32_t addr, uint32_t val) {
 }
 
 static inline bool am34_mmio_write16(uint32_t addr, uint16_t val) {
-    if (!am34_mmio_write_allowed(addr)) {
+    if (!am34_mmio_write_span_allowed(addr, 2UL)) {
         return false;
     }
     digaos_host_mmio_write16(addr, val);
@@ -259,7 +304,7 @@ static inline bool am34_mmio_write16(uint32_t addr, uint16_t val) {
 }
 
 static inline bool am34_mmio_write8(uint32_t addr, uint8_t val) {
-    if (!am34_mmio_write_allowed(addr)) {
+    if (!am34_mmio_write_span_allowed(addr, 1UL)) {
         return false;
     }
     digaos_host_mmio_write8(addr, val);

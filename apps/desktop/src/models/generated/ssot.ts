@@ -1250,6 +1250,50 @@ export const SSOT_AM34_BUS_CONSTANTS: SsotAm34BusConstants = {
   wdtMaxCmdWindowMs: 185000,
 } as const;
 
+export const SSOT_DEFAULT_MODEL_ID: DigaModelId = 'DMR-EH55';
+
+export interface SsotMainBypassSiteSpec {
+  readonly id: 'fpc_status_ctrl' | 'odd_state_branch' | 'odd_init_status' | 'hdd_cmd' | 'fmu_devinfo';
+  readonly vaHex: string;
+  readonly offsetHex: string;
+  readonly origHex: string;
+  readonly patchedHex: string;
+  readonly standaloneDefault: boolean;
+}
+
+export const SSOT_MAIN_TBC_BYPASS_SITES: readonly SsotMainBypassSiteSpec[] = [
+  { id: 'fpc_status_ctrl', vaHex: '0x5771ABFB', offsetHex: '0x71ABFB', origHex: 'cfe0f8fed082', patchedHex: '8001f0fccbcb', standaloneDefault: true },
+  { id: 'odd_state_branch', vaHex: '0x574F7B8C', offsetHex: '0x4F7B8C', origHex: 'bf03c110', patchedHex: 'ccd000cb', standaloneDefault: true },
+  { id: 'odd_init_status', vaHex: '0x574F7C5C', offsetHex: '0x4F7C5C', origHex: 'ddcd3c00000000', patchedHex: '8000cbcbcbcbcb', standaloneDefault: true },
+  { id: 'hdd_cmd', vaHex: '0x574DD1FC', offsetHex: '0x4DD1FC', origHex: 'c6', patchedHex: 'ca', standaloneDefault: true },
+  { id: 'fmu_devinfo', vaHex: '0x57498738', offsetHex: '0x498738', origHex: 'deviceinfo_strict', patchedHex: 'deviceinfo_bypass', standaloneDefault: true },
+] as const;
+
+export const SSOT_DAVIS_MMIO_SPECS = {
+  ch0BaseHex: '0x89000500',
+  ch1BaseHex: '0x89000D00',
+  ch0StatusHex: '0x8900053C',
+  ch1StatusHex: '0x89000D3C',
+  ch0AltStatusHex: '0x89000558',
+  ch1AltStatusHex: '0x89000D58',
+  ch0DriveHeadHex: '0x89000538',
+  ch1DriveHeadHex: '0x89000D38',
+  sysStatusHex: '0xC0001008',
+  wdbcHex: '0xC0001000',
+  lethalRegHex: SSOT_AM34_BUS_CONSTANTS.lethalMmioRegHex,
+  errAtapi40dHex: '0x8000040D',
+  errTimeout32sHex: '0x8000040F',
+  ataIdentifyCmdHex: '0xEC',
+  atapiIdentifyCmdHex: '0xA1',
+  atapiLbaMid: 0x14,
+  atapiLbaHigh: 0xeb,
+  statusBsyBit: 0x80,
+  statusDrdyBit: 0x40,
+  statusDrqBit: 0x08,
+  statusErrBit: 0x01,
+  driveHeadSlaveBit: 0x10,
+} as const;
+
 export interface SsotBenchStreamLimits {
   readonly telemetryFlushIntervalMs: number;
   readonly progressFlushIntervalMs: number;

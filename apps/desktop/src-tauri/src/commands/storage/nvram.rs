@@ -1,12 +1,26 @@
 //! Tauri IPC commands for Spansion S29JL064H NVRAM inspection, cleaning, and Copy-on-Write patching.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::commands::constants::{AM34_NVRAM_BASE, DEFAULT_LIVE_NVRAM_LABEL};
 use crate::commands::dto::{NvramCleanReport, resolve_default_flash_path};
 use crate::commands::error::{IpcResult, PanadigaIpcError};
+use crate::commands::frm_pack::{resolve_safe_read_path, resolve_write_path};
 use panadiga_core::nvram::NvramPolicyOptions;
 use panadiga_core::ssot::LabOverride;
+
+fn resolve_nvram_io_paths(
+    input_path: &str,
+    output_path: Option<&str>,
+) -> IpcResult<(PathBuf, Option<PathBuf>)> {
+    let in_p = resolve_safe_read_path(input_path)?;
+    let out_p = output_path
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(resolve_write_path)
+        .transpose()?;
+    Ok((in_p, out_p))
+}
 
 /// Surgically cleans and audits flash dump NVRAM emulation partitions under CapabilityGate policy.
 #[tauri::command]
@@ -16,13 +30,12 @@ pub fn clean_nvram_command(
     model_id: Option<String>,
     lab_override: Option<LabOverride>,
 ) -> IpcResult<NvramCleanReport> {
-    let in_p = Path::new(&input_path);
-    let out_p = output_path.as_deref().map(Path::new);
+    let (in_p, out_p) = resolve_nvram_io_paths(&input_path, output_path.as_deref())?;
     let policy = NvramPolicyOptions {
         model_id: model_id.as_deref(),
         lab_override: lab_override.as_ref(),
     };
-    panadiga_core::nvram::clean_flash_nvram_with_policy(in_p, out_p, &policy)
+    panadiga_core::nvram::clean_flash_nvram_with_policy(&in_p, out_p.as_deref(), &policy)
         .map_err(PanadigaIpcError::from)
 }
 
@@ -30,7 +43,8 @@ pub fn clean_nvram_command(
 #[tauri::command]
 pub fn analyze_flash_dump(input_path: Option<String>) -> IpcResult<NvramCleanReport> {
     let path = resolve_default_flash_path(input_path);
-    panadiga_core::nvram::inspect_flash_nvram(Path::new(&path)).map_err(PanadigaIpcError::from)
+    let in_p = resolve_safe_read_path(&path)?;
+    panadiga_core::nvram::inspect_flash_nvram(&in_p).map_err(PanadigaIpcError::from)
 }
 
 /// Frontend `clean_nvram` command (surgical NVRAM reset to 0xFF under policy gate).
@@ -42,7 +56,7 @@ pub fn clean_nvram(
     lab_override: Option<LabOverride>,
 ) -> IpcResult<NvramCleanReport> {
     let path = resolve_default_flash_path(input_path);
-    let in_p = Path::new(&path);
+    let in_p = resolve_safe_read_path(&path)?;
     let out = output_path.unwrap_or_else(|| {
         let parent = in_p.parent().unwrap_or_else(|| Path::new("."));
         let stem = in_p
@@ -54,7 +68,12 @@ pub fn clean_nvram(
             .to_string_lossy()
             .to_string()
     });
-    clean_nvram_command(path, Some(out), model_id, lab_override)
+    clean_nvram_command(
+        in_p.to_string_lossy().into_owned(),
+        Some(out),
+        model_id,
+        lab_override,
+    )
 }
 
 /// Guarded copy-on-write patch within verified writable NVRAM microsectors; IPL stays read-only.
@@ -71,19 +90,14 @@ pub fn patch_nvram_command(
         .map_err(|e| {
             PanadigaIpcError::validation(format!("Payload hex inválido para NVRAM: {e}"))
         })?;
-    let in_p = Path::new(input_path.trim());
-    let out_trimmed = output_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let out_p = out_trimmed.map(Path::new);
+    let (in_p, out_p) = resolve_nvram_io_paths(input_path.trim(), output_path.as_deref())?;
     let policy = NvramPolicyOptions {
         model_id: model_id.as_deref(),
         lab_override: lab_override.as_ref(),
     };
     panadiga_core::nvram::patch_flash_nvram_with_policy(
-        in_p,
-        out_p,
+        &in_p,
+        out_p.as_deref(),
         nvram_offset as usize,
         &patch_bytes,
         &policy,
@@ -102,4 +116,35 @@ pub fn analyze_live_nvram_bytes(
     let label = source_label.unwrap_or_else(|| DEFAULT_LIVE_NVRAM_LABEL.to_string());
     panadiga_core::nvram::inspect_partial_nvram_capture(&bytes, base_addr, &label)
         .map_err(PanadigaIpcError::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nvram_ipc_commands_reject_path_traversal_and_outside_roots() {
+        assert!(analyze_flash_dump(Some("../outside_flash.bin".into())).is_err());
+        assert!(clean_nvram_command("../outside_flash.bin".into(), None, None, None).is_err());
+        assert!(
+            clean_nvram_command(
+                "firmware_and_images/missing.bin".into(),
+                Some("../../etc/evil.bin".into()),
+                None,
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            patch_nvram_command(
+                "../outside_flash.bin".into(),
+                None,
+                0,
+                "FF".into(),
+                None,
+                None
+            )
+            .is_err()
+        );
+    }
 }

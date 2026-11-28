@@ -136,6 +136,7 @@ pub(super) fn erase_nvram_microsector<T: Panamon1Transport>(
         };
         let raw = client
             .transport_mut()
+            .map_err(|e| PanadigaIpcError::serial(e.to_string()))?
             .target_exchange_bytes(
                 &cmd,
                 pace,

@@ -162,4 +162,16 @@ fn test_decode_224_char_dev_serial_registers_and_nor_unlock_policy() {
     ))
     .unwrap();
     assert!(upper_ro_again.starts_with("+$E05#"));
+
+    let wrap_read =
+        String::from_utf8(compute_mock_rsp_response_pure("mfffffff8,10", &regs)).unwrap();
+    assert!(wrap_read.starts_with("+$E01#"));
+
+    let syscon_read =
+        String::from_utf8(compute_mock_rsp_response_pure("mdc0f0000,4", &regs)).unwrap();
+    assert!(syscon_read.starts_with("+$E05#"));
+
+    let malformed_read =
+        String::from_utf8(compute_mock_rsp_response_pure("mzzzz,4", &regs)).unwrap();
+    assert!(malformed_read.starts_with("+$E01#"));
 }

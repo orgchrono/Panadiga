@@ -25,11 +25,34 @@ import { formatHex32 } from '@/utils/formatters';
 import { parseP7501DumpBytes } from './diagnosticParser';
 import { invokeCommand } from './ipc';
 
-export const analyzeFlashDump = (): Promise<NvramCleanReport> =>
-  invokeCommand<NvramCleanReport>('analyze_flash_dump');
+export const analyzeFlashDump = (inputPath?: string): Promise<NvramCleanReport> => {
+  const trimmed = inputPath?.trim();
+  return trimmed
+    ? invokeCommand<NvramCleanReport>('analyze_flash_dump', { inputPath: trimmed })
+    : invokeCommand<NvramCleanReport>('analyze_flash_dump');
+};
 
-export const cleanNvramSurgical = (): Promise<NvramCleanReport> =>
-  invokeCommand<NvramCleanReport>('clean_nvram');
+export interface CleanNvramSurgicalParams {
+  readonly inputPath?: string;
+  readonly outputPath?: string;
+  readonly modelId?: string;
+}
+
+export const cleanNvramSurgical = (
+  params?: CleanNvramSurgicalParams,
+): Promise<NvramCleanReport> => {
+  const inputPath = params?.inputPath?.trim();
+  const outputPath = params?.outputPath?.trim();
+  const modelId = params?.modelId?.trim();
+  const args: Record<string, unknown> = {
+    ...(inputPath ? { inputPath } : {}),
+    ...(outputPath ? { outputPath } : {}),
+    ...(modelId ? { modelId } : {}),
+  };
+  return Object.keys(args).length > 0
+    ? invokeCommand<NvramCleanReport>('clean_nvram', args)
+    : invokeCommand<NvramCleanReport>('clean_nvram');
+};
 
 export const patchNvramOffset = (params: {
   inputPath: string;
@@ -72,7 +95,7 @@ export async function inspectHddImage(imagePath?: string): Promise<{
   allocReport: MeihdfsAllocationReport;
 }> {
   const trimmed = imagePath?.trim();
-  const args = trimmed ? { image_path: trimmed } : {};
+  const args = trimmed ? { imagePath: trimmed } : {};
   const [report, allocReport] = await Promise.all([
     invokeCommand<HddAnalysisReport>('inspect_hdd', args),
     invokeCommand<MeihdfsAllocationReport>('decode_meihdfs_allocations', args),
@@ -83,7 +106,7 @@ export async function inspectHddImage(imagePath?: string): Promise<{
 export const extractHddPartitions = (imagePath?: string): Promise<PartitionExtractionManifest> =>
   invokeCommand<PartitionExtractionManifest>(
     'extract_partitions',
-    imagePath?.trim() ? { image_path: imagePath.trim() } : {},
+    imagePath?.trim() ? { imagePath: imagePath.trim() } : {},
   );
 
 export const inspectHddCapacity = (inputPath?: string): Promise<MainCapacityInspectionReport> => {

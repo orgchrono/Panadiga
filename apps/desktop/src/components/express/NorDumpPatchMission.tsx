@@ -11,7 +11,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  EmptyState,
+  Input,
 } from '@/components/ui';
 import { useTranslation } from '@/i18n/useTranslation';
 import type {
@@ -22,6 +22,7 @@ import type {
   PicoEh55NorDumpResponse,
 } from '@/models';
 import { ExpressModeChoiceGroup } from './ExpressModeChoiceGroup';
+import { NorThreeZoneHealthCard } from './NorThreeZoneHealthCard';
 import { TechnicalDetailsDrawer, type TechnicalDetailRow } from './TechnicalDetailsDrawer';
 
 const PCT_FULL = 100;
@@ -29,6 +30,8 @@ const PCT_FULL = 100;
 export interface NorDumpPatchMissionProps {
   readonly norSourceMode: 'local' | 'pico';
   readonly onSelectSourceMode: (mode: 'local' | 'pico') => void;
+  readonly localNorPath?: string;
+  readonly onChangeLocalNorPath?: (path: string) => void;
   readonly norCapturing: boolean;
   readonly norProgress: NorDumpProgressEvent | null;
   readonly norDumpReport: PicoEh55NorDumpResponse | null;
@@ -42,71 +45,6 @@ export interface NorDumpPatchMissionProps {
   readonly onExecuteSafeRepair: (liveUpperNor?: boolean) => void;
   readonly onOpenEngineering: () => void;
 }
-
-const NorThreeZoneHealthCard: React.FC<{
-  readonly hasAudit: boolean;
-  readonly norAuditNvram: NvramCleanReport | null;
-  readonly norAuditBgo: Eh55BgoAuditReport | null;
-}> = ({ hasAudit, norAuditNvram, norAuditBgo }) => {
-  const { t } = useTranslation();
-  const nvramDirty = (norAuditNvram?.nvram_non_ff_bytes ?? 0) > 0;
-  const bgoHealthy = norAuditBgo?.healthy ?? true;
-
-  if (!hasAudit) {
-    return <EmptyState compact title={t('express.norMission.emptyHealth')} />;
-  }
-
-  return (
-    <div className="space-y-2 text-xs">
-      <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-2.5">
-        <div className="font-mono font-bold text-emerald-300">
-          {t('express.norMission.zoneIplTitle')}
-        </div>
-        <div className="text-slate-300">{t('express.norMission.zoneIplOk')}</div>
-      </div>
-      <div
-        className={
-          bgoHealthy
-            ? 'rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-2.5'
-            : 'rounded-lg border border-amber-500/40 bg-amber-950/20 p-2.5'
-        }
-      >
-        <div className="font-mono font-bold text-slate-100">
-          {t('express.norMission.zoneBgoTitle')}
-        </div>
-        <div className="text-slate-300">
-          {bgoHealthy
-            ? t('express.norMission.zoneBgoOk', {
-                p2: norAuditBgo?.p2_present_ids.length ?? 0,
-                corrupt: norAuditBgo?.corrupt_sas.length ?? 0,
-              })
-            : t('express.norMission.zoneBgoWarn', {
-                corrupt: norAuditBgo?.corrupt_sas.length ?? 0,
-                missing: norAuditBgo?.p2_missing_ids.length ?? 0,
-              })}
-        </div>
-      </div>
-      <div
-        className={
-          nvramDirty
-            ? 'rounded-lg border border-rose-500/40 bg-rose-950/20 p-2.5'
-            : 'rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-2.5'
-        }
-      >
-        <div className="font-mono font-bold text-slate-100">
-          {t('express.norMission.zoneNvramTitle')}
-        </div>
-        <div className="text-slate-300">
-          {nvramDirty
-            ? t('express.norMission.zoneNvramWarn', {
-                bytes: norAuditNvram?.nvram_non_ff_bytes ?? 0,
-              })
-            : t('express.norMission.zoneNvramOk')}
-        </div>
-      </div>
-    </div>
-  );
-};
 
 function buildNorTechRows(
   t: ReturnType<typeof useTranslation>['t'],
@@ -140,6 +78,8 @@ function buildNorTechRows(
 export const NorDumpPatchMission: React.FC<NorDumpPatchMissionProps> = ({
   norSourceMode,
   onSelectSourceMode,
+  localNorPath = '',
+  onChangeLocalNorPath,
   norCapturing,
   norProgress,
   norDumpReport,
@@ -198,6 +138,21 @@ export const NorDumpPatchMission: React.FC<NorDumpPatchMissionProps> = ({
                 { value: 'pico', label: t('express.norMission.sourcePicoBtn'), testId: 'express-nor-source-pico' },
               ]}
             />
+            {norSourceMode === 'local' && onChangeLocalNorPath && (
+              <div className="space-y-1">
+                <label htmlFor="express-nor-local-path" className="block text-[11px] font-mono text-slate-400">
+                  {t('express.norMission.localPathLabel')}
+                </label>
+                <Input
+                  id="express-nor-local-path"
+                  data-testid="express-nor-local-path-input"
+                  value={localNorPath}
+                  onChange={e => onChangeLocalNorPath(e.target.value)}
+                  placeholder={t('express.norMission.localPathPlaceholder')}
+                  className="text-xs font-mono"
+                />
+              </div>
+            )}
             {norProgress && (
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-mono text-cyan-300">

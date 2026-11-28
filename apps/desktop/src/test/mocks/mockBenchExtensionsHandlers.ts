@@ -63,6 +63,34 @@ const MOCK_PROGRESS_STEPS = 4;
 const mockNonceStore = new Map<string, OperationNonceChallenge>();
 const mockNonceCounter = new Map<'seq', number>();
 
+export function verifyAndConsumeMockNonce(
+  nonceId: string | undefined,
+  expectedOpKind: BenchOpKind,
+  expectedTarget: string,
+  expectedInput: string,
+): void {
+  const cleanId = nonceId?.trim();
+  if (!cleanId) {
+    throw new Error(`Destructive nonce required for ${expectedOpKind} (${expectedTarget}).`);
+  }
+  const entry = mockNonceStore.get(cleanId);
+  if (!entry) {
+    throw new Error(`Unknown or already-consumed operation nonce '${cleanId}'.`);
+  }
+  if (entry.op_kind !== expectedOpKind) {
+    throw new Error(`Nonce '${cleanId}' bound to ${entry.op_kind}, not ${expectedOpKind}.`);
+  }
+  if (entry.target !== expectedTarget) {
+    throw new Error(`Nonce '${cleanId}' target '${entry.target}' != '${expectedTarget}'.`);
+  }
+  if (entry.input_sha256 !== expectedInput.trim().toLowerCase()) {
+    throw new Error(
+      `Nonce '${cleanId}' payload '${entry.input_sha256}' != '${expectedInput.trim().toLowerCase()}'.`,
+    );
+  }
+  mockNonceStore.delete(cleanId);
+}
+
 function isBenchOpKind(value: string): value is BenchOpKind {
   return (
     value === 'nor_dump' ||

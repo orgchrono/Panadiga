@@ -55,27 +55,38 @@ export interface LeftCommandDockProps {
   readonly onClose: () => void;
   readonly onRunCommand: (commandId: string, arg?: string) => void;
   readonly onOpenPicoBench: () => void;
+  readonly onOpenSc0Bridge?: () => void;
+  readonly onOpenGdbServer?: () => void;
   readonly runningCommandId?: string | null;
   readonly hardwareConnected?: boolean;
   readonly breakinMode?: ColdBreakinMode;
   readonly hasSsotCommands?: boolean;
 }
 
+type CmdDescKey =
+  | 'shell.docks.cmdDesc.PINCHECK'
+  | 'shell.docks.cmdDesc.STATUS'
+  | 'shell.docks.cmdDesc.BUSDIAG'
+  | 'shell.docks.cmdDesc.BOOTTRACE'
+  | 'shell.docks.cmdDesc.BAUDSCAN'
+  | 'shell.docks.cmdDesc.DUMP';
+
 interface QuickCommandItem {
   readonly id: string;
+  readonly descKey: CmdDescKey;
   readonly arg?: string;
 }
 
 const PROBE_COMMANDS: readonly QuickCommandItem[] = [
-  { id: 'PINCHECK' },
-  { id: 'STATUS' },
-  { id: 'BUSDIAG' },
-  { id: 'BOOTTRACE', arg: 'PREJIG:3000 WAKE:45000' },
-  { id: 'BAUDSCAN', arg: 'PASSIVE APPLY WAKE:45000' },
+  { id: 'PINCHECK', descKey: 'shell.docks.cmdDesc.PINCHECK' },
+  { id: 'STATUS', descKey: 'shell.docks.cmdDesc.STATUS' },
+  { id: 'BUSDIAG', descKey: 'shell.docks.cmdDesc.BUSDIAG' },
+  { id: 'BOOTTRACE', descKey: 'shell.docks.cmdDesc.BOOTTRACE', arg: 'PREJIG:3000 WAKE:45000' },
+  { id: 'BAUDSCAN', descKey: 'shell.docks.cmdDesc.BAUDSCAN', arg: 'PASSIVE APPLY WAKE:45000' },
 ];
 
 const SURGERY_COMMANDS: readonly QuickCommandItem[] = [
-  { id: 'DUMP', arg: HARDWARE_THRESHOLDS_SPEC.default_nvram_base_hex },
+  { id: 'DUMP', descKey: 'shell.docks.cmdDesc.DUMP', arg: HARDWARE_THRESHOLDS_SPEC.default_nvram_base_hex },
 ];
 
 const CommandGroupSection: React.FC<{
@@ -112,6 +123,7 @@ const CommandGroupSection: React.FC<{
             >
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-slate-100">{cmd.id}</div>
+                <div className="text-[10px] text-slate-400 font-sans truncate">{t(cmd.descKey)}</div>
                 {cmd.arg && <div className="text-[10px] text-slate-500 truncate">{cmd.arg}</div>}
               </div>
               {runningCommandId === cmd.id ? (
@@ -129,8 +141,16 @@ const CommandGroupSection: React.FC<{
 };
 
 export const LeftCommandDock: React.FC<LeftCommandDockProps> = ({
-  open, onClose, onRunCommand, onOpenPicoBench,
-  runningCommandId = null, hardwareConnected = false, breakinMode = 0, hasSsotCommands = true,
+  open,
+  onClose,
+  onRunCommand,
+  onOpenPicoBench,
+  onOpenSc0Bridge,
+  onOpenGdbServer,
+  runningCommandId = null,
+  hardwareConnected = false,
+  breakinMode = 0,
+  hasSsotCommands = true,
 }) => {
   const { t } = useTranslation();
   if (!open) return null;
@@ -184,10 +204,24 @@ export const LeftCommandDock: React.FC<LeftCommandDockProps> = ({
               )}
             </div>
             <div className="grid grid-cols-2 gap-1.5">
-              <Button type="button" variant="outline" size="sm" onClick={onOpenPicoBench} className="h-8 px-2 text-[10px] border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="left-dock-open-sc0"
+                onClick={onOpenSc0Bridge ?? onOpenPicoBench}
+                className="h-8 px-2 text-[10px] border-slate-800"
+              >
                 {t('shell.docks.openSc0BridgeBtn')}
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={onOpenPicoBench} className="h-8 px-2 text-[10px] border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="left-dock-open-gdb"
+                onClick={onOpenGdbServer ?? onOpenPicoBench}
+                className="h-8 px-2 text-[10px] border-slate-800"
+              >
                 {t('shell.docks.openGdbServerBtn')}
               </Button>
             </div>

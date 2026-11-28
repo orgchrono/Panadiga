@@ -2,22 +2,117 @@
   "express": {
     "header": {
       "badge": "RESGATE EXPRESS",
-      "subtitle": "Recuperação Guiada Panasonic DMR-EH55 • 3 Missões",
+      "subtitle": "Assistente Guiado Panasonic DMR-EH55 • Autodiagnóstico, SD/DVD, Pico, TV & HD",
       "modePillActive": "Modo Express",
       "switchToEngineering": "Modo Engenharia →",
       "toggleLanguage": "Idioma",
+      "fontNormalLabel": "A",
+      "fontLargeLabel": "A+",
+      "fontToggleTitle": "Alternar tamanho de fonte ampliado",
+      "themeDarkLabel": "Escuro",
+      "themeLightLabel": "Claro",
+      "themeToggleTitle": "Alternar tema claro/escuro de leitura",
       "safetyGateNote": "Checagens elétricas P7501 rodam Just-In-Time antes de etapas ao vivo no cabo."
     },
     "hero": {
       "title": "Escolha Sua Missão de Recuperação",
-      "subtitle": "3 fluxos guiados com backups automáticos e travas físicas de segurança. Expanda detalhes técnicos quando quiser ou abra o Modo Engenharia."
+      "subtitle": "Escolha o sintoma em linguagem simples ou rode o Autodiagnóstico em 1 clique antes de conectar o cabo. Backups e travas protegem cada etapa."
+    },
+    "symptoms": {
+      "title": "O que está acontecendo com seu gravador?",
+      "subtitle": "Selecione o sintoma em linguagem simples para ir direto à aba mais segura.",
+      "u99Sd": {
+        "title": "Erro U99 (Sem Cabo)",
+        "desc": "Painel travado em U99 e você só tem leitor de cartão SD.",
+        "cta": "Gerar Cartão SD"
+      },
+      "u99Cable": {
+        "title": "Erro U99 (Cabo Pico USB)",
+        "desc": "Apague o U99 com backup automático usando o cabo Pico P7501.",
+        "cta": "Limpar via Pico"
+      },
+      "tvHdd": {
+        "title": "Imagem P&B / VHS / Novo HD",
+        "desc": "Ajuste cor PAL-M/NTSC/PAL, estabilizador VHS ou prepare novo HD até 2 TB.",
+        "cta": "Abrir TV & HD"
+      },
+      "norBackup": {
+        "title": "Saúde da Flash 8 MiB",
+        "desc": "Audite ou repare com segurança um backup .bin local ou via Pico.",
+        "cta": "Inspecionar NOR"
+      },
+      "dvdVault": {
+        "title": "DVD-R de Resgate & Vault",
+        "desc": "Crie mídia DVD-R 1x verificada ou opere a pipeline completa.",
+        "cta": "Abrir Vault & DVD"
+      }
+    },
+    "selfTest": {
+      "title": "Autodiagnóstico em 1 Clique & Simulador",
+      "subtitle": "Valida perfis, simulador de proteção contra gravação, leitores USB e estado passivo do cabo (nunca acorda aparelho em Standby sem confirmação).",
+      "badgeSafe": "Não-Destrutivo • Trava Standby",
+      "runBtn": "Rodar Autodiagnóstico Agora",
+      "runningBtn": "Verificando...",
+      "emptyHint": "Clique em Rodar Autodiagnóstico Agora para validar seu PC, simulador, leitores USB e cabo Pico opcional.",
+      "errorTitle": "Erro no Autodiagnóstico",
+      "overallPass": "PRONTO",
+      "overallStandby": "STANDBY DETECTADO — PARAR",
+      "overallAttention": "ATENÇÃO",
+      "standbyAlertTitle": "Aparelho em Standby / Desligado — Etapas Ativas Pausadas",
+      "standbyAlertDesc": "A leitura passiva detectou VDD baixo ou Standby (P-OFF) em P7501. Ligue o gravador na tomada e confirme estabilidade antes de usar comandos ativos na serial.",
+      "profilesTitle": "1. Banco de Hardware & Regras Físicas",
+      "profilesOk": "Verificados {{models}} modelos DIGA ({{checks}} checagens físicas).",
+      "profilesFail": "Falha na validação de perfis ({{failed}} checagens).",
+      "emulatorTitle": "2. Simulador Virtual de Proteção (Mn103Vm)",
+      "emulatorOk": "Seguro ({{steps}} passos virtuais; Bootloader IPL e registradores fatais travados).",
+      "emulatorFail": "Falha no simulador de proteção contra gravação.",
+      "mediaTitle": "3. Leitores SD, Gravadores DVD e Discos",
+      "mediaSummary": "Detectados {{sd}} cartão(ões) SD seguro(s), {{dvd}} gravador(es) DVD e {{hdd}} HD(s) avulso(s).",
+      "probeTitle": "4. Cabo de Serviço USB (Leitura Passiva)",
+      "probeNoCable": "Nenhum cabo Pico conectado agora — ferramentas offline de SD, DVD, TV/HD e simulador funcionam normalmente.",
+      "probeStandby": "Porta {{port}} em Standby ({{volts}} V) — testes ativos pausados.",
+      "probeReady": "Porta {{port}} desperta ({{volts}} V LVTTL)."
     },
     "tabs": {
       "tablistAria": "Missões de Recuperação Express",
       "mission1": "1. Criar Cartão SD de Recuperação",
       "mission2": "2. Limpar Erro U99 via Cabo Pico",
       "mission3": "3. Backup & Reparo Seguro NOR 8 MiB",
-      "mission4Vault": "4. Pipeline Estrita (Vault + DVD 1x + Gate)"
+      "mission4Vault": "4. Pipeline Estrita (Vault + DVD 1x + Gate)",
+      "mission5Guided": "5. TV (PAL-M/VHS) & Novo HD"
+    },
+    "guidedSetup": {
+      "title": "5. Configuração Guiada de TV (PAL-M / NTSC / VHS) & Novo HD",
+      "desc": "Confira padrões de cor com clareza ou prepare um novo HD SATA/IDE mantendo o disco do Windows e SSDs NVMe bloqueados automaticamente.",
+      "badgeSafe": "Trava Anti-Disco Windows • Copy-on-Write",
+      "tvCardTitle": "A. Padrão de Cor da TV & Estabilizador VHS (TBC)",
+      "tvCardDesc": "Corrige vídeo composto/S-Video preto e branco entre PAL-M/NTSC/PAL e gera cópia segura com estabilização.",
+      "tvStandardLabel": "Padrão de Sinal da Sua TV",
+      "stdPalM": "Brasil — PAL-M (Região 4)",
+      "stdNtsc": "EUA / Japão — NTSC (Região 1)",
+      "stdPal": "Europa — PAL (Região 2)",
+      "inspectTvBtn": "Checar Ajuste de Cor",
+      "applyTbcBtn": "Preparar Correção de Cor & VHS (Cópia Segura)",
+      "tvWorkingBtn": "Processando...",
+      "tvEmptyHint": "Escolha o sistema de cor da sua TV acima e confira as recomendações.",
+      "tvAuditReady": "Perfil: {{preset}} • Chassi {{chassis}} • {{ops}} regra(s) de registrador auditada(s).",
+      "mainPathLabel": "Arquivo de Firmware MAIN (Opcional — para gravar cópia corrigida)",
+      "mainPathPlaceholder": "Vazio = só gerar plano seguro (ou ex: firmware_and_images/extracted_partitions/hdd_partition_firmware_0x02000000.bin)",
+      "tvTbcPlanTitle": "Plano de Correção de TV & VHS Calculado (Somente Roteiro)",
+      "tvTbcPlanDesc": "Plano pronto com {{steps}} etapa(s) e {{sites}} ponto(s) verificados. Nenhum arquivo MAIN foi gravado porque o campo de arquivo ficou vazio.",
+      "tvTbcSuccessTitle": "Arquivo de Correção de TV & VHS Pronto",
+      "tvTbcSuccessDesc": "Salvo com segurança em {{path}} com {{sites}} pontos aplicados.",
+      "hddCardTitle": "B. Preparar Novo HD Substituto (Até 2 TB)",
+      "hddCardDesc": "Oculta automaticamente o disco do sistema e NVMe, salva backup dos 64 KiB iniciais e prepara o HD avulso para o DIGA.",
+      "scanDisksBtn": "Buscar HDs Seguros",
+      "noSafeDisks": "Nenhum HD SATA/USB avulso detectado (discos do sistema e NVMe permanecem bloqueados).",
+      "diskSelectLabel": "Disco Alvo Substituto Seguro",
+      "confirmTokenLabel": "Confirmação de Segurança (digite {{expected}})",
+      "confirmTokenPlaceholder": "CONFIRM-PhysicalDrive...",
+      "flashHddBtn": "Preparar & Verificar Novo HD",
+      "flashingHddBtn": "Preparando & Verificando HD...",
+      "hddSuccessTitle": "Novo HD Preparado & Verificado",
+      "hddSuccessDesc": "Verificados {{bytes}} bytes • Espelho LBA {{lba}} • Backup: {{backup}}"
     },
     "stepper": {
       "heading": "Pipeline Determinística Estrita em 6 Etapas",
@@ -130,7 +225,7 @@
       "modelLabel": "Modelo Panasonic DIGA",
       "includePanaSdLabel": "Incluir também PANA__SD.FRM (Updater PROG/MAIN Completo)",
       "targetModeImg": "Arquivo .img Verificado Offline (Padrão Seguro)",
-      "targetModePhysical": "Cartão SD Físico (StorageMediaRole::SdCard)",
+      "targetModePhysical": "Cartão SD Físico (Leitor USB)",
       "refreshTargetsBtn": "Buscar Leitores SD",
       "noPhysicalSd": "Nenhum leitor de cartão SD removível detectado. Use o modo .img Offline ou conecte um leitor SD e clique em Buscar.",
       "sdxcWarningTitle": "Aviso de Compatibilidade SDXC >= 64 GiB",
@@ -193,6 +288,8 @@
       "step3Title": "Passo 3 — Backup CoW & Reparo Seguro",
       "sourceLocalBtn": "Dump NOR Local (Não-Destrutivo)",
       "sourcePicoBtn": "Capturar Ao Vivo via Pico (Auto Backup)",
+      "localPathLabel": "Arquivo de Backup .bin Local (Opcional — vazio = automático)",
+      "localPathPlaceholder": "Ex: backups/dmr_eh55_nor_8mb.bin",
       "inspectBtn": "Inspecionar Saúde da NOR 8 MiB",
       "captureInspectBtn": "Capturar & Inspecionar via Pico",
       "inspectingBtn": "Auditando Setores NOR...",
