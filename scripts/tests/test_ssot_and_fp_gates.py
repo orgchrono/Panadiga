@@ -6,6 +6,7 @@ from pathlib import Path
 
 from scripts.panadiga_ops import ROOT
 from scripts.validate_ssot_and_fp import (
+    check_prod_rust_zero_expect,
     check_prod_rust_zero_panic_macros,
     check_prod_rust_zero_unwrap,
     check_python_no_unsafe_exec,
@@ -30,12 +31,18 @@ def test_negative_guards_catch_unwrap_panic_blob_oop_and_unsafe_python(tmp_path:
         "pub fn broken(x: Option<u8>) -> u8 { x." + "unwrap() }\n",
         encoding="utf-8",
     )
+    bad_expect_rs = tmp_path / "crates" / "demo" / "src" / "expect_fail.rs"
+    bad_expect_rs.write_text(
+        "pub fn broken_expect(x: Option<u8>) -> u8 { x." + 'expect("boom") }\n',
+        encoding="utf-8",
+    )
     bad_panic_rs = tmp_path / "crates" / "demo" / "src" / "boom.rs"
     bad_panic_rs.write_text(
         "pub fn crash() { " + "pan" + 'ic!("boom"); }\n',
         encoding="utf-8",
     )
     assert len(check_prod_rust_zero_unwrap(tmp_path)) == 1
+    assert len(check_prod_rust_zero_expect(tmp_path)) == 1
     assert len(check_prod_rust_zero_panic_macros(tmp_path)) == 1
 
     bad_ts = tmp_path / "apps" / "desktop" / "src" / "DemoService.ts"

@@ -256,7 +256,6 @@ def test_validate_parallel_lanes_schedules_playwright_after_ssot(
 
     validate_gates.run_parallel_lanes({}, max_jobs=4, ghidra_smoke=False)
 
-    assert order[0] == "msvc_prewarm"
     assert set(order) == {
         "msvc_prewarm",
         "rust",
@@ -270,11 +269,12 @@ def test_validate_parallel_lanes_schedules_playwright_after_ssot(
         "playwright",
         "pytest",
     }
-    for lane in ("rust", "ts", "jscpd", "uxlint", "c11", "mypy"):
+    assert order.index("msvc_prewarm") < order.index("c11")
+    assert order.index("rust") < order.index("vitest")
+    assert order.index("rust") < order.index("pytest")
+    assert order.index("vitest") < order.index("playwright")
+    for lane in ("rust", "ts", "vitest", "jscpd", "uxlint", "playwright", "c11", "mypy", "pytest"):
         assert order.index(lane) < order.index("ghidra")
-    assert order.index("ghidra") < order.index("vitest")
-    assert order.index("ghidra") < order.index("playwright")
-    assert order.index("ghidra") < order.index("pytest")
 
 
 def test_discover_msvc_delta_does_not_cache_transient_timeout(

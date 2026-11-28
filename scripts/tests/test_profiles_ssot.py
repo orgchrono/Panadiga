@@ -17,9 +17,14 @@ SCHEMA_DIR: Final[Path] = PROFILES_DIR / "schema"
 EXPECTED_SCHEMAS: Final[tuple[str, ...]] = (
     "board.schema.json",
     "capability_authorization.schema.json",
+    "digaos_config.schema.json",
     "eeprom_chip.schema.json",
+    "firmware_forensic_atlas.schema.json",
+    "firmware_symbol_index.schema.json",
     "firmware_train.schema.json",
     "flash_chip.schema.json",
+    "geometry_and_binary_traps.schema.json",
+    "ghidra_binary_maps.schema.json",
     "media_format.schema.json",
     "model_manifest.schema.json",
     "nor_layout.schema.json",
@@ -134,9 +139,31 @@ def test_all_12_json_schemas_and_v2_entities_parse_cleanly() -> None:
         )
 
     traps_cat = json.loads((PROFILES_DIR / "traps" / "geometry_and_binary_traps.json").read_text(encoding="utf-8"))
+    traps_req = schemas["geometry_and_binary_traps.schema.json"].get("required", [])
     assert isinstance(traps_cat, dict) and traps_cat.get("schema_version") == 1 and traps_cat.get("traps")
+    for req_key in traps_req if isinstance(traps_req, list) else []:
+        assert req_key in traps_cat
+
     atlas_cat = json.loads((PROFILES_DIR / "forensic_atlas" / "firmware_forensic_atlas.json").read_text(encoding="utf-8"))
+    atlas_req = schemas["firmware_forensic_atlas.schema.json"].get("required", [])
     assert isinstance(atlas_cat, dict) and isinstance(atlas_cat.get("atlas_sha256"), str) and atlas_cat.get("summary")
+    for req_key in atlas_req if isinstance(atlas_req, list) else []:
+        assert req_key in atlas_cat
+
+    sym_req = schemas["firmware_symbol_index.schema.json"].get("required", [])
+    sym_files = sorted((PROFILES_DIR / "symbols").rglob("*.json"))
+    assert sym_files, "Expected symbol dictionaries under profiles/symbols/"
+    for sym_path in sym_files:
+        sym_obj = json.loads(sym_path.read_text(encoding="utf-8"))
+        for req_key in sym_req if isinstance(sym_req, list) else []:
+            assert req_key in sym_obj, f"Missing {req_key!r} in {sym_path.relative_to(ROOT)}"
+
+    maps_path = PROFILES_DIR / "forensic_atlas" / "ghidra_binary_maps.json"
+    if maps_path.is_file():
+        maps_obj = json.loads(maps_path.read_text(encoding="utf-8"))
+        maps_req = schemas["ghidra_binary_maps.schema.json"].get("required", [])
+        for req_key in maps_req if isinstance(maps_req, list) else []:
+            assert req_key in maps_obj, f"Missing {req_key!r} in ghidra_binary_maps.json"
 
 
 def test_cli_profiles_validate_succeeds_and_rejects_tampered_overlay() -> None:

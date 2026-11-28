@@ -230,6 +230,7 @@ def inspect_cache_entries(root: Path = ROOT) -> list[CacheEntryStat]:
         ("Android Frontend Dist", root / "apps" / "desktop" / "dist-android"),
         ("Cargo Debug Cache", root / "target" / "debug"),
         ("Cargo Release Cache", root / "target" / "release"),
+        ("Cargo Agent Build Cache", root / "target" / "agent-build"),
         ("Cargo Android Cache", root / "target" / "android-cargo"),
     )
     return [
@@ -257,6 +258,7 @@ def clear_caches(root: Path = ROOT, *, include_cargo: bool = False) -> list[Path
             [
                 root / "target" / "debug",
                 root / "target" / "release",
+                root / "target" / "agent-build",
                 root / "target" / "android-cargo",
             ]
         )

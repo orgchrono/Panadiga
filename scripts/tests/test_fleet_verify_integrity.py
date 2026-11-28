@@ -18,7 +18,7 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def test_fleet_verify_json_reconciliation_and_zero_undef_invariant() -> None:
-    """Ensure fleet_verify.json counts reconcile cleanly (78 catalog + 1 core HDD = 79) and all MN103S pass Zero-Undef."""
+    """Ensure fleet_verify.json counts reconcile cleanly (catalog + core extra) and all MN103S pass Zero-Undef."""
     assert FLEET_VERIFY_PATH.is_file(), f"Missing {FLEET_VERIFY_PATH}"
     report = as_dict(json.loads(FLEET_VERIFY_PATH.read_text(encoding="utf-8")))
 
@@ -35,8 +35,10 @@ def test_fleet_verify_json_reconciliation_and_zero_undef_invariant() -> None:
     non_exec_shas = {str(n.get("sha256", "")) for n in non_exec}
     assert all(SHA256_RE.match(s) for s in prog_shas | non_exec_shas), "All audited entries require 64-hex sha256"
     assert len(prog_shas & non_exec_shas) == req_int(report, "overlap_count") == 0
-    assert len(programs) + len(non_exec) == req_int(report, "unique_binaries_audited_total") == 79
-    assert req_int(report, "catalog_unique_binaries") + req_int(report, "core_extra_binaries") == 79
+    audited_total = req_int(report, "unique_binaries_audited_total")
+    assert audited_total >= 79
+    assert len(programs) + len(non_exec) == audited_total
+    assert req_int(report, "catalog_unique_binaries") + req_int(report, "core_extra_binaries") == audited_total
 
     mn_count = 0
     for p in programs:

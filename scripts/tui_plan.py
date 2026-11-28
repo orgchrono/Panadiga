@@ -17,7 +17,7 @@ from scripts.panadiga_cache import (
 )
 
 
-@dataclass
+@dataclass(frozen=True)
 class PipelineSelection:
     """User-selected targets and options for DAG execution."""
 

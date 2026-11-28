@@ -20,6 +20,7 @@ from typing import Final, Mapping, Sequence, cast
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue
 from scripts.panadiga_ops import ROOT
 from scripts.pico_heartbeat_ops import emit_json_payload
+from scripts.re.ghidra_map_exporter import BINARY_MAPS_JSON_REL, collect_binary_maps
 
 ATLAS_JSON_REL: Final[Path] = Path("profiles") / "forensic_atlas" / "firmware_forensic_atlas.json"
 ATLAS_MD_REL: Final[Path] = (
@@ -401,36 +402,51 @@ def sync_or_check_atlas(
     root: Path = ROOT,
     json_out: Path | None = None,
     md_out: Path | None = None,
+    maps_out: Path | None = None,
     write: bool = False,
 ) -> tuple[int, JsonDict]:
-    """Generate forensic atlas JSON + Markdown reference cleanly and detect drift."""
+    """Generate forensic atlas JSON + Markdown reference + Ghidra binary maps cleanly and detect drift."""
     target_json = json_out if json_out is not None else (root / ATLAS_JSON_REL)
     target_md = md_out if md_out is not None else (root / ATLAS_MD_REL)
+    target_maps = (
+        maps_out
+        if maps_out is not None
+        else ((root / BINARY_MAPS_JSON_REL) if json_out is None else json_out.with_name("ghidra_binary_maps.json"))
+    )
     atlas = collect_forensic_atlas(root)
+    binary_maps = collect_binary_maps(root)
     json_text = json.dumps(atlas, indent=2, ensure_ascii=False) + "\n"
     md_text = render_atlas_markdown(atlas)
+    maps_text = json.dumps(binary_maps, indent=2, ensure_ascii=False) + "\n"
 
     if write:
         target_json.parent.mkdir(parents=True, exist_ok=True)
         target_md.parent.mkdir(parents=True, exist_ok=True)
+        target_maps.parent.mkdir(parents=True, exist_ok=True)
         target_json.write_text(json_text, encoding="utf-8")
         target_md.write_text(md_text, encoding="utf-8")
+        target_maps.write_text(maps_text, encoding="utf-8")
         return 0, {
             "status": "UPDATED",
             "json_path": str(target_json),
             "md_path": str(target_md),
+            "maps_path": str(target_maps),
             "atlas_sha256": atlas["atlas_sha256"],
+            "bundle_sha256": binary_maps["bundle_sha256"],
             "summary": atlas["summary"],
         }
 
     ok_json = target_json.is_file() and target_json.read_text(encoding="utf-8") == json_text
     ok_md = target_md.is_file() and target_md.read_text(encoding="utf-8") == md_text
-    in_sync = ok_json and ok_md
+    ok_maps = target_maps.is_file() and target_maps.read_text(encoding="utf-8") == maps_text
+    in_sync = ok_json and ok_md and ok_maps
     return (0 if in_sync else 1), {
         "status": "IN_SYNC" if in_sync else "DRIFT_DETECTED",
         "json_path": str(target_json),
         "md_path": str(target_md),
+        "maps_path": str(target_maps),
         "atlas_sha256": atlas["atlas_sha256"],
+        "bundle_sha256": binary_maps["bundle_sha256"],
         "summary": atlas["summary"],
     }
 

@@ -45,6 +45,7 @@ from scripts.re._discovery_common import (
 
 _LAZY_MODULE_EXPORTS: dict[str, tuple[str, str]] = {
     "decrypt_fleet": ("scripts.re.fleet_decryptor", "decrypt_fleet"),
+    "harvest_fleet_main_builds": ("scripts.re.fleet_main_builds", "harvest_fleet_main_builds"),
     "harvest_frm_trains": ("scripts.re.frm_train_harvester", "harvest_frm_trains"),
     "resolve_language_for_record": ("scripts.re.ghidra_fleet_orchestrator", "resolve_language_for_record"),
 }
@@ -81,6 +82,7 @@ __all__ = [
     "find_extrhead_containers",
     "find_fc_immediate_loads",
     "find_pointer_xrefs",
+    "harvest_fleet_main_builds",
     "harvest_frm_trains",
     "identify_drv_revision",
     "infer_model_id_from_path",

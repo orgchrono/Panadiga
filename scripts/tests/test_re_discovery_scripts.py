@@ -594,3 +594,31 @@ def test_fleet_decryptor_retry_locked_and_extract_rootfs_elfs(
     assert len(as_dict(cat2)["locked_containers"]) == 0  # type: ignore[arg-type]
     stages = {str(as_dict(b)["stage_kind"]) for b in cat2["unique_binaries"] if isinstance(b, dict)}  # type: ignore[union-attr]
     assert "USER_ELF" in stages
+
+
+def test_discover_inputs_skips_generated_kits_and_repaired_artifacts(tmp_path: object) -> None:
+    """Verify stock input discovery skips generated sd_unbrick_kit_dmr_* kits, extracted_partitions, and *_repaired.bin."""
+    from pathlib import Path
+
+    from scripts.re.fleet_decrypt.discovery import discover_inputs
+
+    root_tmp = Path(str(tmp_path))
+    inp = root_tmp / "fw"
+    (inp / "dmr-eh55").mkdir(parents=True)
+    (inp / "sd_unbrick_kit").mkdir(parents=True)
+    (inp / "sd_unbrick_kit_dmr_eh55lb").mkdir(parents=True)
+    (inp / "extracted_partitions").mkdir(parents=True)
+
+    (inp / "dmr-eh55" / "PANA_DVD.FRM").write_bytes(b"STOCK")
+    (inp / "dmr-eh55" / "PANA__SD.BKP.FRM").write_bytes(b"BACKUP")
+    (inp / "sd_unbrick_kit" / "DIGADIAG.FRM").write_bytes(b"REF")
+    (inp / "sd_unbrick_kit_dmr_eh55lb" / "PANA__SD.FRM").write_bytes(b"CUSTOM")
+    (inp / "eh55_nor_8mb_ic5001_dump.bin").write_bytes(b"RAW_NOR")
+    (inp / "eh55_nor_8mb_ic5001_repaired.bin").write_bytes(b"REPAIRED")
+    (inp / "extracted_partitions" / "prog061_raw.bin").write_bytes(b"PART")
+
+    frm_items, raw_items = discover_inputs(inp, root_tmp / "work")
+    frm_names = [p.relative_to(inp).as_posix() for p, _ in frm_items]
+    raw_names = [p.relative_to(inp).as_posix() for p, _ in raw_items]
+    assert frm_names == ["dmr-eh55/PANA_DVD.FRM", "sd_unbrick_kit/DIGADIAG.FRM"]
+    assert raw_names == ["eh55_nor_8mb_ic5001_dump.bin"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import struct
 import zlib
 
@@ -231,3 +232,97 @@ def test_mn103_traps_1_to_7_helpers() -> None:
     fp = identify_drv_revision(b"\x00" * 16 + b"SLOGON\x00\x00" + b"\x00" * 16)
     assert fp.revision == "DRV_decomp"
     assert fp.pass_handler_va == 0x4013420A
+
+
+def test_harvest_fleet_main_builds_derives_spec_and_fmu_site(tmp_path: Path) -> None:
+    """Verify deterministic MN103S MAIN build harvesting and unique FMU devinfo guard matching."""
+    import hashlib
+    import json
+    from scripts.re.fleet_main_builds import harvest_fleet_main_builds
+
+    prof_dir = tmp_path / "profiles"
+    (prof_dir / "firmware_trains").mkdir(parents=True)
+    (prof_dir / "nor_layouts").mkdir(parents=True)
+    plain_dir = tmp_path / "plain"
+    plain_dir.mkdir(parents=True)
+
+    train_doc = {
+        "id": "synthetic_mn103_train",
+        "soc_core_ref": "mn10300_am34",
+        "main_builds": [],
+    }
+    (prof_dir / "firmware_trains" / "synthetic_mn103_train.json").write_text(
+        json.dumps(train_doc), encoding="utf-8"
+    )
+    layout_doc = {
+        "id": "synthetic_8mb_xip",
+        "flash_ref": "spansion_s29jl064h_8mb",
+        "train_ref": "synthetic_mn103_train",
+        "regions": [{"kind": "bgo", "start_offset": "0x0070_0000", "end_offset": "0x007E_FFFF"}],
+    }
+    (prof_dir / "nor_layouts" / "synthetic_8mb_xip.json").write_text(
+        json.dumps(layout_doc), encoding="utf-8"
+    )
+
+    fmu_seq = bytes.fromhex("a000c805cc0d01f8ba48fbaa9023f196c805ccff00")
+    bin_bytes = b"\xCB" * 0x40 + fmu_seq + b"\xCB" * 0x40
+    sha = hashlib.sha256(bin_bytes).hexdigest()
+    (plain_dir / "SYN_MAIN3360XX_deadbeef.bin").write_bytes(bin_bytes)
+
+    maps_path = tmp_path / "ghidra_binary_maps.json"
+    maps_path.write_text(
+        json.dumps(
+            {
+                "entries": [
+                    {
+                        "program_id": "SYN_MAIN3360XX_deadbeef",
+                        "sha256": sha,
+                        "stage_kind": "MAIN",
+                        "language_id": "mn10300:LE:32:am33_2",
+                        "firmware_train_id": "synthetic_mn103_train",
+                        "base_va_hex": "0x57000400",
+                        "size_bytes": len(bin_bytes),
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    cat_path = tmp_path / "catalog.json"
+    cat_path.write_text(
+        json.dumps(
+            {
+                "unique_binaries": [
+                    {"sha256": sha, "stage_key": "MAIN3360XX", "model_id": "DMR-SYNTH"}
+                ],
+                "sources": [
+                    {
+                        "origin": "",
+                        "resolved_model_id": "DMR-SYNTH",
+                        "region": {"tvStandard": "NTSC"},
+                        "stages": [{"stage_kind": "MAIN", "sha256": sha}],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    rep = harvest_fleet_main_builds(
+        profiles_dir=prof_dir,
+        ghidra_maps_path=maps_path,
+        catalog_path=cat_path,
+        plaintext_dir=plain_dir,
+        apply=True,
+        extract_frm_versions=False,
+    )
+    assert rep["added_count"] == 1
+    saved = json.loads(
+        (prof_dir / "firmware_trains" / "synthetic_mn103_train.json").read_text(encoding="utf-8")
+    )
+    build = saved["main_builds"][0]
+    assert build["build_id"] == "3360XX"
+    assert build["native_bgo_geometry_id"] == "BGO_15SEC_8MB_0X84700000"
+    assert build["region_tv_standard"] == "ntsc-m"
+    assert build["fmu_devinfo_site"]["va"] == "0x57000440"
+    assert build["fmu_devinfo_site"]["replace_hex"] == "a000ca05cc0d01f8ba48fbaa9023f196ca05ccff00"

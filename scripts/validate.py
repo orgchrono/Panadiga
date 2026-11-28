@@ -14,6 +14,7 @@ import time
 from typing import Mapping
 
 from scripts.build_cache.disk_guard import ensure_disk_headroom
+from scripts.build_cache.inventory import optimize_build_env
 from scripts.panadiga_ops import ROOT, build_env, print_banner, print_status
 from scripts.validate_gates import (
     C11_HOST_SOURCES,
@@ -83,7 +84,7 @@ def run_validation(
 def main(argv: list[str] | None = None) -> int:
     """Execute all 9 mandatory Quality Gates (parallel DAG by default)."""
     args = parse_args(argv)
-    env = build_env()
+    env, _ = optimize_build_env(build_env(), root=ROOT, use_cache=True)
     try:
         run_validation(env, sequential=args.sequential, max_jobs=args.jobs, ghidra_smoke=bool(args.ghidra_smoke))
     except (subprocess.CalledProcessError, RuntimeError, FileNotFoundError) as exc:

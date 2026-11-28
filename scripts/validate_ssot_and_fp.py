@@ -25,6 +25,23 @@ PROD_PANIC_MACRO_ALLOWLIST: Final[frozenset[str]] = frozenset(
     }
 )
 
+PROD_EXPECT_ALLOWLIST: Final[frozenset[str]] = frozenset(
+    {
+        "apps/desktop/src-tauri/src/lib.rs",
+        "crates/panadiga-core/src/ssot/digaos_header/device_catalog_render.rs",
+        "crates/panadiga-core/src/ssot/digaos_header/header_gen.rs",
+        "crates/panadiga-core/src/ssot/digaos_header/header_sections.rs",
+        "crates/panadiga-core/src/ssot/digaos_header/tables_ts_gen.rs",
+        "crates/panadiga-core/src/ssot/pico_header/header_gen.rs",
+        "crates/panadiga-core/src/ssot/pico_header/spec_tables.rs",
+        "crates/panadiga-core/src/ssot/pico_header/tables_gen.rs",
+        "crates/panadiga-core/src/ssot/spec/catalog.rs",
+        "crates/panadiga-ir/src/macros.rs",
+        "crates/panadiga-profiles/src/schema.rs",
+        "crates/panadiga-rag/src/guardrails.rs",
+    }
+)
+
 FORBID_UNSAFE_CRATE_FILES: Final[tuple[str, ...]] = (
     "crates/panadiga-bench/src/lib.rs",
     "crates/panadiga-vault/src/lib.rs",
@@ -72,6 +89,7 @@ REQUIRED_GOVERNANCE_FILES: Final[tuple[str, ...]] = (
 
 _CFG_TEST_RE: Final[re.Pattern[str]] = re.compile(r"^\s*#\[cfg\(test\)\]")
 _UNWRAP_RE: Final[re.Pattern[str]] = re.compile(r"\.unwrap\s*\(")
+_EXPECT_RE: Final[re.Pattern[str]] = re.compile(r"\.expect\s*\(")
 _PANIC_MACRO_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:pan" + r"ic!|to" + r"do!|unimplem" + r"ented!)\s*\("
 )
@@ -120,6 +138,16 @@ def _scan_prod_rust(
 def check_prod_rust_zero_unwrap(root: Path) -> tuple[str, ...]:
     """Fail if any production Rust source outside tests contains `.unwrap()`."""
     return _scan_prod_rust(root, lambda code: _UNWRAP_RE.search(code) is not None, "forbidden .unwrap()")
+
+
+def check_prod_rust_zero_expect(root: Path) -> tuple[str, ...]:
+    """Fail if production Rust code outside SSOT/schema/CLI bootstrap uses `.expect()`."""
+    return _scan_prod_rust(
+        root,
+        lambda code: _EXPECT_RE.search(code) is not None,
+        "forbidden .expect()",
+        allowlist=PROD_EXPECT_ALLOWLIST,
+    )
 
 
 def check_prod_rust_zero_panic_macros(root: Path) -> tuple[str, ...]:
@@ -234,6 +262,7 @@ def run_ssot_and_fp_audit(root: Path) -> dict[str, tuple[str, ...]]:
     """Run all deterministic hygiene, SSOT/FP, zero-unwrap, and blob guards against `root`."""
     return {
         "prod_rust_zero_unwrap": check_prod_rust_zero_unwrap(root),
+        "prod_rust_zero_expect": check_prod_rust_zero_expect(root),
         "prod_rust_zero_panic_macros": check_prod_rust_zero_panic_macros(root),
         "crate_unsafe_code_policy": check_crate_unsafe_code_policy(root),
         "tracked_large_blobs": check_tracked_large_blobs(root),

@@ -180,10 +180,13 @@ def build_desktop(
     if not skip_frontend:
         build_frontend(env, use_cache=use_cache, capture_output=capture_output)
 
+    cargo_env: Mapping[str, str] = (
+        {**env, "PANADIGA_SKIP_FRONTEND_BUILD": "1"} if skip_frontend else env
+    )
     cargo_out = run_step(
         ["cargo", "build", "--release", "-p", "panadiga-cli", "-p", "panadiga-desktop"],
         cwd=ROOT,
-        env=env,
+        env=cargo_env,
         capture_output=capture_output,
     )
     flush_output(cargo_out)

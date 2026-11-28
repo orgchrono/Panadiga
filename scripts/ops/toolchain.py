@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from types import MappingProxyType
 from typing import BinaryIO, Final, Mapping, Protocol, Sequence
 
 from scripts.ops.proc import ROOT
@@ -18,7 +19,7 @@ TOOLS_PYCACHE_IGNORE: Final[frozenset[str]] = frozenset(
 )
 _MANIFEST_LOCK = threading.Lock()
 _MSVC_CACHE_LOCK = threading.Lock()
-_MSVC_DELTA_CACHE: dict[str, str] | None = None
+_MSVC_DELTA_CACHE: Mapping[str, str] | None = None
 _MSVC_PROBE_TIMEOUT_SECONDS: Final[int] = 120
 
 
@@ -149,12 +150,12 @@ def find_msvc_vcvars64() -> Path | None:
     return None
 
 
-def _discover_msvc_delta() -> dict[str, str] | None:
+def _discover_msvc_delta() -> Mapping[str, str] | None:
     """Discover MSVC x64 toolchain environment variables once per process on success."""
     global _MSVC_DELTA_CACHE
     with _MSVC_CACHE_LOCK:
         if _MSVC_DELTA_CACHE is not None:
-            return dict(_MSVC_DELTA_CACHE)
+            return _MSVC_DELTA_CACHE
 
         vcvars = find_msvc_vcvars64()
         if vcvars is None:
@@ -210,8 +211,9 @@ def _discover_msvc_delta() -> dict[str, str] | None:
                 delta[key] = value
         if not delta:
             return None
-        _MSVC_DELTA_CACHE = dict(delta)
-        return delta
+        cached: Mapping[str, str] = MappingProxyType(delta)
+        _MSVC_DELTA_CACHE = cached
+        return cached
 
 
 def load_msvc_env(base_env: Mapping[str, str]) -> dict[str, str]:

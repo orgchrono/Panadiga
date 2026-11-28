@@ -17,7 +17,7 @@ def test_collect_arsenal_matches_live_workspace_entities() -> None:
     inv = collect_arsenal(ROOT)
     counts = as_dict(inv["counts"])
     assert req_int(counts, "crates") == 11
-    assert req_int(counts, "mcp_tools") == 26
+    assert req_int(counts, "mcp_tools") == 27
     assert req_int(counts, "mcp_resource_families") >= 9
     assert req_int(counts, "mcp_prompts") == 4
     assert req_int(counts, "skills") == 29
@@ -25,11 +25,13 @@ def test_collect_arsenal_matches_live_workspace_entities() -> None:
 
     mcp_tools = [str(x) for x in as_list(inv["mcp_tools"])]
     assert "panadiga_symbol_lookup" in mcp_tools
+    assert "panadiga_ghidra_atlas" in mcp_tools
     pico_codecs = [str(x) for x in as_list(inv["pico_c11_codecs"])]
     assert "firmware/picofw/diag/picofw_boottrace_codec.c" in pico_codecs
     assert "firmware/picofw/diag/picofw_tbus_codec.c" in pico_codecs
     digaos_mods = [str(x) for x in as_list(inv["digaos_modules"])]
     assert "firmware/digaos/drivers/avdd_iic_video.c" in digaos_mods
+    assert "firmware/digaos/hal/digaos_hw_adapt.c" in digaos_mods
     shell_cmds = set(str(x) for x in as_list(inv["digaos_shell_commands"]))
     assert {
         "status",
@@ -41,6 +43,9 @@ def test_collect_arsenal_matches_live_workspace_entities() -> None:
         "colorbar on",
         "colorbar off",
         "provision",
+        "models",
+        "board",
+        "adapt",
     }.issubset(shell_cmds)
     skill_names = {str(as_dict(s)["name"]) for s in as_list(inv["skills"])}
     assert {

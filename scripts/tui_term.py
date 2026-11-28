@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import os
 import sys
 from typing import Callable, Mapping, TextIO, cast
@@ -87,11 +88,19 @@ def _read_keypress() -> str:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
 
-def _toggle_row(sel: PipelineSelection, row_idx: int) -> None:
-    attrs = ("ci", "frontend", "pico", "desktop", "android", "use_cache", "run_after")
-    if 0 <= row_idx < len(attrs):
-        name = attrs[row_idx]
-        setattr(sel, name, not getattr(sel, name))
+def _toggle_row(sel: PipelineSelection, row_idx: int) -> PipelineSelection:
+    mapping: tuple[PipelineSelection, ...] = (
+        replace(sel, ci=not sel.ci),
+        replace(sel, frontend=not sel.frontend),
+        replace(sel, pico=not sel.pico),
+        replace(sel, desktop=not sel.desktop),
+        replace(sel, android=not sel.android),
+        replace(sel, use_cache=not sel.use_cache),
+        replace(sel, run_after=not sel.run_after),
+    )
+    if 0 <= row_idx < len(mapping):
+        return mapping[row_idx]
+    return sel
 
 
 def _render_tui_screen(
@@ -223,11 +232,11 @@ def launch_tui(inventory: WorkspaceInventory, env: Mapping[str, str]) -> Pipelin
         elif key in ("DOWN", "j"):
             cursor = (cursor + 1) % row_count
         elif key == "SPACE":
-            _toggle_row(sel, cursor)
+            sel = _toggle_row(sel, cursor)
         elif key in ("1", "2", "3", "4", "5", "6", "7"):
             idx = int(key) - 1
             cursor = idx
-            _toggle_row(sel, idx)
+            sel = _toggle_row(sel, idx)
         elif key == "a":
             sel = default_all_selection(inventory, include_ci=True)
             notice = "Preset selecionado: Pipeline Completo (CI + Build Tudo)."

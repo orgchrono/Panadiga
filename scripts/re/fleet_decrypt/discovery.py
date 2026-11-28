@@ -41,6 +41,33 @@ def resolve_facade_hook(name: str, default: _FnT) -> _FnT:
 DEFAULT_INPUT_ROOT: Final[Path] = ROOT / "firmware_and_images"
 ARCHIVE_SUFFIXES: Final[frozenset[str]] = frozenset({".zip", ".7z", ".rar", ".exe"})
 RAW_BIN_HINTS: Final[tuple[str, ...]] = ("ipl", "nor", "flash", "ic5001", "ic8651", "dev.bin")
+EXCLUDED_GENERATED_DIR_TOKENS: Final[tuple[str, ...]] = (
+    "_extracted_archives",
+    "extracted_partitions",
+    "sd_unbrick_kit_dmr_",
+    "sd_unbrick_kit_m6930",
+    "sd_unbrick_kit_portao4",
+    "sd_unbrick_kit_sata_",
+)
+EXCLUDED_GENERATED_FILES: Final[frozenset[str]] = frozenset(
+    {
+        "panadiga_eh55lb.zip",
+        "pana__sd_frm.zip",
+        "pana__sd.bkp.frm",
+        "eh55_nor_8mb_ic5001_repaired.bin",
+        "panasonic_dmr_ez485v_flash_dump_4mb_clean.bin",
+        "panasonic_dmr_ez485v_recovered_4mb.bin",
+    }
+)
+
+
+def is_generated_or_custom_artifact(path: Path) -> bool:
+    """Return True when `path` is a Panadiga-generated kit/repaired artifact rather than stock input."""
+    low_parts = {part.lower() for part in path.parts}
+    if any(any(part.startswith(tok) or part == tok for tok in EXCLUDED_GENERATED_DIR_TOKENS) for part in low_parts):
+        return True
+    name_low = path.name.lower()
+    return name_low in EXCLUDED_GENERATED_FILES or name_low.endswith("_repaired.bin")
 
 
 @dataclass(frozen=True)
@@ -217,9 +244,7 @@ def discover_inputs(input_path: Path, archive_work_dir: Path) -> tuple[list[tupl
         _enqueue_file(input_path, repo_relative_str(input_path))
     elif input_path.is_dir():
         for entry in sorted(input_path.rglob("*")):
-            if not entry.is_file():
-                continue
-            if "_extracted_archives" in entry.parts:
+            if not entry.is_file() or is_generated_or_custom_artifact(entry):
                 continue
             _enqueue_file(entry, repo_relative_str(entry))
     return frm_items, raw_items

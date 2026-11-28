@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 import importlib
 import time
+from types import MappingProxyType
 from typing import Final, Protocol, cast
 
 from scripts.panadiga_cli_bridge import PanadigaCliError, run_panadiga_json
@@ -15,18 +17,18 @@ from scripts.profiles_types import (
 )
 
 
-def resolve_picofw_str_table(primary_attr: str, fallback_attr: str) -> dict[str, str]:
+def resolve_picofw_str_table(primary_attr: str, fallback_attr: str) -> Mapping[str, str]:
     """Resolve PicoFW SSOT string table from scripts.profiles_types with legacy P7501_* fallback."""
     raw: object = getattr(_profiles_types, primary_attr, None)
     if raw is None:
         raw = getattr(_profiles_types, fallback_attr)
-    if not isinstance(raw, dict):
-        raise TypeError(f"Expected dict for {primary_attr}/{fallback_attr}")
-    return {str(k): str(v) for k, v in raw.items()}
+    if not isinstance(raw, Mapping):
+        raise TypeError(f"Expected Mapping for {primary_attr}/{fallback_attr}")
+    return MappingProxyType({str(k): str(v) for k, v in raw.items()})
 
 
-PICOFW_WIRE_TAGS: Final[dict[str, str]] = resolve_picofw_str_table("PICOFW_WIRE_TAGS", "P7501_WIRE_TAGS")
-PICOFW_RES_CODES: Final[dict[str, str]] = resolve_picofw_str_table("PICOFW_RES_CODES", "P7501_RES_CODES")
+PICOFW_WIRE_TAGS: Final[Mapping[str, str]] = resolve_picofw_str_table("PICOFW_WIRE_TAGS", "P7501_WIRE_TAGS")
+PICOFW_RES_CODES: Final[Mapping[str, str]] = resolve_picofw_str_table("PICOFW_RES_CODES", "P7501_RES_CODES")
 
 _PROMPT_MARKERS: Final[tuple[str, ...]] = ("PICO>", "P7501>")
 

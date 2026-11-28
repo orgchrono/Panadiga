@@ -30,11 +30,16 @@ _INSTALL_TIMEOUT_S: Final[int] = 1800
 
 
 class _SelectionLike(Protocol):
-    ci: bool
-    frontend: bool
-    pico: bool
-    desktop: bool
-    android: bool
+    @property
+    def ci(self) -> bool: ...
+    @property
+    def frontend(self) -> bool: ...
+    @property
+    def pico(self) -> bool: ...
+    @property
+    def desktop(self) -> bool: ...
+    @property
+    def android(self) -> bool: ...
 
 
 def _say(level: str, message: str) -> None:

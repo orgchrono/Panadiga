@@ -99,8 +99,8 @@ def test_root_and_index_counts_synchronized() -> None:
                 f"{EXPECTED_PAIRS} synchronized bilingual",
                 f"`{EXPECTED_PAIRS}` EN + `{EXPECTED_PAIRS}` PT-BR",
                 f"{EXPECTED_LOGS} deduplicated live",
-                "All 26 Native Tools",
-                "**26 native tools**",
+                "All 27 Native Tools",
+                "**27 native tools**",
             ),
         ),
         (
@@ -109,8 +109,8 @@ def test_root_and_index_counts_synchronized() -> None:
                 f"{EXPECTED_PAIRS} dossiês técnicos bilíngues",
                 f"`{EXPECTED_PAIRS}` PT-BR + `{EXPECTED_PAIRS}` EN-US",
                 f"{EXPECTED_LOGS} capturas e logs únicos",
-                "Expondo 26 Ferramentas Nativas",
-                "**26 ferramentas nativas**",
+                "Expondo 27 Ferramentas Nativas",
+                "**27 ferramentas nativas**",
             ),
         ),
         (
@@ -119,7 +119,7 @@ def test_root_and_index_counts_synchronized() -> None:
                 f"**{EXPECTED_PAIRS} dossiês técnicos bilíngues canônicos**",
                 f"Raiz + {EXPECTED_PAIRS} Pares Bilíngues",
                 f"**{EXPECTED_LOGS} capturas/logs reais de bancada**",
-                "**26 tools**",
+                "**27 tools**",
             ),
         ),
         (
@@ -134,7 +134,7 @@ def test_root_and_index_counts_synchronized() -> None:
             (
                 f"`{EXPECTED_PAIRS}` bilingual dossiers & `{EXPECTED_LOGS}` curated",
                 f"({EXPECTED_PAIRS} EN/PT-BR Dossier Pairs)",
-                "**26** JSON-RPC 2.0 stdio tools",
+                "**27** JSON-RPC 2.0 stdio tools",
             ),
         ),
     )

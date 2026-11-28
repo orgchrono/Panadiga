@@ -93,6 +93,7 @@ def ensure_disk_headroom(root: Path, *, min_free_gb: float = 12.0, keep_android:
 
     candidates: list[Path] = [
         target_dir / "v020",
+        target_dir / "agent-build",
         target_dir / "tmp",
         target_dir / "debug" / "incremental",
         target_dir / "release" / "incremental",

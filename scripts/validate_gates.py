@@ -60,7 +60,7 @@ def _gate_typescript(env: Mapping[str, str], *, capture_output: bool = False) ->
         print_banner("2/9. Validating Oxlint Strict & TypeScript (oxlint --deny-warnings && tsc --noEmit)")
     run_step(["npm", "run", "lint"], cwd=DESKTOP_DIR, env=env, capture_output=capture_output)
     if not capture_output:
-        print_status("PASS", "Oxlint (129 rules) and TypeScript strict check succeeded with 0 warnings/errors!", "32")
+        print_status("PASS", "Oxlint strict ruleset and TypeScript strict check succeeded with 0 warnings/errors!", "32")
 
 
 def _gate_vitest(env: Mapping[str, str], *, capture_output: bool = False) -> None:
@@ -245,18 +245,19 @@ def run_sequential_gates(env: Mapping[str, str], *, ghidra_smoke: bool = False) 
 
 
 def run_parallel_lanes(env: Mapping[str, str], max_jobs: int, *, ghidra_smoke: bool = False) -> None:
-    """Execute all 9 Quality Gates via thread-pool DAG without SSOT races or Vite starvation."""
-    ghidra_lane_label = "7/9 SSOT + Ghidra Native Export"
+    """Execute all 9 Quality Gates via staged zero-starvation DAG without MSVC or SSOT stalls."""
+    rust_lane_label = "1/9 Rust Workspace"
     vitest_lane_label = "3/9 Vitest Unit Suite"
     playwright_lane_label = "6/9 Playwright E2E"
+    ghidra_lane_label = "7/9 SSOT + Ghidra Native Export"
     pytest_lane_label = "9b/9 Python Compile + Pytest"
-    rust_env: Mapping[str, str] = {**env, "CARGO_BUILD_JOBS": str(max(1, (os.cpu_count() or 4) - 2))}
+    rust_env: Mapping[str, str] = {**env, "CARGO_BUILD_JOBS": str(max(2, (os.cpu_count() or 4) - 1))}
     initial_list: list[tuple[str, Callable[[Mapping[str, str]], None]]] = [
-        ("1/9 Rust Workspace", lambda _e: _gate_rust(rust_env, capture_output=True)),
+        (rust_lane_label, lambda _e: _gate_rust(rust_env, capture_output=True)),
         ("2/9 Oxlint + TypeScript", lambda e: _gate_typescript(e, capture_output=True)),
         ("4/9 Copy/Paste (jscpd 0%)", lambda e: _gate_jscpd(e, capture_output=True)),
         ("5/9 UI/UX State Lint", lambda e: _gate_uxlint(e, capture_output=True)),
-        ("8/9 C11 Firmware Host Tests", lambda _e: _gate_c11_host(c11_env, capture_output=True)),
+        ("8/9 C11 Firmware Host Tests", lambda e: _gate_c11_host(load_msvc_env(e), capture_output=True)),
         ("9a/9 Python Mypy Strict", lambda e: _gate_python_mypy(e, capture_output=True)),
     ]
     if ghidra_smoke:
@@ -276,7 +277,6 @@ def run_parallel_lanes(env: Mapping[str, str], max_jobs: int, *, ghidra_smoke: b
             fn(env)
         return label, time.monotonic() - t0
 
-    c11_env: Mapping[str, str] = load_msvc_env(env)
     ghidra_submitted = False
     with ThreadPoolExecutor(max_workers=worker_count) as pool:
         future_map: dict[Future[tuple[str, float]], str] = {
@@ -291,16 +291,22 @@ def run_parallel_lanes(env: Mapping[str, str], max_jobs: int, *, ghidra_smoke: b
                     try:
                         done_label, dt = fut.result()
                         print_status("PASS", f"{done_label} ({dt:.2f}s)", "32")
-                        if done_label == ghidra_lane_label:
-                            post_ssot_lanes: tuple[tuple[str, Callable[[Mapping[str, str]], None]], ...] = (
+                        if done_label == rust_lane_label:
+                            for post_label, post_fn in (
                                 (vitest_lane_label, lambda e: _gate_vitest(e, capture_output=True)),
-                                (playwright_lane_label, lambda e: _gate_playwright(e, capture_output=True)),
                                 (pytest_lane_label, lambda e: _gate_python_compile_and_pytest(e, capture_output=True)),
-                            )
-                            for post_label, post_fn in post_ssot_lanes:
+                            ):
                                 post_fut = pool.submit(_timed_run, post_label, post_fn)
                                 future_map[post_fut] = post_label
                                 pending.add(post_fut)
+                        elif done_label == vitest_lane_label:
+                            pw_fut = pool.submit(
+                                _timed_run,
+                                playwright_lane_label,
+                                lambda e: _gate_playwright(e, capture_output=True),
+                            )
+                            future_map[pw_fut] = playwright_lane_label
+                            pending.add(pw_fut)
                     except subprocess.CalledProcessError as exc:
                         for p in pending:
                             p.cancel()
@@ -318,7 +324,7 @@ def run_parallel_lanes(env: Mapping[str, str], max_jobs: int, *, ghidra_smoke: b
                         raise
                 if not pending and not ghidra_submitted:
                     ghidra_submitted = True
-                    # Run SSOT + Ghidra regeneration only after all reader lanes finish cleanly.
+                    # Run SSOT + Ghidra regeneration only after all Phase 1 + Phase 2 lanes finish.
                     gh_fut = pool.submit(
                         _timed_run,
                         ghidra_lane_label,

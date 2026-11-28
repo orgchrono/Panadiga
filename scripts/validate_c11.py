@@ -71,6 +71,7 @@ C11_HOST_SOURCES: Final[tuple[str, ...]] = (
     "firmware/picofw/diag/picofw_serv_macro_codec.c",
     "firmware/picofw/diag/picofw_tbus_codec.c",
     "firmware/picofw/diag/picofw_boottrace_codec.c",
+    "firmware/picofw/diag/picofw_boottrace_cycle.c",
     "firmware/picofw/diag/picofw_hotplug_codec.c",
     "firmware/picofw/diag/picofw_bitwise_search.c",
     "firmware/picofw/diag/picofw_hdd_unlock.c",
