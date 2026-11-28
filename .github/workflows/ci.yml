@@ -21,6 +21,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
   CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
 
 jobs:
   # ==========================================================================
@@ -164,6 +165,8 @@ jobs:
     name: Platform Build & Tests (${{ matrix.os }})
     needs: [frontend-bundle]
     runs-on: ${{ matrix.os }}
+    env:
+      PANADIGA_SKIP_FRONTEND_BUILD: "1"
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -329,6 +332,8 @@ jobs:
     name: Android APK Build (Tauri 2 Mobile / ARM64)
     needs: [frontend-bundle]
     runs-on: ubuntu-latest
+    env:
+      PANADIGA_SKIP_FRONTEND_BUILD: "1"
     timeout-minutes: 35
     steps:
       - name: Check out repository

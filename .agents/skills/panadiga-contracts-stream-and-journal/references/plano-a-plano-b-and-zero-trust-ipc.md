@@ -16,7 +16,7 @@
                    panadiga-rag           panadiga-desktop (Tauri 2)
                          │
                          ▼
-                   panadiga-mcp (26 tools, 9 resource families)
+                   panadiga-mcp (27 tools, 11 resource families)
                          │
                          ▼
                    panadiga-cli (binário unificado CLI/TUI)

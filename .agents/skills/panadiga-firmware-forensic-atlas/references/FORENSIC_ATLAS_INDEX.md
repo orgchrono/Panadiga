@@ -1,17 +1,17 @@
 # Panadiga 100%-Disassembled Ghidra Forensic Atlas Index
 
 > Gerado deterministicamente por `python scripts/generate_firmware_atlas.py --write`. Verifique deriva com `--check`.
-> **Atlas Fingerprint (`SHA-256`):** `b2891a0bbd2fddf48d61216423595ff32ce09ef098632ac8bc55ff6124c5054d`
+> **Atlas Fingerprint (`SHA-256`):** `cd9d313be87e2e741ba938cf72b0fb399556a71d6c6540c85c29c1cd9480baae`
 > **JSON Completo:** `profiles/forensic_atlas/firmware_forensic_atlas.json`
 
 ## 1. Cobertura Zero-Undef & Totais Indexados
 
 | Métrica | Valor |
 | :--- | ---: |
-| Programas MN103S Zero-Undef | 53 / 55 |
-| Instruções & Funções Frota Ghidra | 75,031,001 insns · 1,083,676 funcs |
+| Programas MN103S Zero-Undef | 55 / 57 |
+| Instruções & Funções Frota Ghidra | 78,273,381 insns · 1,130,339 funcs |
 | Funções Curadas (`doc_*.txt`) | 189 |
-| Índices `profiles/symbols/` | 4 |
+| Índices `profiles/symbols/` | 50 |
 | Constantes Hex / MMIO Catalogadas | 160 |
 | Padrões Bitwise Catalogados | 114 |
 | Headers, Footers & Magics SSOT | 33 |

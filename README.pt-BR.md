@@ -129,7 +129,7 @@ Panadiga/
 │   ├── panadiga-core/                                <-- Núcleo Determinístico: NVRAM, MEIHDFS + `hdd/capacity_patch/`, RE (`prewrite_gate/`, `sig_locator/`, `verify_loop/`, `mn10300_emu/`, `eh55_bgo/`, `davis_probe/`, `region_compat/`, `tbc_appliance/`, `bgo_unbrick/`, `unbrick_sd_kit/`, `prog061_uart_monitor/`, `symbol_index/`), `pico/panamon1/`, Hardware SSOT
 │   ├── panadiga-cli/                                 <-- Binário `panadiga` & Workbench TUI Interativo
 │   ├── panadiga-rag/                                 <-- Motor RAG Zero-Error 6 Camadas + `HardwareSafetyValidator` + `FactCritic`
-│   └── panadiga-mcp/                                 <-- Servidor MCP JSON-RPC 2.0 `stdio` Expondo 26 Ferramentas Nativas (18 Core + 8 Módulos Wave 3/Símbolos)
+│   └── panadiga-mcp/                                 <-- Servidor MCP JSON-RPC 2.0 `stdio` Expondo 27 Ferramentas Nativas (18 Core + 9 Módulos Wave 3/Símbolos/Atlas)
 ├── apps/desktop/                                     <-- GUI Desktop & Android Tauri 2.0 (`panadiga-desktop` + React 19 + Vite MVVM)
 │   ├── src-tauri/                                    <-- Comandos Nativos Rust, Shims Android HAL, IPC Docs/Logs & Ponte GDB RSP
 │   ├── src/                                          <-- MVVM Estrito (`views/ExpressView.tsx`, `views/IrCommanderView.tsx`, `components/express/`, `models/generated/`)
@@ -715,7 +715,7 @@ O repositório define 6 subagentes de engenharia especializados para suporte aut
 
 ### 14.2. Servidor Nativo Model Context Protocol (`panadiga mcp`)
 
-Um servidor MCP padronizado em JSON-RPC 2.0 via `stdio` (`panadiga mcp`) expõe **26 ferramentas nativas** em Rust para agentes de IA (18 ferramentas core + 8 módulos Wave 3/Símbolos de `panamon1`/`eh55_bgo`/`davis_probe`/`tv_standard`/`tbc_appliance`/`eh55_flash`/`profiles`/`panadiga_symbol_lookup`):
+Um servidor MCP padronizado em JSON-RPC 2.0 via `stdio` (`panadiga mcp`) expõe **27 ferramentas nativas** em Rust para agentes de IA (18 ferramentas core + 9 módulos Wave 3/Símbolos/Atlas de `panamon1`/`eh55_bgo`/`davis_probe`/`tv_standard`/`tbc_appliance`/`eh55_flash`/`profiles`/`panadiga_symbol_lookup`/`panadiga_ghidra_atlas`):
 
 * `panadiga_memory_map`: Retorna o mapa de memória físico oficial da arquitetura Matsushita AM34 / MN103S (`VEP79138`).
 * `panadiga_safety_check`: Valida tensões de bancada (`<= 3.3V` LVTTL / teto `3.35V`) e fronteiras de gravação em Flash.
@@ -725,6 +725,7 @@ Um servidor MCP padronizado em JSON-RPC 2.0 via `stdio` (`panadiga mcp`) expõe 
 * `panadiga_rag_query`: Consulta a base local do motor RAG Zero-Error de 6 camadas em Rust com fundamentação factual estrita.
 * `panadiga_bgo_unbrick` & `panadiga_main_passthrough`: Patching pre-MAIN `PROG061` (`BGO`: janela `0x84200000..0x843FFFFF` no `PROG061`/`ver0.63` e `0x84130000..0x843FFFFF` no `Loader ver0.61` real do EH55) e sites TBC Passthrough `E-E` (`0x5771ABFB`, `0x574F7B8C`, `0x574F7C5C`).
 * `panadiga_sd_unbrick_kit`: Diagnóstico unificado de unbrick, extração Feistel `.FRM`, geração completa de Kit SD (`DIGADIAG.FRM` + `PANA__SD.FRM`) e validação pós-gravação.
+* `panadiga_symbol_lookup` & `panadiga_ghidra_atlas`: Consulta dicionários de símbolos MN103S por firmware train (`profiles/symbols/`) e os `82` mapas binários Ghidra / Atlas Forense (`profiles/forensic_atlas/`, resolução `u64 AddrSpan` por VA e portão de efeitos colaterais).
 
 ### 14.3. Subsistema de Logging e Telemetria Unificada (`crates/panadiga-core/src/logger.rs`)
 

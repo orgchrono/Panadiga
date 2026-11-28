@@ -1,6 +1,6 @@
 # Catálogo Completo MCP, Resources, Prompts & Arquitetura RAG
 
-## 1. As 25 Tools Nativas MCP (`crates/panadiga-mcp/src/tools/`)
+## 1. As 27 Tools Nativas MCP (`crates/panadiga-mcp/src/tools/`)
 
 ### Núcleo, Hardware, Forense & Conhecimento (`defs_core.rs` — 13 tools)
 | Tool MCP | Propósito | Parâmetros Principais |
@@ -28,7 +28,7 @@
 | `panadiga_main_passthrough` | Inspeciona/patcheia TBC no `MAIN` ou gera plano RSP `$M` | `action`, `input_path`, `mode`, `output_path`, `callback_target_va` |
 | `panadiga_sd_unbrick_kit` | Workbench unificado SD/FRM + emulador `Matshita R6-MV4` | `action` (`status|extract_frm|prepare_sd|verify_sd|matshita_emu`), `loader_profile`, `emu_action`, etc. |
 
-### RE Avançado, BGO 45 Setores, DAVIS & CapabilityGate (`defs_re_ext.rs` — 7 tools)
+### RE Avançado, BGO 45 Setores, DAVIS, Símbolos & Ghidra Atlas (`defs_re_ext.rs` — 9 tools)
 | Tool MCP | Propósito | Parâmetros Principais |
 | :--- | :--- | :--- |
 | `panadiga_region_compat` | Inspeção/patch CoW `<deviceinfo>`, `DEV.BIN`/`ifodev2`, `.FRM` e TV | `action`, `input_path`, `output_path`, `model`, `oem`, `preset`, `tv_standard`, etc. |
@@ -38,12 +38,15 @@
 | `panadiga_eh55_bgo` | Audita BGO 45 setores (`SA26..=SA70`), gera plano CoW ou aplica live | `action*`, `nor_path`, `out_plan_path`, `port`, `backup_dir`, `confirm_upper_nor` |
 | `panadiga_davis_probe` | Probe seguro `DAVIS CH0/CH1` e `0xEC IDENTIFY` (bloqueia `0xC000_100C`) | `action*` (`build_stubs|parse_ec|run_live`), `drive`, `port`, `input_path`, `ec_hex` |
 | `panadiga_profiles_authorize` | Avaliador fail-closed `CapabilityGate T0..T4` | `model_id*`, `capability*`, `dump_size_bytes`, `jedec_*`, `wp_pin_deasserted`, `lab_override_*` |
+| `panadiga_symbol_lookup` | Lookup seguro em `profiles/symbols/<train>/<module>.json` por VA/callers/side-effects | `train_id`, `module`, `va`, `name`, `caller_of`, `callee_of`, `side_effect`, `limit` |
+| `panadiga_ghidra_atlas` | Consulta 82 mapas Ghidra (`57` executáveis / `55` Zero-Undef MN103S) e `firmware_forensic_atlas.json` via `AddrSpan` | `action`, `program_id`, `model_id`, `train_id`, `stage_kind`, `language_id`, `va`, `search`, `limit` |
 
 ## 2. Resources (`panadiga://`) & Prompts (`prompts.rs`)
 - **Resources (teto `32 KiB` por leitura):**
   - `panadiga://invariants` · `panadiga://memory-map` · `panadiga://pinout-p7501-uart`
   - `panadiga://visual-catalog` · `panadiga://models-catalog` · `panadiga://pico-commands`
-  - `panadiga://profiles/<MODEL_ID>` (89 modelos) · `panadiga://docs/<rel_path.md>` (até 250 docs, protegido contra traversal)
+  - `panadiga://ghidra-maps` · `panadiga://ghidra-maps/<program_id>` · `panadiga://forensic-atlas`
+  - `panadiga://profiles/<MODEL_ID>` (89 modelos) · `panadiga://symbols/<train_id>/<module>` · `panadiga://docs/<rel_path.md>` (protegido contra traversal)
 - **Prompts MCP:** `u99_nvram_triage`, `p7501_uart_diagnostics`, `cddiag_p7501_capture` *(use `pico capture-nor`, não o typo legado do texto do prompt)*, `frm_crypto_re`.
 
 ## 3. Arquitetura das 6 Camadas RAG (`crates/panadiga-rag/src/`)

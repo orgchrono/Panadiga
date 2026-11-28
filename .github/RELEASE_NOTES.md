@@ -11,7 +11,7 @@
 | **Hardware Catalog** | `89` Panasonic DIGA models · `12` SoCs · `5` core architectures (`MN10300/AM34`, `MN10300/AM33-2`, `ARM Cortex-A9`, `ARM64 Cortex-A53`, `SPARC v8 Domino`) |
 | **Core Stack** | **11 Rust crates** (Edition 2024) · **C11 Bare-Metal** (`PicoFW` `RP2040`/`RP2350`/Pico W/2 W + `DigaOS` AM34) · **Tauri 2.12.7 + React 19.3.1 + Tailwind CSS 4.3.5 + Vite 8.3.6** · **Python 3.10+ (`mypy --strict`)** |
 | **Evidence Ledger** | **`49` audited claims** (`EV-20261119-001` .. `EV-20261125-012`) with SHA-256 assertions in [`docs/evidence/ledger.json`](docs/evidence/ledger.json) & [`docs/STATUS.md`](docs/STATUS.md) |
-| **MCP Integration** | Native Rust stdio JSON-RPC 2.0 server exposing **26** JSON-RPC 2.0 stdio tools |
+| **MCP Integration** | Native Rust stdio JSON-RPC 2.0 server exposing **27** JSON-RPC 2.0 stdio tools |
 
 ---
 
@@ -52,7 +52,7 @@ Real-hardware bench validation (`COM10`, `StarTech IDE2SAT2` + `Type B` FFC adap
   - **CI & Supply Chain:** Node 24-compatible GitHub Actions (`upload-artifact` v7, `download-artifact` v8, `setup-node` v7, `setup-gradle` v6, `action-gh-release` v3), `cargo-deny`, `cargo-audit` (`0` vulnerabilities), and pinned SHA-256 `gitleaks` (`0` leaks with line-scoped [`.gitleaks.toml`](.gitleaks.toml)).
 
 ### 1.5 Bilingual Engineering Archive, Datasheets & Audits
-- Curated **`44` bilingual dossiers & `28` curated** `COM10` bench captures indexed in [`docs/INDEX.md`](docs/INDEX.md) and [`docs/debug_logs/README.md`](docs/debug_logs/README.md), plus **32 service manuals & datasheets** cataloged in [`manuals_and_schematics/README.md`](manuals_and_schematics/README.md) (`Microchip 24LC64`, `ROHM BR24L16`), **26** JSON-RPC 2.0 stdio tools in `panadiga-mcp` (with root-jail, HITL policy & injection-safe RAG citations in `panadiga-rag`), and the `StarTech IDE2SAT2` chassis clearance reference archive.
+- Curated **`44` bilingual dossiers & `28` curated** `COM10` bench captures indexed in [`docs/INDEX.md`](docs/INDEX.md) and [`docs/debug_logs/README.md`](docs/debug_logs/README.md), plus **32 service manuals & datasheets** cataloged in [`manuals_and_schematics/README.md`](manuals_and_schematics/README.md) (`Microchip 24LC64`, `ROHM BR24L16`), **27** JSON-RPC 2.0 stdio tools in `panadiga-mcp` (with root-jail, HITL policy & injection-safe RAG citations in `panadiga-rag`), and the `StarTech IDE2SAT2` chassis clearance reference archive.
 
 ---
 

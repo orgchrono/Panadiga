@@ -2,14 +2,14 @@
 name: panadiga-rag-and-mcp-engineering
 description: >-
   Uso operacional e engenharia de extensão do motor Zero-Error RAG de 6 camadas
-  (crates/panadiga-rag) e do Servidor MCP nativo em Rust (crates/panadiga-mcp, 26 tools,
-  9 famílias de resources incluindo panadiga://symbols/<train_id>/<module> e 4 prompts + bridge Ghidra MCP). Use para consultar conhecimento
+  (crates/panadiga-rag) e do Servidor MCP nativo em Rust (crates/panadiga-mcp, 27 tools,
+  11 famílias de resources incluindo panadiga://symbols/<train_id>/<module>, panadiga://ghidra-maps e panadiga://forensic-atlas, 4 prompts + bridge Ghidra MCP). Use para consultar conhecimento
   indexado com economia de tokens ou para criar novas tools MCP, resources e indexadores RAG.
 ---
 
 # Engenharia & Uso do Zero-Error RAG e Servidor MCP Nativo
 
-Esta skill cobre tanto a utilização eficiente das **26 tools MCP** (incluindo `panadiga_symbol_lookup`) e do **RAG de 6 camadas** (com indexador e guardrail de símbolos destrutivos) quanto as regras rígidas para expandir ambos com novas capacidades.
+Esta skill cobre tanto a utilização eficiente das **27 tools MCP** (incluindo `panadiga_symbol_lookup` e `panadiga_ghidra_atlas`) e do **RAG de 6 camadas** (com indexador e guardrail de símbolos destrutivos) quanto as regras rígidas para expandir ambos com novas capacidades.
 
 ## 1. Quando Usar & Handoffs
 - Use para buscar documentação, esquemas, manuais PDF, símbolos e código via RAG/MCP ou ao adicionar novas ferramentas/indexadores nos crates `panadiga-rag` e `panadiga-mcp`.
