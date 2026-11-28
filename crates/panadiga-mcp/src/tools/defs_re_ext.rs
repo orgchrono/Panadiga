@@ -1,6 +1,7 @@
 //! Extended Reverse Engineering & Bench Integration MCP tool schemas (`panadiga_region_compat`,
 //! `panadiga_hdd_flash_inspect`, `panadiga_tbc_appliance_plan`, `panadiga_nor_sector_audit`,
-//! `panadiga_eh55_bgo`, `panadiga_davis_probe`).
+//! `panadiga_eh55_bgo`, `panadiga_davis_probe`, `panadiga_profiles_authorize`,
+//! `panadiga_symbol_lookup`, and `panadiga_ghidra_atlas`).
 
 use serde_json::{Value, json};
 
@@ -169,6 +170,32 @@ pub(super) fn re_ext_tool_definitions() -> Vec<Value> {
                     "string_xref": { "type": "string", "description": "Filter by embedded ASCII string reference." },
                     "mmio_xref": { "type": "string", "description": "Filter by referenced Flash/DAVIS/MMIO hex address." },
                     "limit": { "type": "integer", "description": "Max symbols to return (1..200, default 50)." }
+                }
+            }
+        }),
+        json!({
+            "name": "panadiga_ghidra_atlas",
+            "description": "Read-only query engine over all 82 Ghidra binary maps (57 analyzed executables / 55 MN103S Zero-Undef) and firmware_forensic_atlas.json (hex/MMIO constants, bitwise patterns, headers, doc functions) using u64 AddrSpan containment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["summary", "query_programs", "lookup_va", "query_atlas"],
+                        "description": "Query mode (default 'query_programs')."
+                    },
+                    "program_id": { "type": "string", "description": "Program ID or unique filename substring." },
+                    "model_id": { "type": "string", "description": "DIGA model ID filter (e.g. DMR-EH55, DMR-ES35V)." },
+                    "train_id": { "type": "string", "description": "Firmware train ID filter." },
+                    "stage_kind": { "type": "string", "description": "Stage kind filter (e.g. PROG, MAIN, BOOT, STB)." },
+                    "language_id": { "type": "string", "description": "Ghidra SLEIGH language filter (e.g. mn10300, sparc, ARM)." },
+                    "sha256_prefix": { "type": "string", "description": "Binary SHA-256 hex prefix filter." },
+                    "va": { "type": "string", "description": "Hex virtual address resolved against u64 [base_va, base_va + size) spans and atlas xrefs." },
+                    "search": { "type": "string", "description": "Substring search across programs, hex constants, bitwise masks, headers, and doc functions." },
+                    "executable_only": { "type": "boolean", "description": "Filter to analyzed executables only." },
+                    "zero_undef_only": { "type": "boolean", "description": "Filter to Zero-Undef verified programs only." },
+                    "include_atlas": { "type": "boolean", "description": "Include matching firmware_forensic_atlas.json records." },
+                    "limit": { "type": "integer", "description": "Max items returned per section (1..200, default 50)." }
                 }
             }
         }),

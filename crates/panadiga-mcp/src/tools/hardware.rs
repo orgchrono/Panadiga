@@ -182,12 +182,15 @@ pub fn handle_safety_check(args: &Value) -> Value {
         match parsed {
             Ok(addr) => {
                 let u32_addr = u32::try_from(addr).ok();
-                let lethal_lo = AM34_FORBIDDEN_LETHAL_REG as u64;
-                if (lethal_lo..=lethal_lo + 3).contains(&addr) {
+                if u32_addr.is_some_and(|a32| {
+                    panadiga_core::pico::rsp_codec::policy::is_am34_lethal_mmio_address(a32, 1)
+                }) {
                     safe = false;
                     violations.push(format!(
-                        "LETHAL_REGISTER_VIOLATION: Address 0x{:08X} targets forbidden AM34 register 0x{:08X}; reading or writing halts the SoC bus/WDT!",
-                        addr, AM34_FORBIDDEN_LETHAL_REG
+                        "LETHAL_REGISTER_VIOLATION: Address 0x{:08X} targets forbidden AM34 lethal MMIO range (0x{:08X}..+4 or 0x{:08X}..+0x10); reading or writing halts the SoC bus/WDT!",
+                        addr,
+                        AM34_FORBIDDEN_LETHAL_REG,
+                        panadiga_core::ssot::pico_header::P7501_AM34_LETHAL_REG2_ADDR_SSOT
                     ));
                 } else {
                     let bus_addr = if addr < SPANSION_FLASH_SIZE_BYTES as u64 {

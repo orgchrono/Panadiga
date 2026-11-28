@@ -376,5 +376,28 @@ pub fn handle_re(args: ReArgs) -> Result<()> {
             out.as_deref(),
             json.as_deref(),
         ),
+        ReActions::GhidraMap {
+            program_id,
+            model_id,
+            train_id,
+            stage_kind,
+            va,
+            search,
+            executable_only,
+            include_atlas,
+            limit,
+            json,
+        } => super::re_ghidra_map::handle_re_ghidra_map(
+            program_id.as_deref(),
+            model_id.as_deref(),
+            train_id.as_deref(),
+            stage_kind.as_deref(),
+            va.as_deref(),
+            search.as_deref(),
+            executable_only,
+            include_atlas,
+            limit,
+            json.as_deref(),
+        ),
     }
 }

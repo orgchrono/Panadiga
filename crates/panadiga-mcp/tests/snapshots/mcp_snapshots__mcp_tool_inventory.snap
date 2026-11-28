@@ -58,6 +58,16 @@ expression: summary
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "name": "panadiga_ghidra_atlas",
+    "required": []
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "name": "panadiga_ghidra_symbols",
     "required": []
   },

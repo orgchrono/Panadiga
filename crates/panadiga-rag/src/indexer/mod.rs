@@ -225,7 +225,9 @@ impl HierarchicalIndexer {
             IndexedBucket::Symbols(symbols::chunk_symbol_index(&self.guard, path))
         } else if matches!(
             fname,
-            "geometry_and_binary_traps.json" | "firmware_forensic_atlas.json"
+            "geometry_and_binary_traps.json"
+                | "firmware_forensic_atlas.json"
+                | "ghidra_binary_maps.json"
         ) || (fname.ends_with(".json")
             && (path_lower.contains("\\firmware_trains\\")
                 || path_lower.contains("/firmware_trains/")))

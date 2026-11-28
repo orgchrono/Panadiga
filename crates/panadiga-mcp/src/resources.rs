@@ -6,50 +6,23 @@ use panadiga_core::constants::{
     AM34_FLASH_UNCACHED_BASE, AM34_FORBIDDEN_LETHAL_REG, AM34_NVRAM_BASE,
     AM34_SYSTEM_MEMORY_REGIONS, SPANSION_NVRAM_SIZE_BYTES,
 };
+use panadiga_core::re::ghidra_maps::{
+    load_forensic_atlas, load_ghidra_binary_maps, lookup_ghidra_map_program,
+};
 use panadiga_core::re::symbol_index::{list_symbol_indexes, load_symbol_index};
 use panadiga_core::ssot::{
     HardwareProfileRegistry, build_hardware_ssot_spec, get_diga_model_catalog_dto,
 };
 use serde_json::{Value, json};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// Hard payload ceiling (`32 KiB`) for single-shot MCP `resources/read` responses to prevent token exhaustion.
-pub const MAX_MCP_RESOURCE_BYTES: usize = 32 * 1024;
-
-pub(crate) fn truncate_mcp_text_to_cap(text: &str, max_bytes: usize, uri: &str) -> String {
-    if text.len() <= max_bytes {
-        return text.to_string();
-    }
-    let notice = format!(
-        "\n\n[TRUNCATED AT {} KiB ({} bytes total) for {} — do NOT dump huge logs/pseudocode via resources/read. Use `panadiga_search_code`, `panadiga_search_visuals`, or `panadiga_rag_query` for targeted retrieval.]\n",
-        max_bytes / 1024,
-        text.len(),
-        uri
-    );
-    let keep_budget = max_bytes.saturating_sub(notice.len());
-    let mut end = keep_budget.min(text.len());
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{}", &text[..end], notice)
-}
-
-fn collect_markdown_docs(docs_dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(docs_dir) else {
-        return;
-    };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
-
-    for p in paths {
-        if p.is_dir() {
-            collect_markdown_docs(&p, out);
-        } else if p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("md") {
-            out.push(p);
-        }
-    }
-}
+pub use crate::resource_formatters::MAX_MCP_RESOURCE_BYTES;
+pub(crate) use crate::resource_formatters::truncate_mcp_text_to_cap;
+use crate::resource_formatters::{
+    collect_markdown_docs, json_resource_response, serialize_array_or_envelope_bounded,
+    serialize_collection_bounded, serialize_json_bounded, serialize_profile_bounded,
+};
 
 pub fn list_resources(workspace_root: &Path) -> Vec<Value> {
     let mut resources = vec![
@@ -87,6 +60,18 @@ pub fn list_resources(workspace_root: &Path) -> Vec<Value> {
             "uri": "panadiga://pico-commands",
             "name": "PicoFW P7501 Async UART Serial Protocol Command Catalog",
             "description": "Complete command set implemented by firmware/picofw (PING, STATUS, PINCHECK, BUSDIAG, BOOTCAP, JIGBOOT, UARTMON, UARTSEND, ISOLATE, LIVE_CAPTURE, BRIDGE, GDB RSP).",
+            "mimeType": "application/json"
+        }),
+        json!({
+            "uri": "panadiga://ghidra-maps",
+            "name": "Ghidra Binary Maps Index (82 Binaries / 57 Analyzed)",
+            "description": "Compact JSON catalog of all 82 audited firmware binaries, MN103S/SPARC Zero-Undef counts, base VAs, and SHA-256 digests (<= 32 KiB; query individual programs at panadiga://ghidra-maps/<program_id> or via panadiga_ghidra_atlas).",
+            "mimeType": "application/json"
+        }),
+        json!({
+            "uri": "panadiga://forensic-atlas",
+            "name": "Forensic Atlas Summary & Headers (55 MN103S Zero-Undef)",
+            "description": "Compact Forensic Atlas summary, headers/footers, and top MMIO/bitwise anchors (<= 32 KiB; full query via panadiga_ghidra_atlas or panadiga_rag_query).",
             "mimeType": "application/json"
         }),
     ];
@@ -169,26 +154,16 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
                 "forbidden_lethal_register": format!("0x{:08X}", AM34_FORBIDDEN_LETHAL_REG),
                 "forensic_raw_dumps_immutable": true,
             });
-            Ok(json!({
-                "contents": [{
-                    "uri": uri,
-                    "mimeType": "application/json",
-                    "text": serde_json::to_string_pretty(&payload)?
-                }]
-            }))
+            let text = serialize_json_bounded(uri, &payload, MAX_MCP_RESOURCE_BYTES)?;
+            Ok(json_resource_response(uri, text))
         }
         "panadiga://memory-map" => {
             let regions: Vec<Value> = AM34_SYSTEM_MEMORY_REGIONS
                 .iter()
                 .map(|r| r.to_json_value())
                 .collect();
-            Ok(json!({
-                "contents": [{
-                    "uri": uri,
-                    "mimeType": "application/json",
-                    "text": serde_json::to_string_pretty(&regions)?
-                }]
-            }))
+            let text = serialize_array_or_envelope_bounded(uri, &regions, MAX_MCP_RESOURCE_BYTES)?;
+            Ok(json_resource_response(uri, text))
         }
         "panadiga://pinout-p7501-uart" => {
             let spec = build_hardware_ssot_spec();
@@ -198,13 +173,8 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
                 "thresholds": spec.thresholds,
                 "breakin_modes": spec.breakin_modes,
             });
-            Ok(json!({
-                "contents": [{
-                    "uri": uri,
-                    "mimeType": "application/json",
-                    "text": serde_json::to_string_pretty(&payload)?
-                }]
-            }))
+            let text = serialize_json_bounded(uri, &payload, MAX_MCP_RESOURCE_BYTES)?;
+            Ok(json_resource_response(uri, text))
         }
         "panadiga://visual-catalog" => {
             let summary = crate::tools::visuals::load_visual_catalog_summary_json(
@@ -212,44 +182,121 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
                 MAX_MCP_RESOURCE_BYTES,
             )
             .map_err(|e| anyhow::anyhow!(e))?;
-            Ok(json!({
-                "contents": [{
-                    "uri": uri,
-                    "mimeType": "application/json",
-                    "text": summary
-                }]
-            }))
+            Ok(json_resource_response(uri, summary))
         }
         "panadiga://models-catalog" => {
             let catalog = get_diga_model_catalog_dto();
-            Ok(json!({
-                "contents": [{
-                    "uri": uri,
-                    "mimeType": "application/json",
-                    "text": serde_json::to_string_pretty(&catalog)?
-                }]
-            }))
+            let text = serialize_array_or_envelope_bounded(uri, &catalog, MAX_MCP_RESOURCE_BYTES)?;
+            Ok(json_resource_response(uri, text))
         }
         "panadiga://pico-commands" => {
             let spec = build_hardware_ssot_spec();
-            Ok(json!({
-                "contents": [{
-                    "uri": uri,
-                    "mimeType": "application/json",
-                    "text": serde_json::to_string_pretty(&spec.pico_commands)?
-                }]
-            }))
+            let text = serialize_array_or_envelope_bounded(
+                uri,
+                &spec.pico_commands,
+                MAX_MCP_RESOURCE_BYTES,
+            )?;
+            Ok(json_resource_response(uri, text))
+        }
+        "panadiga://ghidra-maps" => {
+            let effective_root =
+                crate::workspace::resolve_effective_workspace_for(workspace_root, "profiles");
+            let bundle = load_ghidra_binary_maps(&effective_root)?;
+            let compact_entries: Vec<Value> = bundle
+                .entries
+                .iter()
+                .map(|e| {
+                    json!({
+                        "program_id": e.program_id,
+                        "model_id": e.model_id,
+                        "train": e.firmware_train_id,
+                        "stage": e.stage_kind,
+                        "lang": e.language_id,
+                        "base": e.base_va_hex,
+                        "size": e.size_bytes,
+                        "exec": e.executable,
+                        "zero_undef": e.gate_all_zero_undef,
+                    })
+                })
+                .collect();
+            let text = serialize_collection_bounded(
+                &compact_entries,
+                MAX_MCP_RESOURCE_BYTES,
+                |slice, truncated| {
+                    json!({
+                        "schema_version": bundle.schema_version,
+                        "total_catalog_binaries": bundle.total_catalog_binaries,
+                        "analyzed_executable_programs": bundle.analyzed_executable_programs,
+                        "mn103s_zero_undef_programs": bundle.mn103s_zero_undef_programs,
+                        "non_executable_or_container_count": bundle.non_executable_or_container_count,
+                        "bundle_sha256": bundle.bundle_sha256,
+                        "truncated": truncated,
+                        "returned_entries": slice.len(),
+                        "entries": slice,
+                    })
+                },
+            )?;
+            Ok(json_resource_response(uri, text))
+        }
+        "panadiga://forensic-atlas" => {
+            let effective_root =
+                crate::workspace::resolve_effective_workspace_for(workspace_root, "profiles");
+            let atlas = load_forensic_atlas(&effective_root)?;
+            let build_atlas = |hex_n: usize, bit_n: usize| {
+                let total_hex = atlas.hex_constants.len();
+                let total_bit = atlas.bitwise_patterns.len();
+                let shown_hex = hex_n.min(total_hex);
+                let shown_bit = bit_n.min(total_bit);
+                let truncated = shown_hex < total_hex || shown_bit < total_bit;
+                json!({
+                    "schema_version": atlas.schema_version,
+                    "atlas_sha256": atlas.atlas_sha256,
+                    "summary": atlas.summary,
+                    "headers_and_footers": atlas.headers_and_footers,
+                    "truncated": truncated,
+                    "total_hex_constants": total_hex,
+                    "shown_hex_constants": shown_hex,
+                    "total_bitwise_patterns": total_bit,
+                    "shown_bitwise_patterns": shown_bit,
+                    "top_hex_constants": atlas.hex_constants.iter().take(hex_n).collect::<Vec<_>>(),
+                    "top_bitwise_patterns": atlas.bitwise_patterns.iter().take(bit_n).collect::<Vec<_>>(),
+                    "note": "Use panadiga_ghidra_atlas or panadiga_rag_query for full unfiltered atlas search."
+                })
+            };
+            let mut chosen: Option<String> = None;
+            for (hn, bn) in [(48usize, 32usize), (24, 16), (12, 8), (4, 4), (0, 0)] {
+                let payload = build_atlas(hn, bn);
+                let pretty = serde_json::to_string_pretty(&payload)?;
+                if pretty.len() <= MAX_MCP_RESOURCE_BYTES {
+                    chosen = Some(pretty);
+                    break;
+                }
+                let compact = serde_json::to_string(&payload)?;
+                if compact.len() <= MAX_MCP_RESOURCE_BYTES {
+                    chosen = Some(compact);
+                    break;
+                }
+            }
+            let text = match chosen {
+                Some(s) => s,
+                None => serialize_json_bounded(uri, &build_atlas(0, 0), MAX_MCP_RESOURCE_BYTES)?,
+            };
+            Ok(json_resource_response(uri, text))
+        }
+        other if other.starts_with("panadiga://ghidra-maps/") => {
+            let program_id = other.trim_start_matches("panadiga://ghidra-maps/");
+            let effective_root =
+                crate::workspace::resolve_effective_workspace_for(workspace_root, "profiles");
+            let entry = lookup_ghidra_map_program(&effective_root, program_id)?;
+            let val = serde_json::to_value(&entry)?;
+            let text = serialize_json_bounded(uri, &val, MAX_MCP_RESOURCE_BYTES)?;
+            Ok(json_resource_response(uri, text))
         }
         other if other.starts_with("panadiga://profiles/") => {
             let model_id = other.trim_start_matches("panadiga://profiles/");
             let resolved = HardwareProfileRegistry::builtin().resolve_model(model_id)?;
-            Ok(json!({
-                "contents": [{
-                    "uri": uri,
-                    "mimeType": "application/json",
-                    "text": serde_json::to_string_pretty(&resolved)?
-                }]
-            }))
+            let text = serialize_profile_bounded(uri, &resolved, MAX_MCP_RESOURCE_BYTES)?;
+            Ok(json_resource_response(uri, text))
         }
         other if other.starts_with("panadiga://symbols/") => {
             let tail = other.trim_start_matches("panadiga://symbols/");
@@ -259,15 +306,27 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
                 );
             };
             let sym_idx = load_symbol_index(workspace_root, train_id, module)?;
-            let raw = serde_json::to_string_pretty(&sym_idx)?;
-            let text = truncate_mcp_text_to_cap(&raw, MAX_MCP_RESOURCE_BYTES, uri);
-            Ok(json!({
-                "contents": [{
-                    "uri": uri,
-                    "mimeType": "application/json",
-                    "text": text
-                }]
-            }))
+            let text = serialize_collection_bounded(
+                &sym_idx.functions,
+                MAX_MCP_RESOURCE_BYTES,
+                |slice, truncated| {
+                    json!({
+                        "schema_version": sym_idx.schema_version,
+                        "firmware_train_id": sym_idx.firmware_train_id,
+                        "module": sym_idx.module,
+                        "sha256": sym_idx.sha256,
+                        "base_va": sym_idx.base_va,
+                        "size_bytes": sym_idx.size_bytes,
+                        "function_count": sym_idx.function_count,
+                        "destructive_function_count": sym_idx.destructive_function_count,
+                        "truncated": truncated,
+                        "returned_functions": slice.len(),
+                        "note": "Use panadiga_symbol_lookup for full-dictionary filtering by VA, caller, callee, xref, or side_effect.",
+                        "functions": slice,
+                    })
+                },
+            )?;
+            Ok(json_resource_response(uri, text))
         }
         other if other.starts_with("panadiga://docs/") => {
             let tail = other.trim_start_matches("panadiga://docs/");

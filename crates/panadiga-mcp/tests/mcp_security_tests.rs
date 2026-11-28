@@ -254,7 +254,7 @@ fn test_hitl_gate_enforces_token_for_live_hardware_tools() {
 #[test]
 fn test_tool_annotations_no_disclaimer_leak_and_eleven_crates_reported() {
     let defs = tool_definitions();
-    assert_eq!(defs.len(), 26);
+    assert_eq!(defs.len(), 27);
 
     for def in &defs {
         let name = def["name"].as_str().unwrap();

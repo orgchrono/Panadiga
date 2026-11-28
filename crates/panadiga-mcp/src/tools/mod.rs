@@ -5,6 +5,7 @@ mod defs_re;
 mod defs_re_ext;
 pub mod forensics;
 pub mod forensics_re;
+pub mod ghidra_atlas;
 pub mod hardware;
 pub mod knowledge;
 pub mod re_ext;
@@ -75,6 +76,7 @@ const TOOL_ANNOTATION_MAP: &[(&str, ToolAnnotationSpec)] = &[
     ("panadiga_davis_probe", LIVE_HW_SPEC),
     ("panadiga_profiles_authorize", RO_SPEC),
     ("panadiga_symbol_lookup", RO_SPEC),
+    ("panadiga_ghidra_atlas", RO_SPEC),
 ];
 
 fn attach_tool_annotations(mut def: Value) -> Value {
@@ -171,6 +173,7 @@ pub fn execute_tool_with_policy(
         >(args, workspace_root, None, policy),
         "panadiga_profiles_authorize" => hardware::handle_profiles_authorize(args),
         "panadiga_symbol_lookup" => symbols::handle_symbol_lookup(args, workspace_root),
+        "panadiga_ghidra_atlas" => ghidra_atlas::handle_ghidra_atlas(args, workspace_root),
         _ => anyhow::bail!("Unknown tool: {}", name),
     }
 }

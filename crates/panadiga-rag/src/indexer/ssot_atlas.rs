@@ -5,6 +5,7 @@
 
 use crate::guardrails::QueryGuard;
 use crate::models::{Chunk, ChunkMetadata, SubsystemType};
+use panadiga_core::re::ghidra_maps::{ForensicAtlasDocument, GhidraBinaryMapsBundle};
 use serde::Deserialize;
 use std::{fs, path::Path};
 
@@ -29,41 +30,6 @@ struct TrapItem {
     verified_ground_truth: String,
     #[serde(default)]
     automated_guard: String,
-}
-
-#[derive(Deserialize)]
-struct AtlasFile {
-    #[serde(default)]
-    headers_and_footers: Vec<AtlasHeaderFooter>,
-    #[serde(default)]
-    hex_constants: Vec<AtlasHexConst>,
-    #[serde(default)]
-    bitwise_patterns: Vec<AtlasBitwise>,
-}
-
-#[derive(Deserialize)]
-struct AtlasHeaderFooter {
-    artifact: String,
-    kind: String,
-    signature: String,
-    notes: String,
-}
-
-#[derive(Deserialize)]
-struct AtlasHexConst {
-    hex: String,
-    category: String,
-    function_count: usize,
-    #[serde(default)]
-    sample_vas: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct AtlasBitwise {
-    pattern: String,
-    occurrence_count: usize,
-    #[serde(default)]
-    sample_vas: Vec<String>,
 }
 
 fn push_train_patch_chunks(
@@ -217,7 +183,7 @@ pub(super) fn chunk_ssot_traps_or_atlas(guard: &QueryGuard, path: &Path) -> Vec<
     }
 
     if fname == "firmware_forensic_atlas.json" {
-        let Ok(atlas) = serde_json::from_str::<AtlasFile>(&raw) else {
+        let Ok(atlas) = serde_json::from_str::<ForensicAtlasDocument>(&raw) else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -242,7 +208,7 @@ pub(super) fn chunk_ssot_traps_or_atlas(guard: &QueryGuard, path: &Path) -> Vec<
                 idx + 1,
             ));
         }
-        for (idx, group) in atlas.hex_constants.chunks(16).take(6).enumerate() {
+        for (idx, group) in atlas.hex_constants.chunks(16).enumerate() {
             let body = group
                 .iter()
                 .map(|x| {
@@ -266,7 +232,7 @@ pub(super) fn chunk_ssot_traps_or_atlas(guard: &QueryGuard, path: &Path) -> Vec<
                 idx + 1,
             ));
         }
-        for (idx, group) in atlas.bitwise_patterns.chunks(16).take(4).enumerate() {
+        for (idx, group) in atlas.bitwise_patterns.chunks(16).enumerate() {
             let body = group
                 .iter()
                 .map(|b| {
@@ -287,6 +253,86 @@ pub(super) fn chunk_ssot_traps_or_atlas(guard: &QueryGuard, path: &Path) -> Vec<
                 format!("Bitwise Masks #{idx}"),
                 format!("[Forensic Atlas Bitwise Masks]\n{body}"),
                 idx + 1,
+            ));
+        }
+        for (idx, group) in atlas.functions.chunks(8).enumerate() {
+            let body = group
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{} {} @ {} ({} B) prog={} hex=[{}]",
+                        f.name,
+                        f.alias,
+                        f.va,
+                        f.size_bytes,
+                        f.program,
+                        f.hex_constants.join(",")
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            out.push(make_ssot_chunk(
+                guard,
+                format!("ssot_atlas_fn::{idx}"),
+                "SSOT Forensic Atlas Doc Functions",
+                &path_str,
+                format!("Doc Functions #{idx}"),
+                format!("[Forensic Atlas Disassembled Doc Functions]\n{body}"),
+                idx + 1,
+            ));
+        }
+        return out;
+    }
+
+    if fname == "ghidra_binary_maps.json" {
+        let Ok(bundle) = serde_json::from_str::<GhidraBinaryMapsBundle>(&raw) else {
+            return Vec::new();
+        };
+        let mut out = Vec::with_capacity(bundle.entries.len() + 1);
+        out.push(make_ssot_chunk(
+            guard,
+            "ssot_gmap::summary".to_string(),
+            "Ghidra Binary Maps Catalog",
+            &path_str,
+            "Catalog Summary".to_string(),
+            format!(
+                "[Ghidra Binary Maps] total={} analyzed_executables={} mn103s_zero_undef={} containers={} bundle_sha256={}",
+                bundle.total_catalog_binaries,
+                bundle.analyzed_executable_programs,
+                bundle.mn103s_zero_undef_programs,
+                bundle.non_executable_or_container_count,
+                bundle.bundle_sha256,
+            ),
+            1,
+        ));
+        for (idx, e) in bundle.entries.iter().enumerate() {
+            let text = format!(
+                "[Ghidra Binary Map] program={} file={} model={} train={} stage={} isa={} base={} size={}B exec={} insns={} funcs={} decomp={} undef={} zero_undef={} non_exec={:?} sha256={}",
+                e.program_id,
+                e.unique_name,
+                e.model_id,
+                e.firmware_train_id.as_deref().unwrap_or("-"),
+                e.stage_kind,
+                e.language_id.as_deref().unwrap_or("-"),
+                e.base_va_hex,
+                e.size_bytes,
+                e.executable,
+                e.instructions,
+                e.functions,
+                e.decompiled_functions,
+                e.undefined_code_bytes,
+                e.gate_all_zero_undef,
+                e.non_executable_reason.as_deref().unwrap_or("-"),
+                e.sha256,
+            );
+            out.push(make_ssot_chunk(
+                guard,
+                format!("ssot_gmap::{}", e.program_id),
+                "Ghidra Binary Maps Catalog",
+                &path_str,
+                format!("{} ({})", e.program_id, e.model_id),
+                text,
+                idx + 2,
             ));
         }
         return out;
@@ -382,3 +428,7 @@ pub(crate) fn chunk_profile_json(guard: &QueryGuard, file_path: &Path) -> Vec<Ch
         1,
     )]
 }
+
+#[cfg(test)]
+#[path = "ssot_atlas_tests.rs"]
+mod tests;

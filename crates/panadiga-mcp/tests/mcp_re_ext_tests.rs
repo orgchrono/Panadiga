@@ -25,7 +25,7 @@ fn temp_ws(tag: &str) -> PathBuf {
 #[test]
 fn all_24_mcp_tools_have_unique_names_and_valid_schemas() {
     let defs = tool_definitions();
-    assert_eq!(defs.len(), 26);
+    assert_eq!(defs.len(), 27);
     let mut names = HashSet::new();
     for d in &defs {
         let name = d["name"].as_str().unwrap();
@@ -41,6 +41,7 @@ fn all_24_mcp_tools_have_unique_names_and_valid_schemas() {
         "panadiga_eh55_bgo",
         "panadiga_davis_probe",
         "panadiga_symbol_lookup",
+        "panadiga_ghidra_atlas",
     ] {
         assert!(names.contains(expected), "missing {expected}");
     }
@@ -312,12 +313,12 @@ fn eh55_bgo_and_davis_probe_tools_enforce_guards_with_mock_transport() {
 #[test]
 fn symbol_lookup_tool_and_resource_block_destructive_bgo_calls() {
     let real_ws = panadiga_mcp::resolve_workspace_root();
-    if !real_ws
-        .join("profiles/symbols/loader_ver061_toc48_main57/PROG061.json")
-        .is_file()
-    {
-        return;
-    }
+    let prog061_sym = real_ws.join("profiles/symbols/loader_ver061_toc48_main57/PROG061.json");
+    assert!(
+        prog061_sym.is_file(),
+        "tracked symbol index PROG061.json missing at {}",
+        prog061_sym.display()
+    );
     let res = execute_tool(
         "panadiga_symbol_lookup",
         &json!({
@@ -345,4 +346,60 @@ fn symbol_lookup_tool_and_resource_block_destructive_bgo_calls() {
     .unwrap();
     let txt = read_res["contents"][0]["text"].as_str().unwrap();
     assert!(txt.contains("loader_ver061_toc48_main57"));
+}
+
+#[test]
+fn ghidra_atlas_tool_and_resources_respect_32kb_cap_and_query_all_82_maps() {
+    let real_ws = panadiga_mcp::resolve_workspace_root();
+    let maps_path = real_ws.join("profiles/forensic_atlas/ghidra_binary_maps.json");
+    assert!(
+        maps_path.is_file(),
+        "tracked ghidra_binary_maps.json missing at {}",
+        maps_path.display()
+    );
+
+    let summary = execute_tool(
+        "panadiga_ghidra_atlas",
+        &json!({ "action": "summary" }),
+        &real_ws,
+    )
+    .unwrap();
+    assert_eq!(summary["total_catalog_binaries"], 82);
+    assert_eq!(summary["analyzed_executable_programs"], 57);
+    assert_eq!(summary["mn103s_zero_undef_programs"], 55);
+
+    let va_hit = execute_tool(
+        "panadiga_ghidra_atlas",
+        &json!({ "action": "lookup_va", "va": "0x44000100" }),
+        &real_ws,
+    )
+    .unwrap();
+    assert!(va_hit["matched_count"].as_u64().unwrap() >= 1);
+
+    for uri in [
+        "panadiga://invariants",
+        "panadiga://memory-map",
+        "panadiga://pinout-p7501-uart",
+        "panadiga://pico-commands",
+        "panadiga://models-catalog",
+        "panadiga://profiles/DMR-EH55",
+        "panadiga://ghidra-maps",
+        "panadiga://forensic-atlas",
+        "panadiga://ghidra-maps/BOOT",
+        "panadiga://symbols/loader_ver061_toc48_main57/PROG061",
+    ] {
+        let res = panadiga_mcp::resources::read_resource(uri, &real_ws).unwrap();
+        let txt = res["contents"][0]["text"].as_str().unwrap();
+        assert!(
+            txt.len() <= panadiga_mcp::resources::MAX_MCP_RESOURCE_BYTES,
+            "{uri} exceeded 32 KiB cap ({} B)",
+            txt.len()
+        );
+        let parsed: serde_json::Value = serde_json::from_str(txt)
+            .unwrap_or_else(|e| panic!("{uri} must remain valid JSON under cap: {e}"));
+        assert!(
+            parsed.is_object() || parsed.is_array(),
+            "{uri} valid JSON value"
+        );
+    }
 }

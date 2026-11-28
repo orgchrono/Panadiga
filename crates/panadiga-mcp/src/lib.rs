@@ -9,6 +9,7 @@
 pub mod policy;
 pub mod prompts;
 pub mod protocol;
+mod resource_formatters;
 pub mod resources;
 pub mod tools;
 pub mod workspace;

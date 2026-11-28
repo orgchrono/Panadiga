@@ -319,4 +319,48 @@ pub enum ReActions {
         #[arg(long, value_name = "JSON_OUT")]
         json: Option<PathBuf>,
     },
+
+    /// Query checked-in Ghidra binary maps (`82` binaries / `57` executables) and Forensic Atlas by program, model, train, VA, or hex pattern
+    #[command(name = "ghidra-map", alias = "ghidra_map")]
+    GhidraMap {
+        /// Program ID or unique filename substring (e.g. BOOT, MAIN, ES35V)
+        #[arg(long, value_name = "PROGRAM")]
+        program_id: Option<String>,
+
+        /// DIGA model ID filter (e.g. DMR-EH55, DMR-ES35V)
+        #[arg(short, long, value_name = "MODEL")]
+        model_id: Option<String>,
+
+        /// Firmware train ID filter (e.g. loader_ver061_toc48_main57)
+        #[arg(long, value_name = "TRAIN_ID")]
+        train_id: Option<String>,
+
+        /// Firmware stage kind filter (e.g. PROG, MAIN, BOOT, STB)
+        #[arg(long, value_name = "STAGE")]
+        stage_kind: Option<String>,
+
+        /// Virtual address to resolve via u64 AddrSpan containment (e.g. 0x50409DF2)
+        #[arg(long, value_name = "HEX_VA")]
+        va: Option<String>,
+
+        /// Substring query across binary maps and Forensic Atlas constants/functions
+        #[arg(long, value_name = "TEXT")]
+        search: Option<String>,
+
+        /// Restrict output to analyzed executables only
+        #[arg(long, default_value_t = false)]
+        executable_only: bool,
+
+        /// Include matching hex constants, bitwise masks, and doc functions from Forensic Atlas
+        #[arg(long, default_value_t = false)]
+        include_atlas: bool,
+
+        /// Maximum matching items returned (default 50)
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+
+        /// Optional JSON report output path (`-` prints JSON to stdout)
+        #[arg(long, value_name = "JSON_OUT")]
+        json: Option<PathBuf>,
+    },
 }

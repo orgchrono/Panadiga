@@ -156,12 +156,18 @@ impl HardwareSafetyValidator {
             }
 
             let lethal_lo = u64::from(AM34_FORBIDDEN_LETHAL_REG);
-            if (lethal_lo..=lethal_lo + 3).contains(&addr) {
+            let lethal2_lo =
+                u64::from(panadiga_core::ssot::pico_header::P7501_AM34_LETHAL_REG2_ADDR_SSOT);
+            let lethal2_hi = lethal2_lo
+                + u64::from(panadiga_core::ssot::pico_header::P7501_AM34_LETHAL_REG2_LEN_SSOT);
+            if (lethal_lo..=lethal_lo + 3).contains(&addr)
+                || (lethal2_lo..lethal2_hi).contains(&addr)
+            {
                 let has_warning = NEGATION_REGEX.is_match(context_window);
                 if is_query || !has_warning {
                     violations.push(format!(
                         "CRITICAL MMIO HAZARD: Address 0x{:08X} targets forbidden AM34 lethal register (causes immediate bus/WDT lockup).",
-                        AM34_FORBIDDEN_LETHAL_REG
+                        addr
                     ));
                     critical_alerts.push(format!(
                         "Forbidden lethal register access detected at {}.",

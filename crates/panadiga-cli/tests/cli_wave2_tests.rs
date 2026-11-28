@@ -510,6 +510,7 @@ fn wave2_pico_capture_nor_and_davis_probe_mock_offline() {
     assert!(
         !standby_client
             .transport()
+            .unwrap()
             .tx_cli_log
             .iter()
             .any(|c| c.starts_with("BRIDGE"))
@@ -517,6 +518,7 @@ fn wave2_pico_capture_nor_and_davis_probe_mock_offline() {
     assert!(
         standby_client
             .transport()
+            .unwrap()
             .tx_cli_log
             .contains(&"ISOLATE".to_string())
     );
