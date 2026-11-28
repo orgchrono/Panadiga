@@ -6,7 +6,7 @@
  *
  * Verifies lethal MMIO barriers (`0xC000100C`, `0xDC0F0000..0xDC0F0FFF`), permanent `SA0..SA10`
  * IPL write lockouts, `IC7501` `TBUS` checksum math (`0x30`), `NTSC`/`PAL-M`/`PAL`/`SECAM` TBC
- * bring-up, `1000 ms` `IDE2SAT2` post-reset wait, declarative SSOT tables (`menus`, `themes`,
+ * bring-up, `300 ms` `IDE2SAT2` post-reset wait, declarative SSOT tables (`menus`, `themes`,
  * `power_profiles`, `soc_targets`), multi-SoC fail-closed `UNVERIFIED_MMIO` HAL stubs, and
  * interactive `DIGAOS>` shell execution.
  *
@@ -123,16 +123,29 @@ uint16_t digaos_host_mmio_read16(uint32_t addr) {
     if (addr == (AM34_DIGAOS_AIOF_BASE + AM34_DIGAOS_AIOF_VMODESEL_OFF)) {
         return g_mock.aiof_vmodesel;
     }
+    if (addr == (AM34_DIGAOS_AIOF_BASE + AM34_DIGAOS_AIOF_FS0_OFF)) {
+        return g_mock.aiof_fs0;
+    }
+    if (addr == (AM34_DIGAOS_AIOF_BASE + AM34_DIGAOS_AIOF_YC3_OFF)) {
+        return g_mock.aiof_yc3;
+    }
     if (addr == (AM34_DIGAOS_AIOF_BASE + AM34_DIGAOS_AIOF_CONT_OFF)) {
         return g_mock.aiof_cont;
     }
     if (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_CLK_OFF)) {
         return g_mock.avdd_clk;
     }
-    if (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_DACOUT1_OFF)) {
+    if ((addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_DACOUT1_OFF)) ||
+        (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_DACOUT1_OFF)) ||
+        (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_DACOUT3_OFF)) ||
+        (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_DACOUT4_OFF)) ||
+        (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_DACOUT5_OFF))) {
         return g_mock.avdd_dacout1;
     }
-    if (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_VOUTMODE0_OFF)) {
+    if ((addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_VOUTMODE0_OFF)) ||
+        (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_VOUTMODE0_OFF)) ||
+        (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_VOUTMODE2_OFF)) ||
+        (addr == (AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_VOUTMODE5_OFF))) {
         return g_mock.avdd_voutmode0;
     }
     if ((addr >= (DIGAOS_SSOT_BGO_BASE + 4UL)) &&
@@ -310,7 +323,7 @@ int main(void) {
     assert(!digaos_tbus_send_frame_checked(bad_csum16));
     assert(g_mock.tbus_tx_count == 0u);
 
-    /* 3. Execute digaos_kernel_entry() and verify NTSC+TBC + SW_GUARDS + VFD + 1000ms DAVIS CH1 */
+    /* 3. Execute digaos_kernel_entry() and verify NTSC+TBC + SW_GUARDS + VFD + 300ms DAVIS CH1 */
     digaos_kernel_entry();
     assert(!g_mock.forbidden_touched);
     assert(g_mock.tbus_ctrl == 0x10u);
@@ -322,7 +335,7 @@ int main(void) {
     assert(g_mock.aiof_cont == AM34_DIGAOS_AIOF_CONT_75IRE);
     assert(g_mock.slept_ms_total == DIGAOS_SATA_BRIDGE_WAIT_MS);
     assert(strstr(g_mock.uart_log, "SW_GUARDS: 0xC000100C=LOCKED") != NULL);
-    assert(strstr(g_mock.uart_log, "[DIGAOS] M0..M3 bring-up OK (TV=NTSC, SATA_WAIT=1000ms, IPL=RO_E05)") != NULL);
+    assert(strstr(g_mock.uart_log, "[DIGAOS] M0..M3 bring-up OK (TV=NTSC, SATA_WAIT=300ms, IPL=RO_E05)") != NULL);
     assert(strstr(g_mock.uart_log, "DIGAOS> ") != NULL);
 
     /* 4. Verify NFROM ID0117 + TBC + SECAM/SSOT/declarative shell dispatcher */
@@ -516,6 +529,27 @@ int main(void) {
     assert(!digaos_shell_exec_line("poke32 0x80000000 0x12345678"));
     assert(!digaos_shell_exec_line("poke32 0x8403FFFC 0x12345678"));
     assert(!g_mock.forbidden_touched);
+
+    /* 10. Verify DMR-EH55LB status (300ms), vhs preset, and root/tui console commands */
+    g_mock.uart_len = 0u;
+    g_mock.uart_log[0] = '\0';
+    assert(digaos_shell_exec_line("status"));
+    assert(strstr(g_mock.uart_log, "SATA=300ms") != NULL);
+    assert(digaos_shell_exec_line("vhs"));
+    assert(g_mock.aiof_fs0 == AM34_DIGAOS_AIOF_FS0_NONSTD);
+    assert((g_mock.aiof_yc3 & AM34_DIGAOS_AIOF_YC3_MVAGC_TBC) != 0);
+    assert(g_mock.avdd_dacout1 == AM34_DIGAOS_AVDD_DACOUT1_ENABLE);
+    assert(strstr(g_mock.uart_log, "[DIGAOS][ROOT] VHS preset applied") != NULL);
+    g_mock.uart_len = 0u;
+    g_mock.uart_log[0] = '\0';
+    assert(digaos_shell_exec_line("root"));
+    assert(strstr(g_mock.uart_log, "DigaOS DMR-EH55LB ROOT HARDWARE CONSOLE") != NULL);
+    assert(strstr(g_mock.uart_log, "[TBC=ON ]") != NULL);
+    assert(strstr(g_mock.uart_log, "D1=0x0DDF") != NULL);
+    g_mock.uart_len = 0u;
+    g_mock.uart_log[0] = '\0';
+    assert(digaos_shell_exec_line("tui"));
+    assert(strstr(g_mock.uart_log, "DigaOS DMR-EH55LB ROOT HARDWARE CONSOLE") != NULL);
 
     /* 10. Verify auto-IC3001 fallback, TBUS RX non-fatal 0x7F, WakeupReason, ODD bypass, & 3410PQ helpers */
     digaos_board_video_ic_t auto_ic = DIGAOS_VIDEO_IC_C1AB2379_EC;

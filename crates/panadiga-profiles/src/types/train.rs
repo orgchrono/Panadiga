@@ -2,7 +2,8 @@
 
 use super::evidence::ClaimEvidence;
 use super::patch_specs::{
-    HddAutobootSpec, MainBuildSpec, NorLoaderSataBridgeResetSpec, SataBridgeResetSpec,
+    HddAutobootSpec, MainBuildSpec, NorLoaderSataBridgeResetSpec, ProgBgoUnbrickSpec,
+    SataBridgeResetSpec,
 };
 use crate::hex_serde::{hex_i32, hex_u8, hex_u32, hex_u32_map, hex_u32_vec, opt_hex_u32};
 use schemars::JsonSchema;
@@ -43,6 +44,8 @@ pub struct FrmContainerSpec {
     pub rebuilt_sd_frm_bytes: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rebuilt_dvd_frm_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rebuilt_release: Option<String>,
 }
 
 /// Cryptographic / integrity trust model verified for SD diagnostic RAM `DIGADIAG.FRM` boot.
@@ -247,6 +250,119 @@ pub struct ProgBgoRetargetSpec {
     pub byte_patches: Vec<BytePatchEntry>,
 }
 
+/// NOR flash Feistel-64 / S-box / key-schedule cryptographic anchors for a bootloader train.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NorCryptoAnchorsSpec {
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub sbox_256b_nor_offset: u32,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub sbox_256b_va: u32,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub sbox_xref_nor_offset: u32,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub keysched_fn_nor_offset: u32,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub encrypt_fn_nor_offset: u32,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub f_func_nor_offset: u32,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub keysched_iv_nor_offset: u32,
+    pub keysched_iv_hex: String,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub key_material_nor_offset: u32,
+    pub feistel_key_id: String,
+    pub feistel_key_u64: String,
+    pub verified_full_roundtrip_sha256: String,
+}
+
+/// Verified MV3BASE AVDD register MMIO map extracted from MAIN firmware (`0x8980_0400..`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AvddVerifiedMmioMapSpec {
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub source_table_va: u32,
+    pub entry_count: u32,
+    #[serde(rename = "INTMASK0", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub intmask0: u32,
+    #[serde(rename = "INTMASK1", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub intmask1: u32,
+    #[serde(rename = "INTMASK2", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub intmask2: u32,
+    #[serde(rename = "BSIINIT", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub bsiinit: u32,
+    #[serde(rename = "DACOUT1", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub dacout1: u32,
+    #[serde(rename = "DACOUT2", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub dacout2: u32,
+    #[serde(rename = "DACOUT3", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub dacout3: u32,
+    #[serde(rename = "DACOUT4", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub dacout4: u32,
+    #[serde(rename = "DACOUT5", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub dacout5: u32,
+    #[serde(rename = "STUPLEVEL0", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub stuplevel0: u32,
+    #[serde(rename = "STUPLEVEL1", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub stuplevel1: u32,
+    #[serde(rename = "STUPLEVEL2", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub stuplevel2: u32,
+    #[serde(rename = "VOUTMODE0", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub voutmode0: u32,
+    #[serde(rename = "VOUTMODE1", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub voutmode1: u32,
+    #[serde(rename = "VOUTMODE2", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub voutmode2: u32,
+    #[serde(rename = "VOUTMODE3", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub voutmode3: u32,
+    #[serde(rename = "VOUTMODE4", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub voutmode4: u32,
+    #[serde(rename = "VOUTMODE5", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub voutmode5: u32,
+    #[serde(rename = "VOUTMODE6", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub voutmode6: u32,
+    #[serde(rename = "BURSTLEV", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub burstlev: u32,
+    #[serde(rename = "INTMASKA", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub intmaska: u32,
+    #[serde(rename = "Avdd_com_SetVdacOut_va", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub avdd_com_set_vdac_out_va: u32,
+    #[serde(rename = "dco_vdac_all_on_table_va", with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub dco_vdac_all_on_table_va: u32,
+}
+
 /// Firmware build/train profile independent of silicon ISA (`loader_ver061`, `loader_ver018`, `prog071`, etc.).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -289,6 +405,8 @@ pub struct FirmwareTrainProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bgo_native_spec: Option<ProgBgoNativeSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prog_bgo_unbrick_spec: Option<ProgBgoUnbrickSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prog_sata_bridge_reset_spec: Option<SataBridgeResetSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nor_loader_sata_bridge_reset_spec: Option<NorLoaderSataBridgeResetSpec>,
@@ -296,5 +414,9 @@ pub struct FirmwareTrainProfile {
     pub hdd_autoboot_spec: Option<HddAutobootSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub main_builds: Vec<MainBuildSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nor_crypto_anchors: Option<NorCryptoAnchorsSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avdd_mv3base_verified_mmio_map: Option<AvddVerifiedMmioMapSpec>,
     pub evidence: ClaimEvidence,
 }

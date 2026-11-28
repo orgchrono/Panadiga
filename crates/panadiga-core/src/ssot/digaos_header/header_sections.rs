@@ -20,46 +20,11 @@ use crate::re::davis_probe::{
 };
 
 use super::DigaOsConfigSpec;
+use super::header_decls::*;
 use super::header_gen::{push_def_u8, push_def_u16, push_def_u32};
-
-const DIGAOS_DAVIS_CH0_BASE_ADDR: u32 = 0x8900_0400;
-const DIGAOS_MIN_DISK_LBA_5GB: u32 = 0x0093_0E20;
-const DIGAOS_SATA_BRIDGE_WAIT_MS: u32 = 1_000;
-const DIGAOS_XTAL_NTSC_M_HZ: u32 = 3_579_545;
-const DIGAOS_XTAL_PAL_M_HZ: u32 = 3_575_611;
-const DIGAOS_P7501_NSW5V_UPSTREAM_MV: u32 = 5_150;
-const DIGAOS_P7501_NSW5V_MEASURED_MV: u32 = 3_290;
-const DIGAOS_AIOF_REC656_OFF: u32 = 0x0004;
-const DIGAOS_AIOF_REC656_NTSC: u16 = 0x0C00;
-const DIGAOS_AIOF_COMMON_OFF: u32 = 0x0008;
-const DIGAOS_AIOF_COMMON_525: u16 = 0x3C50;
-const DIGAOS_AIOF_SYNC_OFF: u32 = 0x000C;
-const DIGAOS_AIOF_SYNC_525: u16 = 0x057C;
-const DIGAOS_AVDD_CLK_OFF: u32 = 0x0402;
-const DIGAOS_AVDD_CLK_480I: u16 = 0x4FB3;
-const DIGAOS_AVDD_ACTIVE_SIZE_480I: u32 = 0x01E0_02D0;
-const DIGAOS_AVDD_SYNC_480I: u32 = 0x2800_0242;
-const DIGAOS_AVDD_CLK_576I: u16 = 0x4BB1;
-const DIGAOS_AVDD_ACTIVE_SIZE_576I: u32 = 0x0240_02D0;
-const DIGAOS_AVDD_SYNC_576I: u32 = 0x2800_0642;
-const DIGAOS_AVDD_DACOUT1_UNMUTED: u16 = 0x0DDF;
-const DIGAOS_AVDD_DACOUT1_MUTED: u16 = 0x8D00;
-const DIGAOS_AVDD_DACOUT1_MUTE_BIT: u16 = 0x8000;
-const DIGAOS_AVDD_NPALCTL0_HI_KEEP: u32 = 0x0005_0000;
-const DIGAOS_MAIN3410_CONFIG1_RAM: u32 = 0x5318_4B44;
-const DIGAOS_MAIN3410_CFG_PON_REBOOT_VA: u32 = 0x5318_4C04;
-const DIGAOS_MAIN3410_CFG_U88_CODE_VA: u32 = 0x5318_59A8;
-const DIGAOS_MAIN3410_CFG_TV_SYS_VA: u32 = 0x5318_5E30;
-const DIGAOS_MAIN3410_AVOUT_TV_SYS_VA: u32 = 0x515C_D08C;
-const DIGAOS_MAIN3410_SYS_POW_STATE_VA: u32 = 0x515C_D4E0;
-const DIGAOS_MAIN3410_MARKET_CODE_VA: u32 = 0x5318_6DBC;
-const DIGAOS_PROG061_AUTOBOOT_STAMP_VA: u32 = 0x5043_95FC;
-const DIGAOS_WAKEUP_XRESET_INVALID: u8 = 0x70;
-const DIGAOS_STAGE15_NOR_BYTES: u32 = 0x0004_0000;
+use crate::ssot::registry::HardwareProfileRegistry;
 
 pub(super) fn append_peripherals_storage_and_tables(out: &mut String, cfg: &DigaOsConfigSpec) {
-    let total_menu_items: usize = cfg.menus.iter().map(|m| m.items.len()).sum();
-
     push_def_u32(out, "DIGAOS_SSOT_AIOF_BASE", AM34_AIOF_BASE, true);
     push_def_u32(
         out,
@@ -307,6 +272,75 @@ pub(super) fn append_peripherals_storage_and_tables(out: &mut String, cfg: &Diga
         "#define {:<38} {wait_ms}U",
         "DIGAOS_SSOT_SATA_BRIDGE_WAIT_MS"
     );
+    for (name, val) in [
+        (
+            "DIGAOS_SSOT_SATA_BRIDGE_WAIT_FAST_MS",
+            DIGAOS_SATA_BRIDGE_WAIT_FAST_MS,
+        ),
+        (
+            "DIGAOS_SSOT_SATA_BRIDGE_WAIT_SAFE_MS",
+            DIGAOS_SATA_BRIDGE_WAIT_SAFE_MS,
+        ),
+        (
+            "DIGAOS_SSOT_SATA_BRIDGE_WAIT_COMPAT_MS",
+            DIGAOS_SATA_BRIDGE_WAIT_COMPAT_MS,
+        ),
+    ] {
+        let _ = writeln!(out, "#define {name:<38} {val}U");
+    }
+    let eh55lb_main_adler32 = HardwareProfileRegistry::builtin()
+        .bundle()
+        .firmware_trains
+        .get("loader_ver061_toc48_main57")
+        .and_then(|t| t.main_builds.iter().find(|b| b.build_id == "3050UP"))
+        .and_then(|b| b.patched_adler32_stride16)
+        .expect("SSOT loader_ver061_toc48_main57 3050UP patched_adler32_stride16 required");
+    for (name, val) in [
+        ("DIGAOS_SSOT_NOR_SBOX_OFF", DIGAOS_NOR_SBOX_OFF),
+        ("DIGAOS_SSOT_NOR_KEY_MAT_OFF", DIGAOS_NOR_KEY_MAT_OFF),
+        ("DIGAOS_SSOT_NOR_SATA_PATCH_OFF", DIGAOS_NOR_SATA_PATCH_OFF),
+        ("DIGAOS_SSOT_EH55LB_MAIN_ADLER32", eh55lb_main_adler32),
+        ("DIGAOS_SSOT_AVDD_INTMASK0_OFF", DIGAOS_AVDD_INTMASK0_OFF),
+        ("DIGAOS_SSOT_AVDD_INTMASK1_OFF", DIGAOS_AVDD_INTMASK1_OFF),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_DACOUT1_OFF",
+            DIGAOS_AVDD_REAL_DACOUT1_OFF,
+        ),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_DACOUT2_OFF",
+            DIGAOS_AVDD_REAL_DACOUT2_OFF,
+        ),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_DACOUT3_OFF",
+            DIGAOS_AVDD_REAL_DACOUT3_OFF,
+        ),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_DACOUT4_OFF",
+            DIGAOS_AVDD_REAL_DACOUT4_OFF,
+        ),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_DACOUT5_OFF",
+            DIGAOS_AVDD_REAL_DACOUT5_OFF,
+        ),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_VOUTMODE0_OFF",
+            DIGAOS_AVDD_REAL_VOUTMODE0_OFF,
+        ),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_VOUTMODE2_OFF",
+            DIGAOS_AVDD_REAL_VOUTMODE2_OFF,
+        ),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_VOUTMODE5_OFF",
+            DIGAOS_AVDD_REAL_VOUTMODE5_OFF,
+        ),
+        (
+            "DIGAOS_SSOT_AVDD_REAL_BURSTLEV_OFF",
+            DIGAOS_AVDD_REAL_BURSTLEV_OFF,
+        ),
+    ] {
+        push_def_u32(out, name, val, true);
+    }
 
     push_def_u32(
         out,
@@ -344,71 +378,5 @@ pub(super) fn append_peripherals_storage_and_tables(out: &mut String, cfg: &Diga
         true,
     );
 
-    let _ = writeln!(
-        out,
-        "\n#define DIGAOS_SSOT_MENU_ITEM_COUNT     {}u\n\
-         #define DIGAOS_SSOT_MENU_COUNT          {}u\n\
-         #define DIGAOS_SSOT_THEME_COUNT         {}u\n\
-         #define DIGAOS_SSOT_POWER_PROFILE_COUNT {}u\n\
-         #define DIGAOS_SSOT_SOC_TARGET_COUNT    {}u\n\n\
-         typedef struct digaos_menu_item_s {{\n\
-         \x20   const char *id;\n\
-         \x20   const char *label_key;\n\
-         \x20   const char *command;\n\
-         \x20   uint8_t kind;\n\
-         \x20   uint8_t min_safety_tier;\n\
-         \x20   uint8_t requires_unlock;\n\
-         }} digaos_menu_item_t;\n\n\
-         typedef struct digaos_menu_s {{\n\
-         \x20   const char *id;\n\
-         \x20   const char *title_key;\n\
-         \x20   uint16_t item_start;\n\
-         \x20   uint16_t item_count;\n\
-         }} digaos_menu_t;\n\n\
-         typedef struct digaos_theme_s {{\n\
-         \x20   const char *id;\n\
-         \x20   const char *name_key;\n\
-         \x20   uint16_t bg_rgb565;\n\
-         \x20   uint16_t fg_rgb565;\n\
-         \x20   uint16_t accent_rgb565;\n\
-         \x20   uint16_t warn_rgb565;\n\
-         \x20   uint16_t danger_rgb565;\n\
-         \x20   uint8_t osd_font_mode;\n\
-         \x20   uint8_t overscan_px;\n\
-         \x20   uint8_t contrast_level;\n\
-         }} digaos_theme_t;\n\n\
-         typedef struct digaos_power_profile_s {{\n\
-         \x20   const char *id;\n\
-         \x20   const char *name_key;\n\
-         \x20   const char *soc_core_id;\n\
-         \x20   uint8_t tbc_mode;\n\
-         \x20   uint8_t aiof_fs0_mode;\n\
-         \x20   uint8_t avdd_gain_preset;\n\
-         \x20   uint8_t sata_udma_mode;\n\
-         \x20   uint8_t dram_refresh_preset;\n\
-         \x20   uint32_t uart_baud;\n\
-         \x20   uint8_t unlock_required;\n\
-         \x20   uint8_t lethal_mmio_guard;\n\
-         \x20   uint8_t ipl_ro_guard;\n\
-         }} digaos_power_profile_t;\n\n\
-         typedef struct digaos_soc_target_s {{\n\
-         \x20   const char *soc_core_id;\n\
-         \x20   const char *soc_id;\n\
-         \x20   const char *isa;\n\
-         \x20   uint8_t is_big_endian;\n\
-         \x20   uint8_t mmio_verified;\n\
-         \x20   uint8_t is_primary_executable;\n\
-         \x20   uint32_t logic_voltage_mv;\n\
-         }} digaos_soc_target_t;\n\n\
-         extern const digaos_menu_item_t k_digaos_ssot_menu_items[DIGAOS_SSOT_MENU_ITEM_COUNT];\n\
-         extern const digaos_menu_t k_digaos_ssot_menus[DIGAOS_SSOT_MENU_COUNT];\n\
-         extern const digaos_theme_t k_digaos_ssot_themes[DIGAOS_SSOT_THEME_COUNT];\n\
-         extern const digaos_power_profile_t k_digaos_ssot_power_profiles[DIGAOS_SSOT_POWER_PROFILE_COUNT];\n\
-         extern const digaos_soc_target_t k_digaos_ssot_soc_targets[DIGAOS_SSOT_SOC_TARGET_COUNT];\n",
-        total_menu_items,
-        cfg.menus.len(),
-        cfg.themes.len(),
-        cfg.power_profiles.len(),
-        cfg.soc_targets.len(),
-    );
+    super::header_decls::append_c11_menu_theme_power_decls(out, cfg);
 }

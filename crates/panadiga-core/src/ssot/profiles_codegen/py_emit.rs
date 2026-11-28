@@ -157,6 +157,32 @@ class InterpolatedRegionVariantDict(_InterpolatedRegionVariantOptional):
     tunerSystem: str
 
 
+class _BinaryPatchSiteSpecOptional(TypedDict, total=False):
+    nor_offset: str | None
+    symbol_ref: str | None
+    tv_profiles: list[str]
+
+
+class BinaryPatchSiteSpecDict(_BinaryPatchSiteSpecOptional):
+    name: str
+    description: str
+    va: str
+    expect_hex: str
+    replace_hex: str
+
+
+class ProgBgoUnbrickSpecDict(TypedDict):
+    base_va: str
+    expected_size: int
+    nfrom_format_va: str
+    panamon1_entry_va: str
+    bgo_sum_site: BinaryPatchSiteSpecDict
+    devinfo_site: BinaryPatchSiteSpecDict
+    bgo_init_call_site: BinaryPatchSiteSpecDict
+    bgo_fail_hook_autoformat_site: BinaryPatchSiteSpecDict
+    bgo_fail_hook_monitor_site: BinaryPatchSiteSpecDict
+
+
 class RegistryValidationReportDict(TypedDict):
     valid: bool
     socCoreCount: int

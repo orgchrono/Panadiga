@@ -1,0 +1,2186 @@
+{
+  "schema_version": 1,
+  "firmware_train_id": "loader_ver018_xip_main52df6",
+  "module": "EMBEDDED_MAIN_4",
+  "sha256": "841a5419506e995a31d0a3ef6583051a4f46500a5dda834c70edabbfd07732c1",
+  "base_va": "0x52DF6000",
+  "size_bytes": 6739752,
+  "function_count": 55,
+  "destructive_function_count": 0,
+  "functions": [
+    {
+      "va": "0x52E1FC68",
+      "end_va": "0x52E1FF68",
+      "name": "FUN_52e1fc68",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52E0339C",
+        "0x52E035E0",
+        "0x52E0416B",
+        "0x52E045C6",
+        "0x52E047F3",
+        "0x52E048EC",
+        "0x52E04FBD",
+        "0x52E05151",
+        "0x52E05244",
+        "0x52E05F84"
+      ],
+      "callees": [
+        "0x52E19FB6",
+        "0x52E1A034",
+        "0x52E203D2",
+        "0x52E204E6",
+        "0x52E20719",
+        "0x52E20E96",
+        "0x52E2CFED",
+        "0x52E2D1A5",
+        "0x52E33F45",
+        "0x52E347A1",
+        "0x52E34CA1"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=768B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E29D42",
+      "end_va": "0x52E29E41",
+      "name": "FUN_52e29d42",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52E494AE",
+        "0x52E49997",
+        "0x52E49A7D",
+        "0x52E49AF7",
+        "0x52E49B63",
+        "0x52E49C49",
+        "0x52E49CC3",
+        "0x52E4A265",
+        "0x52E4A4B6",
+        "0x52E4A639",
+        "0x52E4A7C1",
+        "0x52E4A933"
+      ],
+      "callees": [
+        "0x52E24DF0",
+        "0x52E29C70",
+        "0x52E2C563",
+        "0x52E2D076",
+        "0x52E33753",
+        "0x52E35570",
+        "0x52E35B92",
+        "0x52E4122F",
+        "0x52E43801"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=255B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E43982",
+      "end_va": "0x52E43B12",
+      "name": "FUN_52e43982",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52E43ED8",
+        "0x52E43F15",
+        "0x52E43F52",
+        "0x52E43F8F",
+        "0x52E43FCC",
+        "0x52E441F3",
+        "0x52E44595",
+        "0x52E44975",
+        "0x52E44FAF",
+        "0x52E45664",
+        "0x52E45A5C",
+        "0x52E45EF0"
+      ],
+      "callees": [
+        "0x52E26EF0",
+        "0x52E26F40",
+        "0x52E2A1D3",
+        "0x52E2A3A8",
+        "0x52E2A3C6",
+        "0x52E2F42C",
+        "0x52E396B1",
+        "0x52E4E442",
+        "0x52E4E4D5"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=400B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E5B044",
+      "end_va": "0x52E5B524",
+      "name": "FUN_52e5b044",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52E519A0",
+        "0x52E52936",
+        "0x52E52B12",
+        "0x52E56A59",
+        "0x52E56DAC",
+        "0x52E57A04",
+        "0x52E5802E",
+        "0x52E59F23",
+        "0x52E5BAE6",
+        "0x52E5BD1A",
+        "0x533B8E19",
+        "0x533B8F92"
+      ],
+      "callees": [
+        "0x52E51676",
+        "0x52E5820E",
+        "0x52E58356",
+        "0x52E58432",
+        "0x52E5B7FE",
+        "0x533A81D0",
+        "0x533A8669",
+        "0x533A87B7"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1248B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E7863C",
+      "end_va": "0x52E78992",
+      "name": "FUN_52e7863c",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531F1A42",
+        "0x5326999C",
+        "0x5326AD4E",
+        "0x5326B49A",
+        "0x53277DE4",
+        "0x53278B9A",
+        "0x532E0A8B",
+        "0x532E65F1",
+        "0x5334ADD3",
+        "0x5335C6B6",
+        "0x5335C751",
+        "0x533763EB"
+      ],
+      "callees": [
+        "0x52E7383B",
+        "0x52E73E50",
+        "0x52E76BC0",
+        "0x52E7755E",
+        "0x52E78A62",
+        "0x52E7E73B",
+        "0x52E7E926",
+        "0x52E80C44",
+        "0x52E81FAB",
+        "0x52E82A82",
+        "0x52E82B42",
+        "0x52E83415"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=854B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E793FC",
+      "end_va": "0x52E79596",
+      "name": "FUN_52e793fc",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x53239F29",
+        "0x53248BD2",
+        "0x53253DCE",
+        "0x5326AD4E",
+        "0x5326E767",
+        "0x5327191A",
+        "0x532EEC8B",
+        "0x532F9281",
+        "0x5330CA72",
+        "0x53323CDE",
+        "0x5334F573",
+        "0x53351071"
+      ],
+      "callees": [
+        "0x52E7592D",
+        "0x52E791B7",
+        "0x52E798AF",
+        "0x52E7E926",
+        "0x52E7EACC",
+        "0x52E80EE4",
+        "0x52E83415"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=410B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E807FB",
+      "end_va": "0x52E80C44",
+      "name": "FUN_52e807fb",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531C5708",
+        "0x5324703A",
+        "0x5324F487",
+        "0x5324F841",
+        "0x5325032C",
+        "0x5327191A",
+        "0x53276B77",
+        "0x53276EE9",
+        "0x532E14C5",
+        "0x53351071",
+        "0x5337D7C4",
+        "0x533F7444"
+      ],
+      "callees": [
+        "0x52E7383B",
+        "0x52E78A62",
+        "0x52E807FB",
+        "0x52E80C44",
+        "0x52E81E1F",
+        "0x52E81EF6",
+        "0x52E82A82",
+        "0x52E82AA3",
+        "0x52E82B42",
+        "0x52E82E4D",
+        "0x52E83415",
+        "0x52E8356D"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1097B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E80C44",
+      "end_va": "0x52E80EE4",
+      "name": "FUN_52e80c44",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x53221AB6",
+        "0x5324703A",
+        "0x53247205",
+        "0x5325EAC1",
+        "0x532E0C01",
+        "0x532E1602",
+        "0x532F4BD0",
+        "0x5334F194",
+        "0x5334F408",
+        "0x5335126E",
+        "0x5335BD5B",
+        "0x5335C6B6"
+      ],
+      "callees": [
+        "0x52E73438",
+        "0x52E7383B",
+        "0x52E76BC0",
+        "0x52E7755E",
+        "0x52E78A62",
+        "0x52E7916D",
+        "0x52E80C44",
+        "0x52E81E1F",
+        "0x52E82A82",
+        "0x52E82B42",
+        "0x52E82C7A",
+        "0x52E83415"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=672B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E81569",
+      "end_va": "0x52E8176E",
+      "name": "FUN_52e81569",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52E81569",
+        "0x5325EAC1",
+        "0x53270F45",
+        "0x53274414",
+        "0x5327ACC9",
+        "0x532E0835",
+        "0x532E14C5",
+        "0x532F49CC",
+        "0x5334FF14",
+        "0x5335126E",
+        "0x5337D5EF",
+        "0x533F8E70"
+      ],
+      "callees": [
+        "0x52E73438",
+        "0x52E736CE",
+        "0x52E7383B",
+        "0x52E78A62",
+        "0x52E7916D",
+        "0x52E81569",
+        "0x52E81E1F",
+        "0x52E82A82",
+        "0x52E82AA3",
+        "0x52E82D24",
+        "0x52E83415"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=517B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52E830DA",
+      "end_va": "0x52E831E9",
+      "name": "FUN_52e830da",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531C4756",
+        "0x532245A7",
+        "0x53224720",
+        "0x5322F929",
+        "0x53234318",
+        "0x53278B9A",
+        "0x532ED163",
+        "0x53307C26",
+        "0x5332468D",
+        "0x533362D8",
+        "0x53336703",
+        "0x53375149"
+      ],
+      "callees": [
+        "0x52E6F31D",
+        "0x52E733A0",
+        "0x52E735D2",
+        "0x52E7592D",
+        "0x52E76BC0",
+        "0x52E7755E",
+        "0x52E7EE53",
+        "0x52E819DA",
+        "0x52E82A82"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=271B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52EA56D9",
+      "end_va": "0x52EA57F9",
+      "name": "FUN_52ea56d9",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x52EA385D",
+        "0x52EA561F",
+        "0x52EA566D"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89801000",
+        "0x89801002",
+        "0x89801004",
+        "0x89801006",
+        "0x89801008",
+        "0x8980100A",
+        "0x8980100C",
+        "0x8980100E",
+        "0x89801010",
+        "0x89801012",
+        "0x89801014",
+        "0x89801016"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89801000"
+      ],
+      "notes": "ghidra size=288B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52EA57F9",
+      "end_va": "0x52EA58C0",
+      "name": "FUN_52ea57f9",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x52EA385D",
+        "0x52EA561F"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89801000",
+        "0x89801002",
+        "0x89801004",
+        "0x89801006",
+        "0x89801008",
+        "0x8980100A",
+        "0x8980100C",
+        "0x8980100E"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89801000"
+      ],
+      "notes": "ghidra size=199B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52EA58C0",
+      "end_va": "0x52EA59AE",
+      "name": "FUN_52ea58c0",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x52EA385D",
+        "0x52EA561F",
+        "0x52EA566D"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89801000",
+        "0x89801002",
+        "0x89801004",
+        "0x89801006",
+        "0x89801008",
+        "0x8980100A",
+        "0x8980100C",
+        "0x8980100E"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89801000"
+      ],
+      "notes": "ghidra size=238B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52EA59AE",
+      "end_va": "0x52EA5A8F",
+      "name": "FUN_52ea59ae",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x52EA385D",
+        "0x52EA561F"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89801000",
+        "0x89801002",
+        "0x89801004",
+        "0x89801006",
+        "0x89801008",
+        "0x8980100A",
+        "0x8980100C",
+        "0x8980100E"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89801000"
+      ],
+      "notes": "ghidra size=225B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52EA5C45",
+      "end_va": "0x52EA5DA6",
+      "name": "FUN_52ea5c45",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x52EA385D",
+        "0x52EA561F"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89801000",
+        "0x89801002",
+        "0x89801004",
+        "0x89801006",
+        "0x89801008",
+        "0x8980100A",
+        "0x8980100C",
+        "0x8980100E",
+        "0x89801010",
+        "0x89801012",
+        "0x89801014",
+        "0x89801016"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89801000"
+      ],
+      "notes": "ghidra size=353B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52F7E265",
+      "end_va": "0x52F7E7DE",
+      "name": "FUN_52f7e265",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52F800EE",
+        "0x52F8BA1E",
+        "0x533E9A90",
+        "0x533E9B30",
+        "0x533E9D51",
+        "0x533E9DEC",
+        "0x533E9E89",
+        "0x533EA899",
+        "0x533EAA8A",
+        "0x533EAB1D"
+      ],
+      "callees": [
+        "0x52F7E97E",
+        "0x52F8799E",
+        "0x52F94BCC",
+        "0x52F97788",
+        "0x52F979B2"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0xC0000000"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0xC0000000"
+      ],
+      "notes": "ghidra size=1401B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52FB62B2",
+      "end_va": "0x52FB6790",
+      "name": "FUN_52fb62b2",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52F98040",
+        "0x52FA0B2C",
+        "0x52FAAC2E",
+        "0x52FB1F60",
+        "0x52FB22A6",
+        "0x52FB9F73",
+        "0x52FD0C68",
+        "0x52FD1224",
+        "0x52FD196D"
+      ],
+      "callees": [
+        "0x52EF10C9",
+        "0x52FB8F28",
+        "0x52FBB472",
+        "0x52FBBDCA",
+        "0x52FEFA7B",
+        "0x52FFF535",
+        "0x53015DFE",
+        "0x5301691D",
+        "0x5304C61E",
+        "0x5304C71D",
+        "0x53050224",
+        "0x530550C0"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1246B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52FBCA5D",
+      "end_va": "0x52FBCBAD",
+      "name": "FUN_52fbca5d",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52F9F12F",
+        "0x52FA952F",
+        "0x52FB9F73",
+        "0x52FBD47D",
+        "0x52FBF54E",
+        "0x52FC10D5",
+        "0x52FCCAA0",
+        "0x52FCD6FB",
+        "0x52FD05B6",
+        "0x52FD090D",
+        "0x52FECE30",
+        "0x52FED33F"
+      ],
+      "callees": [
+        "0x533FB9A0",
+        "0x533FB9E7",
+        "0x533FBCED",
+        "0x533FC55B",
+        "0x533FC834",
+        "0x533FCE80",
+        "0x533FD6A7"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=336B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x52FBCBAD",
+      "end_va": "0x52FBCDF2",
+      "name": "FUN_52fbcbad",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x52FA5D4B",
+        "0x52FC0432",
+        "0x52FCBB9F",
+        "0x52FDB0FA",
+        "0x52FDB38C",
+        "0x52FED430",
+        "0x52FEF0B1",
+        "0x52FF00E3",
+        "0x52FF087E",
+        "0x52FF1353",
+        "0x52FF21C1",
+        "0x52FF62BE"
+      ],
+      "callees": [
+        "0x533FB9A0",
+        "0x533FB9E7",
+        "0x533FBCED",
+        "0x533FC55B",
+        "0x533FC834",
+        "0x533FCE80",
+        "0x533FD6A7"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=581B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x530604E5",
+      "end_va": "0x53060B87",
+      "name": "FUN_530604e5",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x530565A6",
+        "0x53060085"
+      ],
+      "callees": [
+        "0x5305F2EA",
+        "0x5306103E",
+        "0x53061122",
+        "0x530616E7",
+        "0x53062073",
+        "0x5306401D",
+        "0x53064158",
+        "0x5306AF7E",
+        "0x5306FE16",
+        "0x53077147",
+        "0x5307725E",
+        "0x53101682"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0xC0000000"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0xC0000000"
+      ],
+      "notes": "ghidra size=1698B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x530644F1",
+      "end_va": "0x53064AD9",
+      "name": "FUN_530644f1",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5304EBC2",
+        "0x5305C2EF",
+        "0x5305C6F6",
+        "0x53060085",
+        "0x53065E9B"
+      ],
+      "callees": [
+        "0x53062073",
+        "0x530676D0",
+        "0x530686D2",
+        "0x53068D91",
+        "0x5306AF7E",
+        "0x5306B053",
+        "0x5306D01C",
+        "0x5306FE16",
+        "0x530838CB",
+        "0x53084BEE",
+        "0x53101682"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0xC0000000"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0xC0000000"
+      ],
+      "notes": "ghidra size=1512B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x53068D91",
+      "end_va": "0x53069234",
+      "name": "FUN_53068d91",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x530644F1",
+        "0x53064CBC",
+        "0x53064F1B",
+        "0x530653DC",
+        "0x53065649",
+        "0x53065B03",
+        "0x530696C0",
+        "0x5306A831",
+        "0x5306F29A",
+        "0x530821E4",
+        "0x530827A5",
+        "0x53082D28"
+      ],
+      "callees": [
+        "0x53063E26",
+        "0x53063ECC",
+        "0x53067908",
+        "0x53068BF1",
+        "0x5306AF7E",
+        "0x5306B053",
+        "0x53101682"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0xC0000000"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0xC0000000"
+      ],
+      "notes": "ghidra size=1187B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5306BECF",
+      "end_va": "0x5306C1FF",
+      "name": "FUN_5306becf",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5306620E",
+        "0x5306BB2C",
+        "0x5306BCE8",
+        "0x5306F881",
+        "0x530817D0",
+        "0x530821E4",
+        "0x530827A5",
+        "0x53082D28",
+        "0x5308374E",
+        "0x53084418"
+      ],
+      "callees": [
+        "0x53062073",
+        "0x53064158"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0xC0000000"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0xC0000000"
+      ],
+      "notes": "ghidra size=816B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x530955AA",
+      "end_va": "0x530957A4",
+      "name": "FUN_530955aa",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5308D3D8",
+        "0x5308ED50",
+        "0x53095519",
+        "0x53098362",
+        "0x530A6F3F",
+        "0x530A90AE",
+        "0x530A92DD",
+        "0x530A943A",
+        "0x530A99CA",
+        "0x530A9CCF",
+        "0x530AB75D",
+        "0x530ABE11"
+      ],
+      "callees": [
+        "0x5308A660",
+        "0x5308A6DE",
+        "0x5308D35F",
+        "0x5308EC6F",
+        "0x5309DBA0",
+        "0x5309E50F",
+        "0x530A5382",
+        "0x530A53CF"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=506B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5315D1E1",
+      "end_va": "0x5315D7CB",
+      "name": "FUN_5315d1e1",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x52E5CAF4",
+        "0x52E5CB7D",
+        "0x53158A12",
+        "0x53158CD1",
+        "0x53158F8E",
+        "0x53159A62",
+        "0x5315C5D8",
+        "0x5315CA48",
+        "0x5315CB10",
+        "0x5315CF82",
+        "0x5315D163",
+        "0x5315D8BA"
+      ],
+      "string_xrefs": [
+        "ifodev1",
+        "sysfact"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1514B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x531C1ED6",
+      "end_va": "0x531C26CC",
+      "name": "FUN_531c1ed6",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531AB21E",
+        "0x531EEC0C",
+        "0x531F06C3",
+        "0x531F3A54",
+        "0x531F733C",
+        "0x531FD6BF",
+        "0x532094AB",
+        "0x5326F497",
+        "0x5326F8A2",
+        "0x532FD46C",
+        "0x5334B4B5",
+        "0x5336EBB0"
+      ],
+      "callees": [
+        "0x531C0801",
+        "0x531C1B45",
+        "0x531C1BA7",
+        "0x531C395D",
+        "0x531C55BE",
+        "0x531CD66C",
+        "0x531CD857",
+        "0x531CD9DC",
+        "0x531E9B05",
+        "0x533AD099",
+        "0x533AD2E4"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=2038B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x531C4756",
+      "end_va": "0x531C4A85",
+      "name": "FUN_531c4756",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531B8F9F",
+        "0x531C5276",
+        "0x531C591E",
+        "0x531D49E6",
+        "0x531D6A06",
+        "0x531D8765",
+        "0x531D8F66",
+        "0x531DD9F7",
+        "0x531DE6B0",
+        "0x531E774B",
+        "0x531E7F80",
+        "0x531E958A"
+      ],
+      "callees": [
+        "0x52E830DA",
+        "0x52F08861",
+        "0x531C0801",
+        "0x531C0925",
+        "0x531C2E65",
+        "0x531C4B63",
+        "0x531C4E8E",
+        "0x531C5708",
+        "0x531CBA15",
+        "0x531CD9DC",
+        "0x531D7C9B",
+        "0x5320BEF0"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=815B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x531CC7D8",
+      "end_va": "0x531CCA4F",
+      "name": "FUN_531cc7d8",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531C2FA2",
+        "0x531C50CF",
+        "0x531DF5EB",
+        "0x531DFDFA",
+        "0x531EA1CC",
+        "0x531EA2BC",
+        "0x531EA4BD",
+        "0x531EA580",
+        "0x531EA75C",
+        "0x531EA8E8",
+        "0x531EAA5E",
+        "0x531EC5B6"
+      ],
+      "callees": [
+        "0x52E51F98",
+        "0x52E73EC0",
+        "0x52E9152F",
+        "0x52F14AF0",
+        "0x531C0801",
+        "0x531C2A08",
+        "0x531C551C",
+        "0x531C97AE",
+        "0x531CE313",
+        "0x531CEFEC",
+        "0x531E57AC"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=631B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x531CCCF2",
+      "end_va": "0x531CD010",
+      "name": "FUN_531cccf2",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531C50CF",
+        "0x531D6B81",
+        "0x531DC6E1",
+        "0x531E6684",
+        "0x531E6F31",
+        "0x531E73C4",
+        "0x531E97CE",
+        "0x531E9D53",
+        "0x531E9E29",
+        "0x531EC5B6"
+      ],
+      "callees": [
+        "0x52F08861",
+        "0x53050074",
+        "0x531C0801",
+        "0x531C0B7E",
+        "0x531C0CB0",
+        "0x531C563E",
+        "0x531CB922",
+        "0x531CBA15",
+        "0x531CC7D8",
+        "0x531CCA4F",
+        "0x531CE0F4",
+        "0x531E0CFE"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=798B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x531CE313",
+      "end_va": "0x531CE452",
+      "name": "FUN_531ce313",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531B79BB",
+        "0x531B8171",
+        "0x531B8910",
+        "0x531CB41D",
+        "0x531CC7D8",
+        "0x531CF7AA",
+        "0x531CFA0B",
+        "0x531CFD0F",
+        "0x531DF5EB",
+        "0x531E867F",
+        "0x531E8E34",
+        "0x53202192"
+      ],
+      "callees": [
+        "0x52E8CF2E",
+        "0x52F089A3",
+        "0x52F1448D",
+        "0x531C0801",
+        "0x531C97AE",
+        "0x531C98EB",
+        "0x531CF4CB",
+        "0x533AD181"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=319B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x531CFE81",
+      "end_va": "0x531D0231",
+      "name": "FUN_531cfe81",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531A864A",
+        "0x531A99E6",
+        "0x531B8171",
+        "0x531BD0E6",
+        "0x531CF4F3",
+        "0x531CF7AA",
+        "0x531CFA0B",
+        "0x531CFD0F",
+        "0x531CFE59",
+        "0x531E82FF",
+        "0x531E8E34",
+        "0x531EBBAC"
+      ],
+      "callees": [
+        "0x52E51C35",
+        "0x52E51EC8",
+        "0x52E52C7D",
+        "0x52E54738",
+        "0x52E56DAC",
+        "0x5315CA48",
+        "0x5315CB10",
+        "0x531C0801",
+        "0x531C97AE",
+        "0x531DCA68",
+        "0x5338A0C4",
+        "0x533ACB8D"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=944B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5320BAE9",
+      "end_va": "0x5320BC87",
+      "name": "FUN_5320bae9",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531D8765",
+        "0x531DC7F5",
+        "0x531EA4BD",
+        "0x531ED428",
+        "0x5325CA83",
+        "0x5326AD4E",
+        "0x532724C1",
+        "0x53275B01",
+        "0x532EAF6A",
+        "0x532EB8C4",
+        "0x53382778",
+        "0x53382843"
+      ],
+      "callees": [
+        "0x5321009D",
+        "0x5321243B",
+        "0x53212E89",
+        "0x53213336",
+        "0x53217F28",
+        "0x53218EFD",
+        "0x5321C100"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=414B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x53212E89",
+      "end_va": "0x53213153",
+      "name": "FUN_53212e89",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5320BEF0",
+        "0x5320BFCA",
+        "0x5320C2E7",
+        "0x5320C3C9",
+        "0x5320CEF3",
+        "0x5320CF38",
+        "0x5320E313",
+        "0x5320EA76",
+        "0x5320EE43",
+        "0x5320F350",
+        "0x5320F3E0",
+        "0x53229936"
+      ],
+      "callees": [
+        "0x5321009D",
+        "0x532131E5",
+        "0x53213372",
+        "0x53213B60",
+        "0x53213D80",
+        "0x53216E04",
+        "0x53216F3E",
+        "0x5321802D",
+        "0x5321C100",
+        "0x5321FEF5"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=714B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x532BB261",
+      "end_va": "0x532BB5CA",
+      "name": "FUN_532bb261",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x532BB5CA",
+        "0x532BB642",
+        "0x532BB6D0",
+        "0x532BB763",
+        "0x532BB7F1",
+        "0x532BB884",
+        "0x532BB917",
+        "0x532BB9AA",
+        "0x532BBA2F",
+        "0x532BBAC2"
+      ],
+      "callees": [
+        "0x532A72DE",
+        "0x532BAF9B",
+        "0x532BAFE2",
+        "0x532BB029",
+        "0x532BB070",
+        "0x532BB0B7",
+        "0x532BB0FE",
+        "0x532BB145",
+        "0x532BB18C",
+        "0x532BB1D3",
+        "0x532BB21A"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=873B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x532EA643",
+      "end_va": "0x532EA7C1",
+      "name": "FUN_532ea643",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x532F1BB0",
+        "0x532F1CA8",
+        "0x532F246F",
+        "0x532F25C4",
+        "0x532F7EF5",
+        "0x532F80F5",
+        "0x532FE103",
+        "0x532FEF4E",
+        "0x533043C1",
+        "0x5331CD05",
+        "0x533340D6",
+        "0x5333420A"
+      ],
+      "callees": [
+        "0x5312DE48",
+        "0x532EA894",
+        "0x532EAA3E",
+        "0x532F0A3F",
+        "0x532F25C4",
+        "0x532F5D27",
+        "0x532FD998"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=382B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x532F11E2",
+      "end_va": "0x532F1457",
+      "name": "FUN_532f11e2",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x532EDD81",
+        "0x532F246F",
+        "0x532FE4C6",
+        "0x533043C1",
+        "0x53307017",
+        "0x53308E0B",
+        "0x53309CFB",
+        "0x5330A051",
+        "0x53320875",
+        "0x53324FD4",
+        "0x533350E1",
+        "0x5333E3B1"
+      ],
+      "callees": [
+        "0x52E79848",
+        "0x531C3874",
+        "0x53293319",
+        "0x532EA894",
+        "0x532EB047",
+        "0x532EDFE3",
+        "0x532F0A60",
+        "0x532F0D86",
+        "0x532F5D27"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=629B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5331F2E7",
+      "end_va": "0x5331F9DD",
+      "name": "FUN_5331f2e7",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5331CB5D",
+        "0x5331D0E5",
+        "0x5331D551",
+        "0x5331D86B",
+        "0x53320875",
+        "0x53320EFA",
+        "0x53321964",
+        "0x53323141",
+        "0x533234F8",
+        "0x5332367D",
+        "0x53323BA5",
+        "0x53323CDE"
+      ],
+      "callees": [
+        "0x52E79848",
+        "0x532F4765",
+        "0x532F4927",
+        "0x532F52B4",
+        "0x533036ED",
+        "0x5330375E",
+        "0x5331F156",
+        "0x5331F1BB",
+        "0x5331F220",
+        "0x5331F9DD",
+        "0x533F8E4E",
+        "0x533F8E70"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1782B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x53336DE2",
+      "end_va": "0x5333700D",
+      "name": "FUN_53336de2",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533244C7",
+        "0x53324CBB",
+        "0x53335A93",
+        "0x53336194",
+        "0x5333624C",
+        "0x533362D8",
+        "0x53336703",
+        "0x53336DA5",
+        "0x53337C48",
+        "0x53337D0B",
+        "0x53337F86"
+      ],
+      "callees": [
+        "0x52E7604E",
+        "0x52E79874",
+        "0x532EA90E",
+        "0x532EA953",
+        "0x532F4927",
+        "0x532F49A1",
+        "0x532F4B51",
+        "0x532F4D4B",
+        "0x532F4F3A",
+        "0x53336D4A",
+        "0x533379FD",
+        "0x53337BDC"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=555B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5337E833",
+      "end_va": "0x5337E990",
+      "name": "FUN_5337e833",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x532746D1",
+        "0x5337FA91",
+        "0x533804D7",
+        "0x533812AB",
+        "0x53381739",
+        "0x53381E3B",
+        "0x53381F03",
+        "0x53382843",
+        "0x53382F3F",
+        "0x533837AE",
+        "0x53385C37",
+        "0x533887FE"
+      ],
+      "callees": [
+        "0x53383A14",
+        "0x53383B21",
+        "0x53383B8A",
+        "0x53383C5C",
+        "0x53384846",
+        "0x53384896",
+        "0x533849F7",
+        "0x533861D3"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=349B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5338141C",
+      "end_va": "0x53381656",
+      "name": "FUN_5338141c",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5337DBB6",
+        "0x5337DE21",
+        "0x5337DE5E",
+        "0x5337E590",
+        "0x5337E616",
+        "0x53380847",
+        "0x53380ABC",
+        "0x53381739",
+        "0x533819A2",
+        "0x53381C0E",
+        "0x53382843"
+      ],
+      "callees": [
+        "0x5337E7E3",
+        "0x5337E833",
+        "0x5337FA51",
+        "0x533811C2",
+        "0x533811FF",
+        "0x533812AB",
+        "0x533816E8",
+        "0x53383C2D",
+        "0x533849F7"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=570B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533C54AB",
+      "end_va": "0x533C5589",
+      "name": "FUN_533c54ab",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x52EA385D"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89801000",
+        "0x89801002",
+        "0x89801004",
+        "0x89801006",
+        "0x89801008",
+        "0x8980100A",
+        "0x8980100C",
+        "0x8980100E"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89801000"
+      ],
+      "notes": "ghidra size=222B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533C8FA8",
+      "end_va": "0x533C91E8",
+      "name": "FUN_533c8fa8",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x52EA2EC9",
+        "0x52EA385D",
+        "0x533C7506",
+        "0x533C852B",
+        "0x533C8992",
+        "0x533C8BF1"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89801000",
+        "0x89801FFE"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89801000"
+      ],
+      "notes": "ghidra size=576B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533DC3A5",
+      "end_va": "0x533DC5F5",
+      "name": "FUN_533dc3a5",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533DA5EB"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x8900C004",
+        "0x8900C020",
+        "0x8900C030"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x8900C004"
+      ],
+      "notes": "ghidra size=592B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533DC60D",
+      "end_va": "0x533DC673",
+      "name": "FUN_533dc60d",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533DB02F"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x8900C528",
+        "0x8900C530",
+        "0x8900C008",
+        "0x8900C00C",
+        "0x8900C3B0",
+        "0x8900C0D8"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x8900C528"
+      ],
+      "notes": "ghidra size=102B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533DC673",
+      "end_va": "0x533DC6CC",
+      "name": "FUN_533dc673",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533DB32E"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x8900C008",
+        "0x8900C00C",
+        "0x8900C0D8",
+        "0x8900C3B0",
+        "0x8900C3B8"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x8900C008"
+      ],
+      "notes": "ghidra size=89B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533DC702",
+      "end_va": "0x533DC74B",
+      "name": "FUN_533dc702",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533DB054"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x8900C040",
+        "0x8900C048",
+        "0x8900C050",
+        "0x8900C058"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x8900C040"
+      ],
+      "notes": "ghidra size=73B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533DC781",
+      "end_va": "0x533DC7BA",
+      "name": "FUN_533dc781",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533DB17E"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x8900C060",
+        "0x8900C064",
+        "0x8900C068"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x8900C060"
+      ],
+      "notes": "ghidra size=57B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533DC7BA",
+      "end_va": "0x533DC8B7",
+      "name": "FUN_533dc7ba",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533DB17E"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x8900C070",
+        "0x8900C074",
+        "0x8900C078",
+        "0x8900C080",
+        "0x8900C084",
+        "0x8900C088",
+        "0x8900C090",
+        "0x8900C094",
+        "0x8900C098",
+        "0x8900C0A0",
+        "0x8900C0A4",
+        "0x8900C0A8"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x8900C070"
+      ],
+      "notes": "ghidra size=253B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533DD17F",
+      "end_va": "0x533DD1B2",
+      "name": "FUN_533dd17f",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533E02D1",
+        "0x533E06F6"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89001A4C",
+        "0x89001A48",
+        "0x89001A08"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89001A4C"
+      ],
+      "notes": "ghidra size=51B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533E1273",
+      "end_va": "0x533E1309",
+      "name": "FUN_533e1273",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531A13EF",
+        "0x531A2097",
+        "0x531A2248"
+      ],
+      "callees": [
+        "0x533E027B"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89002208",
+        "0x89002204"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89002208"
+      ],
+      "notes": "ghidra size=150B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533E1309",
+      "end_va": "0x533E16D8",
+      "name": "FUN_533e1309",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531A14F1",
+        "0x531A179E",
+        "0x531A2097"
+      ],
+      "callees": [
+        "0x533D8EA2",
+        "0x533E027B",
+        "0x533E1DE8",
+        "0x533E1FCB",
+        "0x533E2197"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89002204",
+        "0x89002208",
+        "0x8900220C",
+        "0x89002210",
+        "0x89002218",
+        "0x8900221C",
+        "0x89002228",
+        "0x8900222C",
+        "0x89002220",
+        "0x89002214"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89002204"
+      ],
+      "notes": "ghidra size=975B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533E17DC",
+      "end_va": "0x533E18E8",
+      "name": "FUN_533e17dc",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531A1670"
+      ],
+      "callees": [
+        "0x533D8EA2",
+        "0x533E027B",
+        "0x533E1DE8"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89002200",
+        "0x89002208",
+        "0x89002204"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89002200"
+      ],
+      "notes": "ghidra size=268B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533E1BA9",
+      "end_va": "0x533E1CC7",
+      "name": "FUN_533e1ba9",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x531A2129",
+        "0x531A28B0",
+        "0x531A2F7D"
+      ],
+      "callees": [
+        "0x533D8D9F",
+        "0x533D8EA2",
+        "0x533DA4AA",
+        "0x533E027B",
+        "0x533ECFF9",
+        "0x533ED074"
+      ],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89002208",
+        "0x89002218",
+        "0x8900221C"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89002208"
+      ],
+      "notes": "ghidra size=286B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533E1FCB",
+      "end_va": "0x533E2072",
+      "name": "FUN_533e1fcb",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533DA2FD",
+        "0x533E1309",
+        "0x533E20DF"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89002208",
+        "0x89002204",
+        "0x8900220C",
+        "0x89002210",
+        "0x89002218",
+        "0x8900221C",
+        "0x89002220",
+        "0x89002214",
+        "0x89002228",
+        "0x8900222C"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89002208"
+      ],
+      "notes": "ghidra size=167B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x533E2197",
+      "end_va": "0x533E2263",
+      "name": "FUN_533e2197",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x533E1309"
+      ],
+      "callees": [],
+      "string_xrefs": [],
+      "mmio_xrefs": [
+        "0x89002208",
+        "0x89002204",
+        "0x8900220C",
+        "0x89002210",
+        "0x89002218",
+        "0x8900221C",
+        "0x89002220",
+        "0x89002214",
+        "0x89002228",
+        "0x8900222C"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0x89002208"
+      ],
+      "notes": "ghidra size=204B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    }
+  ]
+}

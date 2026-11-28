@@ -121,10 +121,13 @@ pub const AM34_PROG061_SDRAM_UNCACHED_BASE: u32 = 0x9040_0000;
 /// Raw RSP stub injection address in cached AM34 SDRAM (`0x5180_0000`).
 pub const AM34_SDRAM_STUB_RAW_ADDR: u32 = 0x5180_0000;
 pub const AM34_MAIN_BASE_VA: u32 = 0x5700_0000;
+/// `MAIN3410PQ` `hdd_cmd` pass-through branch offset relative to `AM34_MAIN_BASE_VA` (`0x574D_D1FC`).
+pub const AM34_MAIN3410_HDD_CMD_BYPASS_OFFSET: u32 = 0x004D_D1FC;
 
-/// Expected unpacked binary sizes for audited `MAIN` firmware builds (`3410PQ` & `3060NP`).
+/// Expected unpacked binary sizes for audited `MAIN` firmware builds (`3410PQ`, `3060NP`, & `3050UP`).
 pub const EXPECTED_MAIN_3410PQ_SIZE_BYTES: usize = 13_003_052;
 pub const EXPECTED_MAIN_3060NP_SIZE_BYTES: usize = 13_427_852;
+pub const EXPECTED_MAIN_3050UP_SIZE_BYTES: usize = 13_776_604;
 
 /// Strongly-typed hardware memory region descriptor for Panasonic Matsushita AM34 / MN103S.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

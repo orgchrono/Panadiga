@@ -6,8 +6,10 @@
 use std::collections::HashSet;
 
 use crate::hex_serde::parse_hex_bytes;
+use crate::span::AddrSpan;
 use crate::types::{
-    BinaryPatchSiteSpec, FirmwareTrainProfile, HddAutobootSpec, MainBuildSpec, SataBridgeResetSpec,
+    BinaryPatchSiteSpec, FirmwareTrainProfile, HddAutobootSpec, MainBuildSpec, ProgBgoUnbrickSpec,
+    SataBridgeResetSpec,
 };
 use crate::validate::{CheckTracker, MIN_CRITICAL_IPL_GUARD_BYTES, check_hex_digest};
 use crate::validate_bgo::parse_bgo_geometry_tag;
@@ -24,11 +26,8 @@ fn validate_patch_site(
     });
     let expect_bytes = parse_hex_bytes(&site.expect_hex);
     let replace_bytes = parse_hex_bytes(&site.replace_hex);
-    let raw_in_bounds = site
-        .va
-        .checked_sub(base_va)
-        .is_some_and(|off| off < expected_size);
-    tr.check(raw_in_bounds, || {
+    let image_span = AddrSpan::from_base_len_u32(base_va, expected_size);
+    tr.check(image_span.contains_addr(u64::from(site.va)), || {
         format!(
             "{owner}: site '{}' VA 0x{:08X} out of bounds for base 0x{base_va:08X} / size {expected_size}",
             site.name, site.va
@@ -46,11 +45,8 @@ fn validate_patch_site(
                 rep.len()
             )
         });
-        let offset = site.va.checked_sub(base_va);
-        let in_bounds = offset
-            .and_then(|off| off.checked_add(exp.len() as u32))
-            .is_some_and(|end| end <= expected_size);
-        tr.check(in_bounds, || {
+        let site_span = AddrSpan::from_base_len_u32(site.va, exp.len() as u32);
+        tr.check(image_span.contains_span(site_span), || {
             format!(
                 "{owner}: site '{}' VA 0x{:08X} (+{} B) out of bounds for base 0x{base_va:08X} / size {expected_size}",
                 site.name, site.va, exp.len()
@@ -98,6 +94,10 @@ fn validate_nor_loader_sata_reset_spec(
     tr.check(
         check_hex_digest(spec.nor_dump_repaired_sha256.as_deref()),
         || format!("{owner}: invalid nor_dump_repaired_sha256"),
+    );
+    tr.check(
+        check_hex_digest(spec.nor_sata300ms_sha256.as_deref()),
+        || format!("{owner}: invalid nor_sata300ms_sha256"),
     );
     validate_patch_site(owner, spec.base_va, spec.expected_nor_size, &spec.site, tr);
 }
@@ -239,6 +239,9 @@ fn validate_main_build_spec(train_id: &str, build: &MainBuildSpec, tr: &mut Chec
         );
         validate_sata_reset_spec(&owner, reset_spec, tr);
     }
+    if let Some(devinfo_site) = &build.fmu_devinfo_site {
+        validate_patch_site(&owner, build.base_va, build.unpacked_size, devinfo_site, tr);
+    }
     for site in &build.av_passthrough_sites {
         validate_patch_site(&owner, build.base_va, build.unpacked_size, site, tr);
     }
@@ -289,7 +292,42 @@ fn validate_main_build_spec(train_id: &str, build: &MainBuildSpec, tr: &mut Chec
     }
 }
 
+fn validate_prog_bgo_unbrick_spec(owner: &str, spec: &ProgBgoUnbrickSpec, tr: &mut CheckTracker) {
+    tr.check(spec.expected_size > 0, || {
+        format!("{owner}: prog_bgo_unbrick_spec.expected_size must be > 0")
+    });
+    let span = AddrSpan::from_base_len_u32(spec.base_va, spec.expected_size);
+    tr.check(span.contains_addr(u64::from(spec.nfrom_format_va)), || {
+        format!(
+            "{owner}: nfrom_format_va 0x{:08X} out of PROG bounds",
+            spec.nfrom_format_va
+        )
+    });
+    tr.check(
+        span.contains_addr(u64::from(spec.panamon1_entry_va)),
+        || {
+            format!(
+                "{owner}: panamon1_entry_va 0x{:08X} out of PROG bounds",
+                spec.panamon1_entry_va
+            )
+        },
+    );
+    for site in [
+        &spec.bgo_sum_site,
+        &spec.devinfo_site,
+        &spec.bgo_init_call_site,
+        &spec.bgo_fail_hook_autoformat_site,
+        &spec.bgo_fail_hook_monitor_site,
+    ] {
+        validate_patch_site(owner, spec.base_va, spec.expected_size, site, tr);
+    }
+}
+
 pub(super) fn validate_train_patch_specs(trn: &FirmwareTrainProfile, tr: &mut CheckTracker) {
+    if let Some(unbrick_spec) = &trn.prog_bgo_unbrick_spec {
+        let owner = format!("train '{}' prog_bgo_unbrick_spec", trn.id);
+        validate_prog_bgo_unbrick_spec(&owner, unbrick_spec, tr);
+    }
     if let Some(reset_spec) = &trn.prog_sata_bridge_reset_spec {
         let owner = format!("train '{}' prog_sata_bridge_reset_spec", trn.id);
         validate_sata_reset_spec(&owner, reset_spec, tr);
@@ -300,6 +338,32 @@ pub(super) fn validate_train_patch_specs(trn: &FirmwareTrainProfile, tr: &mut Ch
     }
     if let Some(autoboot) = &trn.hdd_autoboot_spec {
         validate_hdd_autoboot_spec(&trn.id, autoboot, tr);
+    }
+    if let Some(anchors) = &trn.nor_crypto_anchors {
+        let owner = format!("train '{}' nor_crypto_anchors", trn.id);
+        tr.check(
+            check_hex_digest(Some(anchors.verified_full_roundtrip_sha256.as_str())),
+            || format!("{owner}: invalid verified_full_roundtrip_sha256"),
+        );
+        tr.check(
+            parse_hex_bytes(&anchors.keysched_iv_hex).is_ok_and(|b| b.len() == 4),
+            || format!("{owner}: keysched_iv_hex must decode to 4 bytes"),
+        );
+        tr.check(!anchors.feistel_key_id.trim().is_empty(), || {
+            format!("{owner}: feistel_key_id cannot be empty")
+        });
+    }
+    if let Some(avdd) = &trn.avdd_mv3base_verified_mmio_map {
+        let owner = format!("train '{}' avdd_mv3base_verified_mmio_map", trn.id);
+        tr.check(avdd.entry_count > 0, || {
+            format!("{owner}: entry_count must be > 0")
+        });
+        tr.check(avdd.dacout1 != avdd.intmask1, || {
+            format!(
+                "{owner}: DACOUT1 (0x{:08X}) must not equal INTMASK1 (0x{:08X})",
+                avdd.dacout1, avdd.intmask1
+            )
+        });
     }
     let mut seen_ids = HashSet::new();
     let mut seen_sizes = HashSet::new();

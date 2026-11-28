@@ -27,9 +27,11 @@ pub use localization::{
     patch_main_localization_in_place,
 };
 pub use main_fmu::{
-    EXPECTED_MAIN_3060NP_SIZE, OFF_FMU_DEVINFO_3060NP, OFF_FMU_DEVINFO_3410PQ,
-    ORIG_FMU_DEVINFO_3060NP, ORIG_FMU_DEVINFO_3410PQ, PATCH_FMU_DEVINFO_3060NP,
-    PATCH_FMU_DEVINFO_3410PQ, inspect_main_region_compat, patch_main_region_compat_in_place,
+    EXPECTED_MAIN_3050UP_SIZE, EXPECTED_MAIN_3060NP_SIZE, OFF_FMU_DEVINFO_3050UP,
+    OFF_FMU_DEVINFO_3060NP, OFF_FMU_DEVINFO_3410PQ, ORIG_FMU_DEVINFO_3050UP,
+    ORIG_FMU_DEVINFO_3060NP, ORIG_FMU_DEVINFO_3410PQ, PATCH_FMU_DEVINFO_3050UP,
+    PATCH_FMU_DEVINFO_3060NP, PATCH_FMU_DEVINFO_3410PQ, inspect_main_region_compat,
+    patch_main_region_compat_in_place,
 };
 pub use tv_standard::{
     AVDD_NPALCTL0_PRESERVED_HI_WORD, FrmTocInspectionSummary, Ifodev2TailMetadata,

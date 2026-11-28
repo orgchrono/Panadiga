@@ -10,9 +10,10 @@ use schemars::schema_for;
 use serde_json::Value;
 
 use crate::types::{
-    Authorization, BoardProfile, DigaOsConfigSpec, EepromChipProfile, FirmwareTrainProfile,
-    FlashChipProfile, MediaFormatProfile, ModelProfileManifest, NorLayoutProfile, ProfilesBundle,
-    ResolvedModelProfile, SocCoreProfile, SocProfile,
+    Authorization, BoardProfile, DigaOsConfigSpec, EepromChipProfile, FirmwareSymbolIndex,
+    FirmwareTrainProfile, FlashChipProfile, ForensicAtlasBundle, GhidraFleetBinaryMapBundle,
+    MediaFormatProfile, ModelProfileManifest, NorLayoutProfile, ProfilesBundle,
+    ResolvedModelProfile, SocCoreProfile, SocProfile, TrapCatalog,
 };
 
 fn render_schema_value<T: schemars::JsonSchema>() -> Value {
@@ -72,6 +73,22 @@ pub fn generate_all_schemas() -> Vec<(&'static str, String)> {
             "digaos_config.schema.json",
             render_schema_value::<DigaOsConfigSpec>,
         ),
+        (
+            "geometry_and_binary_traps.schema.json",
+            render_schema_value::<TrapCatalog>,
+        ),
+        (
+            "firmware_symbol_index.schema.json",
+            render_schema_value::<FirmwareSymbolIndex>,
+        ),
+        (
+            "firmware_forensic_atlas.schema.json",
+            render_schema_value::<ForensicAtlasBundle>,
+        ),
+        (
+            "ghidra_binary_maps.schema.json",
+            render_schema_value::<GhidraFleetBinaryMapBundle>,
+        ),
     ];
     entries
         .iter()
@@ -91,6 +108,12 @@ pub fn export_schemas_to_dir(schema_dir: &Path) -> Result<usize> {
     let schemas = generate_all_schemas();
     for (filename, content) in &schemas {
         let target = schema_dir.join(filename);
+        if fs::read_to_string(&target)
+            .ok()
+            .is_some_and(|cur| cur.replace("\r\n", "\n") == *content)
+        {
+            continue;
+        }
         fs::write(&target, content)
             .with_context(|| format!("Writing schema {}", target.display()))?;
     }

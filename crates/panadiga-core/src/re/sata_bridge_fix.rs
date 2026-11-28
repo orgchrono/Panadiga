@@ -24,9 +24,9 @@ pub const OFF_PROG061_SATA_BRIDGE_RESET_WAIT: usize = 0x0001_D928;
 pub const ORIG_PROG061_SATA_BRIDGE_RESET_WAIT: [u8; 11] = [
     0x2C, 0xD0, 0x07, 0x89, 0xDD, 0xBA, 0xDA, 0xFF, 0xFF, 0x00, 0x00,
 ];
-/// Patched 11-byte sequence at `PROG061` `0x5041D928` (`MOV 100,D0; MOV D2,D1; CALL 0x50431303` = `1000 ms`).
+/// Patched 11-byte sequence at `PROG061` `0x5041D928` (`MOV 30,D0; MOV D2,D1; CALL 0x50431303` = `300 ms`).
 pub const PATCH_PROG061_SATA_BRIDGE_RESET_WAIT: [u8; 11] = [
-    0x2C, 0x64, 0x00, 0x89, 0xDD, 0xD7, 0x39, 0x01, 0x00, 0x00, 0x00,
+    0x2C, 0x1E, 0x00, 0x89, 0xDD, 0xD7, 0x39, 0x01, 0x00, 0x00, 0x00,
 ];
 
 /// File offset inside unpacked `MAIN3060NP` (`13,427,852 B`, `VA 0x571122B2`) of the `2000 us` post-reset wait.
@@ -281,24 +281,27 @@ mod tests {
 
     #[test]
     fn verifies_mn103s_encoding_and_fail_closed_roundtrips() {
-        for (patch, call_va, target_va) in [
+        for (patch, call_va, target_va, expected_ticks) in [
             (
                 &PATCH_PROG061_SATA_BRIDGE_RESET_WAIT,
                 0x5041_D92C,
                 0x5043_1303,
+                30,
             ),
             (
                 &PATCH_MAIN3060NP_SATA_BRIDGE_RESET_WAIT,
                 0x5711_22B6,
                 0x574E_6BBD,
+                100,
             ),
             (
                 &PATCH_MAIN3410PQ_SATA_BRIDGE_RESET_WAIT,
                 0x5710_A9D4,
                 0x574D_F538,
+                100,
             ),
         ] {
-            verify_call32_encoding(patch, call_va, target_va, 100);
+            verify_call32_encoding(patch, call_va, target_va, expected_ticks);
         }
 
         for (size, offset, orig, patch, inspect_fn, apply_fn) in [

@@ -33,5 +33,28 @@
       }
     ],
     "notes": "Verified key le2011_08e0 (08E03D859AF9F3EE), PROG019 (05/07/19, 196608 B), DRV J147 (0x1800 alt offset quirk), MAIN3360NA LZSS @ 0x57000400."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "3360NA",
+      "slot_name": "MAIN3360NA",
+      "frm_version_u16": "0x781D",
+      "base_va": "0x5700_0400",
+      "unpacked_size": 10678476,
+      "region_tv_standard": "ntsc-m",
+      "model_markers": [
+        "DMR-EH50"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "fmu_devinfo_site": {
+        "name": "fmu_devinfo_3360na",
+        "description": "3360NA pre_update_firm <deviceinfo> model + oem beq +5 -> bra +5",
+        "va": "0x5736B5E0",
+        "expect_hex": "a000c805cc0d01f8ba48fbaa9023f196c805ccff00",
+        "replace_hex": "a000ca05cc0d01f8ba48fbaa9023f196ca05ccff00"
+      },
+      "unpacked_sha256": "662d5e71787ec3e6b1ff87248ac69e235d9d80cb819f9dcb7b5e4282ec467a78"
+    }
+  ]
 }

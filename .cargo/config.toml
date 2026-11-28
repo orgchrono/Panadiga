@@ -1,7 +1,2 @@
-# Panadiga High-Performance Parallel Compilation & Caching Configuration
-[build]
-# Default build uses all logical cores dynamically; incremental compilation enabled
-incremental = true
-
-[env]
-CARGO_INCREMENTAL = "1"
+# Panadiga High-Performance Parallel Compilation Configuration
+# Dev incremental and lean non-incremental release profiles live in Cargo.toml.

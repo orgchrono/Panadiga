@@ -72,7 +72,7 @@ windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 
 [profile.dev]
 opt-level = 0
-debug = 1
+debug = 0
 incremental = true
 codegen-units = 256
 
@@ -83,7 +83,7 @@ opt-level = 1
 opt-level = 3
 lto = "thin"
 codegen-units = 20
-incremental = true
+incremental = false
 strip = true
 
 [workspace.lints.rust]

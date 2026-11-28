@@ -42,5 +42,35 @@
       }
     ],
     "notes": "PROG201 (4MB/TOP BOOT) + MAIN3200XC/3220YE @ 0x50622000 (EX773, EX83)."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "3200XC",
+      "slot_name": "MAIN3200XC",
+      "frm_version_u16": "0x897E",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 12973564,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX773"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "205e56ec2c7ca101dcab09f04917f5720ef4c0e5d1ad15a416e12e2ce1576e77"
+    },
+    {
+      "build_id": "3220YE",
+      "slot_name": "MAIN3220YE",
+      "frm_version_u16": "0x4607",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 14790972,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX83"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "36fe8aa9c0cb7fc6d3edd48b83b4fa9d3c11689713918e480beb2e5baf5feb8d"
+    }
+  ]
 }

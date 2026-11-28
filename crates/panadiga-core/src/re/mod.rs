@@ -104,10 +104,11 @@ pub use prog061_uart_monitor::{
     UART_MONITOR_MAX_SLACK_BYTES, build_prog061_uart_monitor_payload,
 };
 pub use region_compat::{
-    DevBinReport, EXPECTED_MAIN_3060NP_SIZE, FrmRetargetReport, LocalizationPatchMode,
-    MainLocalizationReport, MainLocalizationSiteReport, MainRegionCompatReport,
-    OFF_FMU_DEVINFO_3060NP, OFF_FMU_DEVINFO_3410PQ, ORIG_FMU_DEVINFO_3060NP,
-    ORIG_FMU_DEVINFO_3410PQ, PATCH_FMU_DEVINFO_3060NP, PATCH_FMU_DEVINFO_3410PQ, RegionCompatMode,
+    DevBinReport, EXPECTED_MAIN_3050UP_SIZE, EXPECTED_MAIN_3060NP_SIZE, FrmRetargetReport,
+    LocalizationPatchMode, MainLocalizationReport, MainLocalizationSiteReport,
+    MainRegionCompatReport, OFF_FMU_DEVINFO_3050UP, OFF_FMU_DEVINFO_3060NP, OFF_FMU_DEVINFO_3410PQ,
+    ORIG_FMU_DEVINFO_3050UP, ORIG_FMU_DEVINFO_3060NP, ORIG_FMU_DEVINFO_3410PQ,
+    PATCH_FMU_DEVINFO_3050UP, PATCH_FMU_DEVINFO_3060NP, PATCH_FMU_DEVINFO_3410PQ, RegionCompatMode,
     decode_market_code_name, inspect_dev_bin_bytes, inspect_main_localization,
     inspect_main_localization_for_tv_profile, inspect_main_region_compat,
     normalize_localization_tv_profile, patch_dev_bin_bytes,

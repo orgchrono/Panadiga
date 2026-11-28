@@ -41,5 +41,35 @@
       }
     ],
     "notes": "PROG202 (8MB/TOP BOOT, PCCARD Lib) + MAIN3100Y1 plain_hdr (DMR-EZ49VEB)."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "3100Y1",
+      "slot_name": "MAIN3100Y1",
+      "frm_version_u16": "0x2873",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 10224316,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EZ49V"
+      ],
+      "native_bgo_geometry_id": "BGO_21SEC_8MB_0X84720000",
+      "native_bgo_flash_base_va": "0x8472_0000",
+      "unpacked_sha256": "4e61e3fa28c08eb6e78729e5df5091d6b18e4fc25a8fcab96142aa5bb2f884c4"
+    },
+    {
+      "build_id": "3200Y1",
+      "slot_name": "MAIN3200Y1",
+      "frm_version_u16": "0xD049",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 10224572,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EZ49V"
+      ],
+      "native_bgo_geometry_id": "BGO_21SEC_8MB_0X84720000",
+      "native_bgo_flash_base_va": "0x8472_0000",
+      "unpacked_sha256": "36eb83ae61104564b69719f38183b8f058db534fcd7131514b1d6ffafe3043a2"
+    }
+  ]
 }

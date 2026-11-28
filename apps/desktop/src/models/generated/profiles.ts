@@ -191,6 +191,7 @@ export interface FrmContainerSpec {
   readonly rebuilt_sd_frm_sha256?: string | null;
   readonly rebuilt_sd_frm_bytes?: number | null;
   readonly rebuilt_dvd_frm_sha256?: string | null;
+  readonly rebuilt_release?: string | null;
 }
 
 export type DigadiagTrustModel = 'checksum32_only' | 'encrypted_toc' | 'rsa_signed' | 'unknown';
@@ -315,6 +316,50 @@ export interface NorLoaderSataBridgeResetSpec {
   readonly sleep_callee_nor_offset?: string | null;
   readonly sleep_callee_va: string;
   readonly site: BinaryPatchSiteSpec;
+  readonly nor_sata300ms_sha256?: string | null;
+}
+
+export interface NorCryptoAnchorsSpec {
+  readonly sbox_256b_nor_offset: string;
+  readonly sbox_256b_va: string;
+  readonly sbox_xref_nor_offset: string;
+  readonly keysched_fn_nor_offset: string;
+  readonly encrypt_fn_nor_offset: string;
+  readonly f_func_nor_offset: string;
+  readonly keysched_iv_nor_offset: string;
+  readonly keysched_iv_hex: string;
+  readonly key_material_nor_offset: string;
+  readonly feistel_key_id: string;
+  readonly feistel_key_u64: string;
+  readonly verified_full_roundtrip_sha256: string;
+}
+
+export interface AvddVerifiedMmioMapSpec {
+  readonly source_table_va: string;
+  readonly entry_count: number;
+  readonly INTMASK0: string;
+  readonly INTMASK1: string;
+  readonly INTMASK2: string;
+  readonly BSIINIT: string;
+  readonly DACOUT1: string;
+  readonly DACOUT2: string;
+  readonly DACOUT3: string;
+  readonly DACOUT4: string;
+  readonly DACOUT5: string;
+  readonly STUPLEVEL0: string;
+  readonly STUPLEVEL1: string;
+  readonly STUPLEVEL2: string;
+  readonly VOUTMODE0: string;
+  readonly VOUTMODE1: string;
+  readonly VOUTMODE2: string;
+  readonly VOUTMODE3: string;
+  readonly VOUTMODE4: string;
+  readonly VOUTMODE5: string;
+  readonly VOUTMODE6: string;
+  readonly BURSTLEV: string;
+  readonly INTMASKA: string;
+  readonly Avdd_com_SetVdacOut_va: string;
+  readonly dco_vdac_all_on_table_va: string;
 }
 
 export interface NorFromSdTrapBypassSpec {
@@ -437,6 +482,8 @@ export interface FirmwareTrainProfile {
   readonly nor_loader_sata_bridge_reset_spec?: NorLoaderSataBridgeResetSpec | null;
   readonly hdd_autoboot_spec?: HddAutobootSpec | null;
   readonly main_builds?: readonly MainBuildSpec[];
+  readonly nor_crypto_anchors?: NorCryptoAnchorsSpec | null;
+  readonly avdd_mv3base_verified_mmio_map?: AvddVerifiedMmioMapSpec | null;
   readonly evidence: ClaimEvidence;
 }
 

@@ -6,27 +6,23 @@
 //! `ipl_ro_guard` invariants, strict blocklists against AM34 lethal MMIO ranges and SA0..SA10
 //! critical boot IPL regions, and fail-closed `UNVERIFIED_MMIO` isolation across non-AM34 SoCs.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
 
+use crate::span::AddrSpan;
 use crate::types::DigaOsConfigSpec;
 use crate::validate::REQUIRED_LVTTL_MV;
 
 const FORBIDDEN_WRITE_RANGES: &[(u32, u32, &str)] = &[
     (0xC000_100C, 0xC000_100F, "AM34 lethal WDT/bus register"),
     (0xDC0F_0000, 0xDC0F_0FFF, "AM34 SYSCON lethal aperture"),
-    (0x8000_0000, 0x8003_FFFF, "Spansion SA0..SA10 IPL RO cached"),
     (
-        0x8400_0000,
-        0x8403_FFFF,
-        "Spansion SA0..SA10 IPL RO uncached",
+        0x8000_0000,
+        0x87FF_FFFF,
+        "Spansion CS0 NOR Flash read-only aperture (cached/uncached/aliases)",
     ),
 ];
-
-fn ranges_overlap(start: u32, end: u32, lo: u32, hi: u32) -> bool {
-    start <= hi && end >= lo
-}
 
 fn validate_allowed_mmio_ranges(
     prof_id: &str,
@@ -39,15 +35,19 @@ fn validate_allowed_mmio_ranges(
                 r.start
             );
         }
-        let Some(end) = r.start.checked_add(r.size - 1) else {
+        let span = AddrSpan::from_base_len_u32(r.start, r.size);
+        if span.hi() > u64::from(u32::MAX) + 1 {
             bail!(
-                "{prof_id}: allowed_mmio_writes range 0x{:08X}+0x{:X} overflows u32",
+                "{prof_id}: allowed_mmio_writes range 0x{:08X}+0x{:X} overflows u32 address space",
                 r.start,
                 r.size
             );
-        };
+        }
+        let end = (span.hi() - 1) as u32;
         for &(lo, hi, label) in FORBIDDEN_WRITE_RANGES {
-            if ranges_overlap(r.start, end, lo, hi) {
+            if let Some(forbidden) = AddrSpan::from_inclusive_u32(lo, hi)
+                && span.overlaps(forbidden)
+            {
                 bail!(
                     "{prof_id}: allowed_mmio_writes 0x{:08X}..0x{:08X} overlaps {label} (0x{lo:08X}..0x{hi:08X})",
                     r.start,
@@ -111,10 +111,14 @@ pub fn validate_digaos_config(cfg: &DigaOsConfigSpec) -> Result<()> {
         }
     }
 
-    let mut soc_cores = HashSet::new();
+    let mut soc_verified = HashMap::new();
     let mut primary_count = 0usize;
     for target in &cfg.soc_targets {
-        if target.soc_core_id.trim().is_empty() || !soc_cores.insert(target.soc_core_id.as_str()) {
+        if target.soc_core_id.trim().is_empty()
+            || soc_verified
+                .insert(target.soc_core_id.as_str(), target.mmio_verified)
+                .is_some()
+        {
             bail!(
                 "Invalid or duplicate DigaOS soc_core_id '{}'",
                 target.soc_core_id
@@ -149,9 +153,16 @@ pub fn validate_digaos_config(cfg: &DigaOsConfigSpec) -> Result<()> {
         if prof.id.trim().is_empty() || !seen_profiles.insert(prof.id.as_str()) {
             bail!("Invalid or duplicate DigaOS power profile id '{}'", prof.id);
         }
-        if !soc_cores.contains(prof.soc_core_id.as_str()) {
+        let Some(&mmio_ok) = soc_verified.get(prof.soc_core_id.as_str()) else {
             bail!(
                 "DigaOS power profile '{}' references unknown soc_core_id '{}'",
+                prof.id,
+                prof.soc_core_id
+            );
+        };
+        if !mmio_ok && !prof.allowed_mmio_writes.is_empty() {
+            bail!(
+                "DigaOS power profile '{}' declares allowed_mmio_writes for unverified SoC '{}' (UNVERIFIED_MMIO must stay empty)",
                 prof.id,
                 prof.soc_core_id
             );
@@ -203,5 +214,19 @@ mod tests {
                 note: "forbidden".to_string(),
             });
         assert!(validate_digaos_config(&bad_mmio).is_err());
+
+        let mut bad_upper_nor = cfg.clone();
+        bad_upper_nor.power_profiles[0].allowed_mmio_writes.push(
+            crate::types::DigaOsMmioRangeSpec {
+                start: 0x8404_0000,
+                size: 4,
+                note: "upper_nor".to_string(),
+            },
+        );
+        assert!(validate_digaos_config(&bad_upper_nor).is_err());
+
+        let mut bad_unverified = cfg;
+        bad_unverified.power_profiles[0].soc_core_id = "mn10300_am33_2".to_string();
+        assert!(validate_digaos_config(&bad_unverified).is_err());
     }
 }

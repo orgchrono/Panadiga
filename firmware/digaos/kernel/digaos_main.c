@@ -139,7 +139,7 @@ static bool cmd_help(const char *arg);
 
 static bool cmd_status(const char *arg) {
     (void)arg;
-    digaos_uart0_puts("[DIGAOS] HAL=AM34 IPL=RO_E05 VIDEO=AIOF+AVDD+IC3001 TBUS=BR_SAFE SATA=1000ms\n");
+    digaos_uart0_puts("[DIGAOS] HAL=AM34 IPL=RO_E05 VIDEO=AIOF+AVDD+IC3001 TBUS=BR_SAFE SATA=300ms\n");
     digaos_uart0_puts("SW_GUARDS: 0xC000100C=LOCKED 0xDC0F0000=LOCKED IPL_RO=LOCKED\n");
     return true;
 }
@@ -551,8 +551,58 @@ static bool cmd_poke32(const char *arg) {
     return digaos_poke_checked(arg, true);
 }
 
+static bool cmd_root_tui(const char *arg) {
+    (void)arg;
+    uint16_t d1 = 0U, d3 = 0U, d4 = 0U, d5 = 0U;
+    uint16_t vm0 = 0U, vm2 = 0U, vm5 = 0U, aiof2c = 0U, aiof64 = 0U;
+    (void)am34_mmio_read16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_DACOUT1_OFF, &d1);
+    (void)am34_mmio_read16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_DACOUT3_OFF, &d3);
+    (void)am34_mmio_read16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_DACOUT4_OFF, &d4);
+    (void)am34_mmio_read16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_DACOUT5_OFF, &d5);
+    (void)am34_mmio_read16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_VOUTMODE0_OFF, &vm0);
+    (void)am34_mmio_read16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_VOUTMODE2_OFF, &vm2);
+    (void)am34_mmio_read16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_REAL_VOUTMODE5_OFF, &vm5);
+    (void)am34_mmio_read16(AM34_DIGAOS_AIOF_BASE + AM34_DIGAOS_AIOF_FS0_OFF, &aiof2c);
+    (void)am34_mmio_read16(AM34_DIGAOS_AIOF_BASE + AM34_DIGAOS_AIOF_YC3_OFF, &aiof64);
+    digaos_uart0_puts("\n+==============================================================+\n");
+    digaos_uart0_puts("|  DigaOS DMR-EH55LB ROOT HARDWARE CONSOLE [AM34 / M6930LB]   |\n");
+    digaos_uart0_puts("+--------------------------------------------------------------+\n");
+    digaos_uart0_puts("| [AIOF TBC]  FS0(0x2C)="); digaos_put_hex_u16(aiof2c);
+    digaos_uart0_puts("  YC3(0x64)="); digaos_put_hex_u16(aiof64);
+    digaos_uart0_puts(" [TBC=");
+    digaos_uart0_puts(((aiof64 & (uint16_t)AM34_DIGAOS_AIOF_YC3_MVAGC_TBC) != 0) ? "ON " : "OFF");
+    digaos_uart0_puts("]   |\n");
+    digaos_uart0_puts("| [AVDEC DAC] D1="); digaos_put_hex_u16(d1);
+    digaos_uart0_puts(" D3="); digaos_put_hex_u16(d3);
+    digaos_uart0_puts(" D4="); digaos_put_hex_u16(d4);
+    digaos_uart0_puts(" D5="); digaos_put_hex_u16(d5);
+    digaos_uart0_puts("  |\n");
+    digaos_uart0_puts("| [VOUTMODE]  VM0="); digaos_put_hex_u16(vm0);
+    digaos_uart0_puts(" VM2="); digaos_put_hex_u16(vm2);
+    digaos_uart0_puts(" VM5="); digaos_put_hex_u16(vm5);
+    digaos_uart0_puts("             |\n");
+    digaos_uart0_puts("+--------------------------------------------------------------+\n");
+    digaos_uart0_puts("| ROOT ACTIONS: vhs | ntsc | palm | tbc on | dac on | video br |\n");
+    digaos_uart0_puts("|   DIRECT HW : peek <va> | poke16 <va> <u16> | vfd <7ch>      |\n");
+    digaos_uart0_puts("+==============================================================+\n");
+    return true;
+}
+
+static bool cmd_vhs_preset(const char *arg) {
+    (void)arg;
+    const bool ok1 = digaos_aiof_apply_tbc_profile(DIGAOS_TV_NTSC, true, true);
+    const bool ok2 = digaos_iic5_init_m6930lb_av();
+    const bool ok3 = digaos_avdd_configure_output(DIGAOS_TV_NTSC, true);
+    (void)digaos_tbus_send_vfd_text("VHS TBC");
+    digaos_uart0_puts("[DIGAOS][ROOT] VHS preset applied: AIOF_FS0=0xC0F0 YC3=0x0020(TBC ON) BH7629=0x63 DAC=ON\n");
+    return ok1 && ok2 && ok3;
+}
+
 static const digaos_shell_cmd_t k_shell_cmds[] = {
     { "help",         NULL,              cmd_help },
+    { "root",         NULL,              cmd_root_tui },
+    { "tui",          NULL,              cmd_root_tui },
+    { "vhs",          NULL,              cmd_vhs_preset },
     { "status",       NULL,              cmd_status },
     { "bootmap",      NULL,              cmd_bootmap },
     { "fpc",          NULL,              cmd_fpc },
@@ -696,8 +746,8 @@ void digaos_kernel_entry(void) {
     if (tbus_ok && vfd_ok && video_ok && davis_ok && (ch1_wait_ms == DIGAOS_SATA_BRIDGE_WAIT_MS)) {
         digaos_uart0_puts(
             (boot_ic == DIGAOS_VIDEO_IC_BH7629KS2_GPIO_M6930LB)
-                ? "[DIGAOS] M0..M3 bring-up OK (TV=NTSC, IC3001=GPIO_M6930LB, SATA_WAIT=1000ms, IPL=RO_E05)\n"
-                : "[DIGAOS] M0..M3 bring-up OK (TV=NTSC, SATA_WAIT=1000ms, IPL=RO_E05)\n"
+                ? "[DIGAOS] M0..M3 bring-up OK (TV=NTSC, IC3001=GPIO_M6930LB, SATA_WAIT=300ms, IPL=RO_E05)\n"
+                : "[DIGAOS] M0..M3 bring-up OK (TV=NTSC, SATA_WAIT=300ms, IPL=RO_E05)\n"
         );
     } else {
         digaos_uart0_puts("[DIGAOS] WARN: Peripheral bring-up incomplete\n");

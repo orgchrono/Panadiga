@@ -1,0 +1,2508 @@
+{
+  "schema_version": 1,
+  "firmware_train_id": "eh50_ecb64_frm",
+  "module": "MAIN3360NA",
+  "sha256": "662d5e71787ec3e6b1ff87248ac69e235d9d80cb819f9dcb7b5e4282ec467a78",
+  "base_va": "0x57000400",
+  "size_bytes": 10678476,
+  "function_count": 55,
+  "destructive_function_count": 0,
+  "functions": [
+    {
+      "va": "0x57034580",
+      "end_va": "0x570348CD",
+      "name": "FUN_57034580",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57402D63",
+        "0x5749581D",
+        "0x574ABA67",
+        "0x574ABE49",
+        "0x574B3808",
+        "0x574B6F5B",
+        "0x574B70C4",
+        "0x574B7396",
+        "0x574B9030",
+        "0x574B9195",
+        "0x57526121",
+        "0x575933DC"
+      ],
+      "callees": [
+        "0x5702F852",
+        "0x5702FE67",
+        "0x57032BBD",
+        "0x5703355B",
+        "0x5703499D",
+        "0x5703C143",
+        "0x5703E466",
+        "0x5703F77D",
+        "0x5704025B",
+        "0x5704027C",
+        "0x5704031B",
+        "0x57040BCD"
+      ],
+      "string_xrefs": [
+        "IN_PTK_DestroyWidget__lx_____lx",
+        "OUT1_PTK_DestroyWidget__lx_____l",
+        "PTK_DestoryWidget_PTKP_PreSucces",
+        "OUT2_PTK_DestroyWidget__lx_____l",
+        "PTK_DestroyWidget_PTKD_DestroyRe",
+        "PTK_DestroyWidget_PTKP_SetFlag",
+        "PTK_DestroyWidget_PTKP_GetChild",
+        "PTK_RealizeWidget_PTKD_GetFlagMa",
+        "OUT3_PTK_DestroyWidget__lx_____l",
+        "PTK_DestroyWidget_PTK_UnrealizeW"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=845B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5703E01D",
+      "end_va": "0x5703E466",
+      "name": "FUN_5703e01d",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x573C62C1",
+        "0x573E2F95",
+        "0x57418BC8",
+        "0x57465312",
+        "0x57465524",
+        "0x5748CDFD",
+        "0x57494387",
+        "0x574B3254",
+        "0x574C9D6C",
+        "0x574CA555",
+        "0x5751CFF1",
+        "0x5762545C"
+      ],
+      "callees": [
+        "0x5702F852",
+        "0x5703499D",
+        "0x5703E01D",
+        "0x5703E466",
+        "0x5703F5E9",
+        "0x5703F6C0",
+        "0x5704025B",
+        "0x5704027C",
+        "0x570405B0",
+        "0x570406BA",
+        "0x57040BCD",
+        "0x57040D25"
+      ],
+      "string_xrefs": [
+        "IN_PTK_RealizeWidget__lx_____lx",
+        "OUT1_PTK_RealizeWidget__lx_____l",
+        "PTK_RealizeWidget_PTK_GetApplica",
+        "PTK_RealizeWidget_PTK_Unrealize",
+        "PTK_RealizeWidget_PTKD_SetLayer",
+        "PTK_RealizeWidget_PTK_RealizeWid",
+        "PTK_RealizeWidget_PTKP_GetChild",
+        "PTK_RealizeWidget_PTKD_SetVisibl",
+        "OUT2_PTK_RealizeWidget__lx_____l",
+        "PTK_RealizeWidget_PTK_SetFlag"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1097B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5703E466",
+      "end_va": "0x5703E706",
+      "name": "FUN_5703e466",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57418BC8",
+        "0x57419226",
+        "0x5745CEF0",
+        "0x5745D2D0",
+        "0x5745E37F",
+        "0x57466151",
+        "0x57466347",
+        "0x57466414",
+        "0x5746680F",
+        "0x57467878",
+        "0x5748CDFD",
+        "0x57579F48"
+      ],
+      "callees": [
+        "0x5702F46D",
+        "0x5702F6E5",
+        "0x5702F852",
+        "0x57032BBD",
+        "0x5703355B",
+        "0x570350A8",
+        "0x5703E466",
+        "0x5703F5E9",
+        "0x5704025B",
+        "0x5704027C",
+        "0x57040B52",
+        "0x57040BCD"
+      ],
+      "string_xrefs": [
+        "IN_PTK_UnrealizeWidget__lx_____l",
+        "PTK_RealizeWidget_PTKD_GetFlagMa",
+        "OUT1_PTK_UnrealizeWidget__lx",
+        "PTK_UnrealizeWidget_PTKP_PreSucc",
+        "PTK_UnrealizeWidget_PTK_GetClass",
+        "PTK_UnrealizeWidget_PTK_Unrealiz",
+        "PTK_UnrealizeWidget_PTKP_GetChil",
+        "PTK_UnrealizeWidget_PTKD_SetVisi",
+        "PTK_UnrealizeWidget_PTKP_GetVisi",
+        "PTK_UnrealizeWidget_PTKD_GetFlag"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=672B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5703ED4A",
+      "end_va": "0x5703EF46",
+      "name": "FUN_5703ed4a",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57518629",
+        "0x57529394",
+        "0x57529688",
+        "0x57573EAA",
+        "0x57577447",
+        "0x575793D9",
+        "0x5757976F",
+        "0x57579F48",
+        "0x5757AADA",
+        "0x5757D1A2",
+        "0x57593C0C",
+        "0x5759DBFF"
+      ],
+      "callees": [
+        "0x5702F46D",
+        "0x5702F6E5",
+        "0x5702F852",
+        "0x5703499D",
+        "0x570350A8",
+        "0x5703ED4A",
+        "0x5703F5E9",
+        "0x5704025B",
+        "0x5704027C",
+        "0x57040506",
+        "0x57040BCD"
+      ],
+      "string_xrefs": [
+        "IN_PTK_UnmapWidget__lx_____lx",
+        "OUT1_PTK_UnmapWidget__lx_____lx",
+        "PTK_UnmapWidget_PTK_UnmapWidget",
+        "PTK_UnmapWidget_PTKP_GetChild",
+        "PTK_UnmapWidget_PTKD_SetVisible",
+        "OUT2_PTK_UnmapWidget__lx_____lx",
+        "PTK_UnrealizeWidget_PTKP_SetFlag",
+        "OUT1__PTK_UnmapWidget__lx_____lx",
+        "PTK_UnmapWidget_already_invisibl",
+        "PTK_RealizeWidget_PTKD_GetFlagMa"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=508B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5703F1B2",
+      "end_va": "0x5703F3F7",
+      "name": "FUN_5703f1b2",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5703F1B2",
+        "0x5703F3F7",
+        "0x57040861"
+      ],
+      "callees": [
+        "0x5703499D",
+        "0x57034F93",
+        "0x5703F1B2",
+        "0x5703FA41",
+        "0x5703FDDA",
+        "0x5704025B",
+        "0x57040BCD"
+      ],
+      "string_xrefs": [
+        "PTKP_CheckOverlap_PTKP_CheckOver",
+        "PTKP_chechOverlap_PTKP_GetChild",
+        "PTKP_CheckOverlap_sub__Unmap_on",
+        "PTKP_CheckOverlap_PTKD_GetFlagMa",
+        "PTK_CheckOverlap_PTK_GetVisible",
+        "PTKP_CheckOverlap_PTKP_ListFree",
+        "PTK_CheckOverlap_PTKP_SetupExpos",
+        "PTKP_CheckOverlap",
+        "PTKP_CheckOverlap_PTKP_GetChild",
+        "PTK_CheckOverlap_PTKP_SetupUnmap"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=581B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5703FDDA",
+      "end_va": "0x5704025B",
+      "name": "FUN_5703fdda",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5703F1B2",
+        "0x5703FDDA"
+      ],
+      "callees": [
+        "0x5703499D",
+        "0x57034F93",
+        "0x5703C143",
+        "0x5703F6C0",
+        "0x5703F77D",
+        "0x5703FDDA",
+        "0x5704025B",
+        "0x5704027C",
+        "0x5704031B",
+        "0x57040BCD"
+      ],
+      "string_xrefs": [
+        "PTKP_SetupExposeDrawFlag_PTK_Get",
+        "PTKP_SetupExposeDrawFlag_PTKD_Is",
+        "PTKP_SetupExposeDrawFlag_add_wid",
+        "PTKP_SetupExposeDrawFlag_clear_w",
+        "PTKP_SetupExposeDrawFlag_PTK_Set",
+        "PTKP_SetupExposeDrawFlag_PTKD_Ge",
+        "PTK_SetupExposeDrawFlag_PTK_GetV",
+        "PTKP_SetupExposeDrawFlag_PTKP_Is",
+        "src_PTKP_DrawManager_c",
+        "PTKP_SetupExposeDrawFlag_PTKP_Ge"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1153B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5704FD48",
+      "end_va": "0x5704FF7F",
+      "name": "FUN_5704fd48",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5704ED98",
+        "0x57050C5D",
+        "0x57051A9F"
+      ],
+      "callees": [
+        "0x5704EEBD",
+        "0x5705191B"
+      ],
+      "string_xrefs": [
+        "src_tim_sbrtn_c",
+        "AUDIO_IC_DATA_INIT_1_4__x__x__x",
+        "tim_audio_sel_set_AUDIO_IC_IN",
+        "AUDIO_IC_DATA_REF_1_4__x__x__x",
+        "tim_audio_sel_set_AUDIO_REFRE",
+        "Channel_Kind_ERROR__pos__x_kind",
+        "Select_DV_pos",
+        "Select_TP_pos",
+        "ERROR__NOT_LINE___d",
+        "AUDIO_IC_DATA_1_4__x__x__x__x"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=567B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x57058172",
+      "end_va": "0x570584CF",
+      "name": "FUN_57058172",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57057546"
+      ],
+      "callees": [
+        "0x5700872C",
+        "0x570552C6",
+        "0x57055500",
+        "0x57055ED4",
+        "0x5705623D",
+        "0x5705677C",
+        "0x57056C41",
+        "0x570576D2",
+        "0x57059588",
+        "0x5705C82B",
+        "0x5705CB3B",
+        "0x5705CCDD"
+      ],
+      "string_xrefs": [
+        "call_AVIN_nowAutoTuning_AV_OFF",
+        "src_jp_tun_task_function_jp_c",
+        "call_AVIN_pre_inputSourceChange",
+        "call_AVIN_inputConditionChange",
+        "FPC_VMUTE2Control_ON____ERR",
+        "<ATP>_TelNo__s",
+        "<ATP>_CMarea__d_hostID__d",
+        "<ATP>_pos__02d_real__02d_disp__0",
+        "<ATP>_pos__02d_real____disp"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=861B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5705D752",
+      "end_va": "0x5705DB40",
+      "name": "FUN_5705d752",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5721DADF",
+        "0x5721E4C7",
+        "0x5721EF6D",
+        "0x57334B55",
+        "0x57334BA2",
+        "0x573F9D4C",
+        "0x5743DFBD",
+        "0x5743E0F8",
+        "0x5743E25C",
+        "0x5743E2F4",
+        "0x5743F461",
+        "0x5754CAED"
+      ],
+      "callees": [
+        "0x5705C410",
+        "0x5705CCDD",
+        "0x5706002C",
+        "0x570623E7",
+        "0x570625F9",
+        "0x5706269D",
+        "0x57062707",
+        "0x570AED07",
+        "0x575C3843",
+        "0x575C38C0",
+        "0x575C8709"
+      ],
+      "string_xrefs": [
+        "src_avin_c",
+        "AVIN__AVIN_ReEncode____i__i",
+        "AVIN__AVIN_ReEncode_same_no_exe",
+        "AVIN__MUTE_ON3_Mute__i_Input__i",
+        "AVIN__IN_REC656_Mute__i_Input",
+        "AVIN__AVIN_AIOF_002E___0x0013",
+        "AVIN__AVIN_AIOF_002E___0x0016",
+        "AVIN__MUTE_ON4_Mute__i_Input__i",
+        "AVIN__IN_ANAorDV_Mute__i_Input"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1006B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x570733CB",
+      "end_va": "0x5707354B",
+      "name": "FUN_570733cb",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57077F91",
+        "0x57078052",
+        "0x57078123",
+        "0x57078391",
+        "0x57078F56",
+        "0x570792A6",
+        "0x57079356",
+        "0x57079562",
+        "0x57079640",
+        "0x570796EA",
+        "0x570797AD",
+        "0x57079A8F"
+      ],
+      "callees": [
+        "0x570715A3",
+        "0x5707365D",
+        "0x570D763D"
+      ],
+      "string_xrefs": [
+        "DCC_Start___call_start",
+        "DecMode___d",
+        "Speed___d",
+        "Start_Play__d",
+        "Start___d",
+        "End___d",
+        "DCC_Start___call_end",
+        "DCC_Start_retry__d",
+        "DCC_Start_fail____d"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=384B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x57099A3E",
+      "end_va": "0x57099C24",
+      "name": "FUN_57099a3e",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57098425",
+        "0x570992BA",
+        "0x570997B7",
+        "0x5709BDFB",
+        "0x5709C72F",
+        "0x5709D9E7",
+        "0x5709E35E",
+        "0x5709EEC5",
+        "0x570E9135"
+      ],
+      "callees": [
+        "0x5708C228",
+        "0x5708C2C7",
+        "0x5708D0DF",
+        "0x5708FFAD",
+        "0x5709037F",
+        "0x57090478",
+        "0x57090492",
+        "0x570904AC",
+        "0x57090679",
+        "0x570A15B6",
+        "0x570A1617",
+        "0x570A38B8"
+      ],
+      "string_xrefs": [
+        "dcr_sub_wait_vpts",
+        "video_rec_src_dcr_seq_add_c",
+        "error",
+        "success",
+        "set_tmout",
+        "get_vpts_still",
+        "get_vpts_in_vobu__movie",
+        "get_vpts_out_of_vobu__movie",
+        "wait_vpts_time_out",
+        "wait_vpts"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=486B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x570B6337",
+      "end_va": "0x570B6383",
+      "name": "FUN_570b6337",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x570B05A6",
+        "0x570ED240"
+      ],
+      "callees": [
+        "0x5709037F"
+      ],
+      "string_xrefs": [
+        "dco_subseq_v_NtscPal",
+        "start",
+        "avout_src_v_dco_vout_subseq_c",
+        "NTSC_PAL_change",
+        "success",
+        "error",
+        "Avdd_com_ChangeTvSysytem",
+        "VOUTMODE",
+        "Avdd_com_VideoCopyManage",
+        "All_CopyRight"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=76B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x570ED240",
+      "end_va": "0x570ED421",
+      "name": "FUN_570ed240",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x570AF8F7",
+        "0x570ED189"
+      ],
+      "callees": [
+        "0x5708FFAD",
+        "0x5709037F",
+        "0x57090478",
+        "0x57090607",
+        "0x570B6337",
+        "0x570B7E82",
+        "0x570B9AAE"
+      ],
+      "string_xrefs": [
+        "dco_subseq_av_select",
+        "dco_seq_a_Select",
+        "All_AnalogQuality",
+        "BackGround_DAC",
+        "avout_src_av_dco_seq_c",
+        "All_CopyRight",
+        "success",
+        "All_DigatalNR",
+        "error",
+        "NTSC_PAL_select"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=481B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5715D85C",
+      "end_va": "0x5715DBEE",
+      "name": "FUN_5715d85c",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5711F221",
+        "0x5711FA80",
+        "0x571233A3",
+        "0x571296B4",
+        "0x57129977",
+        "0x5713C0B1",
+        "0x57144FEE",
+        "0x5714B2E2",
+        "0x5714BDA5",
+        "0x571B9F4D",
+        "0x571BF352",
+        "0x571DF2F8"
+      ],
+      "callees": [
+        "0x5715CA06",
+        "0x5715CBED",
+        "0x5715CD0A"
+      ],
+      "string_xrefs": [
+        "state____x__dec_state____x__enc",
+        "s_BAD_CORE__x",
+        "s_ENCODER_IS_NOT_OPENED_YET_id",
+        "s_BAD_STATE_id____d_state____x",
+        "source_dvr_tool_c",
+        "s_BAD_STATE_id____x__x_____x",
+        "s_TIMEZONE_IS_SETTING_id____x",
+        "s_DECODER_IS_NOT_OPENED_YET_id",
+        "s_WRITE_PROTECT_DISC__x",
+        "s_BAD_ENC_STATE_id____x__x"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=914B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5716FD98",
+      "end_va": "0x57170706",
+      "name": "FUN_5716fd98",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x571233A3",
+        "0x5712433F",
+        "0x5712AFEE",
+        "0x5713C0B1",
+        "0x571671C8",
+        "0x571B6E94",
+        "0x571B9F4D",
+        "0x571BBC17",
+        "0x571CC007",
+        "0x571CDD15",
+        "0x571CE599",
+        "0x571DAE69"
+      ],
+      "callees": [
+        "0x5715CA06",
+        "0x5716CA3B",
+        "0x5716F6AE",
+        "0x5716F8A2",
+        "0x57199839",
+        "0x5719A662",
+        "0x571B4567",
+        "0x571B4615"
+      ],
+      "string_xrefs": [
+        "PL_is_DVR_PP_ST_EMPTY",
+        "PL_can_not_GET_INFO",
+        "PL_is_PB_NG",
+        "PL_can_not_PLAY",
+        "unknown_PP_STATE",
+        "source_dvr_play_c",
+        "PL_is_ED_NG",
+        "PL_can_not_EDIT",
+        "FAIL_hdd_ifo_aquire_ownership",
+        "FAIL_hdd_Get_CELLs"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=2414B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5717D721",
+      "end_va": "0x5717E753",
+      "name": "FUN_5717d721",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x570A0451",
+        "0x570A0AB4",
+        "0x570A1286",
+        "0x570E8353",
+        "0x570E8765",
+        "0x57319C99",
+        "0x5731E595"
+      ],
+      "callees": [
+        "0x5715CA06",
+        "0x5715E625",
+        "0x57199533",
+        "0x57199787",
+        "0x5719A5C6",
+        "0x571AF250",
+        "0x571B4567",
+        "0x571E8354",
+        "0x571E857A",
+        "0x571E9CE2",
+        "0x571EAF5F",
+        "0x5720E73D"
+      ],
+      "string_xrefs": [
+        "DCR_CB_GETATR___x__x__x",
+        "source_dvr_play_cb_c",
+        "FAIL_hdd_ifo_aquire_ownership",
+        "DCR_CB_GetATR_return_DVR_FAIL_IF",
+        "FAIL_hdd_ifo_release_ownership",
+        "DCR_CB_GetATR_return_DVR_BAD_DIS",
+        "DCR_CB_GetStartVOBU_return_DVR_B",
+        "DCR_CB_GetStartVOB_return_DVR_ER",
+        "DCR_CB_GetStartVOB_return_DVR_FA",
+        "DVR_CB_GetStartVOBU_return_DVR_D"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=4146B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x571A8A3A",
+      "end_va": "0x571A915D",
+      "name": "FUN_571a8a3a",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5712C850",
+        "0x57145995",
+        "0x57146234",
+        "0x571B679F",
+        "0x571B7662",
+        "0x571CC007",
+        "0x571CCF24",
+        "0x571CD4E7",
+        "0x571DED93",
+        "0x571E013C",
+        "0x571E0E56",
+        "0x571E0F39"
+      ],
+      "callees": [
+        "0x5715CA06",
+        "0x5715DBEE",
+        "0x57170AC2",
+        "0x57199533",
+        "0x57199787",
+        "0x57199839",
+        "0x5719A5C6",
+        "0x5719A662",
+        "0x571A7F0D",
+        "0x571A8172",
+        "0x571B4567",
+        "0x571B4615"
+      ],
+      "string_xrefs": [
+        "FAIL_hdd_ifo_aquire_ownership",
+        "FAIL_hdd_Get_CELLs",
+        "FAIL_hdd_ifo_release_ownership",
+        "FAIL_dvr_Get_Ci",
+        "source_dvr_pp_c",
+        "FAIL_hdd_State_Open_PG_IFO",
+        "FAIL_hdd_Get_Ci",
+        "FAIL_hdd_State_Close_PG_IFO"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1827B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x571CDD15",
+      "end_va": "0x571CE333",
+      "name": "FUN_571cdd15",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57002974",
+        "0x5701FFFD",
+        "0x5735F450",
+        "0x57366242",
+        "0x57366394",
+        "0x573696C0",
+        "0x5736975A",
+        "0x57369846",
+        "0x573698E2",
+        "0x5736997C",
+        "0x5743D890",
+        "0x5761454D"
+      ],
+      "callees": [
+        "0x5715CA06",
+        "0x5715CBED",
+        "0x5715CD0A",
+        "0x5715E625",
+        "0x5716FD98",
+        "0x57170AC2",
+        "0x57199533",
+        "0x57199787",
+        "0x57199839",
+        "0x571B4567",
+        "0x571B4615",
+        "0x571CE333"
+      ],
+      "string_xrefs": [
+        "GET_STATE___d",
+        "BAD_CORE___d",
+        "source_dvr_core_c",
+        "BAD_PP_pPlayInfo_>CurPoint",
+        "BAD_PP_pPlayInfo_>Start_ppI",
+        "DVR_E_FASTBCK_PLAY",
+        "DVR_E_NORMAL_PLAY",
+        "DVR_E_FASTFOR_PLAY",
+        "DVR_E_SLOWFOR_PLAY",
+        "DVR_E_SLOWBCK_PLAY"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1566B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x571CE333",
+      "end_va": "0x571CE599",
+      "name": "FUN_571ce333",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x571CDD15"
+      ],
+      "callees": [
+        "0x5715CA06",
+        "0x571E9F8E"
+      ],
+      "string_xrefs": [
+        "DVR_E_FASTBCK_PLAY",
+        "DVR_E_NORMAL_PLAY",
+        "DVR_E_FASTFOR_PLAY",
+        "DVR_E_SLOWFOR_PLAY",
+        "DVR_E_SLOWBCK_PLAY",
+        "DVR_E_PAUSE_PLAY",
+        "DVR_E_FASTBCK_STILL",
+        "DVR_E_STILL",
+        "DVR_E_SLIDE",
+        "DVR_E_FASTFOR_STILL"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=614B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x571D2F34",
+      "end_va": "0x571D332D",
+      "name": "FUN_571d2f34",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57188C8E",
+        "0x5718944F",
+        "0x57189CD0",
+        "0x5718DB9A",
+        "0x57190970",
+        "0x57190F13"
+      ],
+      "callees": [
+        "0x5715CA06",
+        "0x5715CBED",
+        "0x5715CD0A",
+        "0x5715E5D1",
+        "0x571D1813",
+        "0x571D192D",
+        "0x571D25AA",
+        "0x571D27E7",
+        "0x571D2C9A",
+        "0x571D2DDB",
+        "0x5722F81D",
+        "0x5722F931"
+      ],
+      "string_xrefs": [
+        "FAIL_VDM_RUpdateVtsIfo____x",
+        "source_dvr_rdvd_c",
+        "NO_PG_PL",
+        "VTSI__m_pgci_ut_sa_0x_x",
+        "VTSI__m_c_adt_sa_0x_x",
+        "VTSI__m_vobu_admap_sa_0x_x",
+        "VTSI__tt_c_adt_sa_0x_x",
+        "VTSI__tt_vobu_admap_sa_0x_x",
+        "FAIL_dvr_dvdv_mk_vtsi_mat",
+        "FAIL_VDM_RGetIfoLocation"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1017B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x571E6A59",
+      "end_va": "0x571E6EFD",
+      "name": "FUN_571e6a59",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5711F0DE",
+        "0x5711FE8F",
+        "0x571514C6",
+        "0x5715A6F1",
+        "0x57188C8E",
+        "0x5718C0BB",
+        "0x5718DB9A",
+        "0x571A5761",
+        "0x571A5A11",
+        "0x571B9F4D",
+        "0x571BD01E",
+        "0x571CAA81"
+      ],
+      "callees": [
+        "0x5715CA06",
+        "0x5715CBED",
+        "0x5715CD0A",
+        "0x571E7769",
+        "0x571E77B4",
+        "0x571E780B",
+        "0x571E78DC",
+        "0x571E7947",
+        "0x572267D9",
+        "0x572268D5",
+        "0x5732408C"
+      ],
+      "string_xrefs": [
+        "dvr_backup____type__x___pg_id__d",
+        "dvrr_backup____pCore____NULL",
+        "dvr_backup____count__d___vobu_co",
+        "dvr_backup____buff_over__vobu",
+        "dvr_backup_____Virtual_Write___d",
+        "dvr_backup____VDM_Seek___d",
+        "VDM_Write___d",
+        "dvr_backup_____Virtual_Write_END",
+        "dvr_backup____VDM_Write___d",
+        "source_dvr_backup_c"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1188B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5721E124",
+      "end_va": "0x5721E4C7",
+      "name": "FUN_5721e124",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x57031AE0",
+        "0x57031B82",
+        "0x5705DF1C",
+        "0x57066CE8",
+        "0x5721EA98",
+        "0x5721EB45",
+        "0x5721EDF5",
+        "0x57225108",
+        "0x57386A41",
+        "0x5760EE6C",
+        "0x5760FA18",
+        "0x5760FBA6"
+      ],
+      "string_xrefs": [
+        "FCORE_MSG_ENC_FCORE_PRGRS_CANCEL",
+        "FCORE_MSG_ENC",
+        "drawFinishCallback",
+        "error__i_in__PTK_RemoveCallback",
+        "errorCallback",
+        "Error_Sampling_Offset_NTSC__i",
+        "Error_Sampling_Offset_PAL__i___i",
+        "ReEnc__Loop__i_Qint__i___08X_Sec",
+        "error__i_in__PTK_AddEventQue",
+        "src_fin_task_main_c"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=931B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5723EF96",
+      "end_va": "0x5723F562",
+      "name": "FUN_5723ef96",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5722A30D",
+        "0x572333DB",
+        "0x572361A7",
+        "0x572365A9",
+        "0x572376C4",
+        "0x5723794C",
+        "0x5723A7BF"
+      ],
+      "callees": [
+        "0x5723C7B7",
+        "0x57241F2B",
+        "0x57242F2D",
+        "0x572435EC",
+        "0x57245815",
+        "0x572458EE",
+        "0x572478D0",
+        "0x5724A6CB",
+        "0x57277D90",
+        "0x572790C5",
+        "0x5732408C"
+      ],
+      "string_xrefs": [
+        "src2_udf_file_c",
+        "DVD_RTAV",
+        "VR_MOVIE_VRO",
+        "VR_STILL_VRO",
+        "VR_AUDIO_VRO",
+        "VR_MANGR_IFO",
+        "VR_MANGR_BUP",
+        "VR_MANGR_NEW",
+        "VR_MANGR_NBP"
+      ],
+      "mmio_xrefs": [
+        "0xC0000000"
+      ],
+      "side_effects": "writes_mmio",
+      "side_effect_reasons": [
+        "references MMIO 0xC0000000"
+      ],
+      "notes": "ghidra size=1484B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x572B0C21",
+      "end_va": "0x572B0E1B",
+      "name": "FUN_572b0c21",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x572B0E1B",
+        "0x572B0F11",
+        "0x572B14D1",
+        "0x572B1577",
+        "0x573AF51B"
+      ],
+      "string_xrefs": [
+        "GEM__RSTR_WRITE__d___ENABLE___F",
+        "GEM__RSTR_WRITE__FILE_IS_NOTHIN",
+        "BGN_ARC",
+        "ARC_RSTR",
+        "END_ARC",
+        "GEM__RSTR_WRITE__SIZE_ERR",
+        "GEM__RSTR_WRITE__BUCKUP_ERR",
+        "GEM__RSTR_WRITE__NFROM_ERR",
+        "GEM__RSTR__WRITE___d",
+        "GEM__RSTR_WRITE__KIND_ERR"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=506B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x572C3FEF",
+      "end_va": "0x572C433D",
+      "name": "FUN_572c3fef",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x572BF6CD",
+        "0x572C5FDF",
+        "0x572C623C"
+      ],
+      "callees": [
+        "0x572C158D",
+        "0x572C344D",
+        "0x572C3A73",
+        "0x572C3D7D",
+        "0x573AF51B"
+      ],
+      "string_xrefs": [
+        "GEM__EPGS___04d__02d__02d__02d",
+        "GEM__EPGS__TCDe____d_RS____d_RN",
+        "GEM__EPGS__EcSndErr____ld_LCI2C",
+        "GEM__EPGS__vbifile____d_DecPro",
+        "GEM__EPGS__ELSEp__d_SIPU__d_Upd",
+        "GEM__EPGS__TCe__d_SSpb__d_SSvn",
+        "GEM__EPGS__CRCe__d_CS1__d_CS2",
+        "GEM__EPGS__inode_freen__d_dirbl",
+        "GEM__EPGS__HID__04X_STRENA__01X",
+        "GEM__EPGS__SIPSize__dbyte_DelSt"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=846B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5736B433",
+      "end_va": "0x5736B74C",
+      "name": "FUN_5736b433",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57387837"
+      ],
+      "callees": [
+        "0x5736BA18",
+        "0x5736BB5C",
+        "0x5736BE59",
+        "0x5736C009",
+        "0x5736C048",
+        "0x5737779F",
+        "0x57386981",
+        "0x573872F8"
+      ],
+      "string_xrefs": [
+        "fmu______PRE_UPDATE_START",
+        "fmu______media___DVD_RAM",
+        "fmu__<deviceinfo>_model____s__o",
+        "fmu__<now>_Drive_Ver____s",
+        "fmu__<now>_Main_Ver____s",
+        "fmu__<now>_Timer_Ver____s",
+        "fmu__Drive_Firm_Read_error",
+        "src_fmupre_pre_update_firm_c",
+        "fmu__no_need_to_update_firm",
+        "fmu______PRE_UPDATE_END"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=793B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5736BA18",
+      "end_va": "0x5736BB5C",
+      "name": "FUN_5736ba18",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5736B433",
+        "0x5736B74C"
+      ],
+      "callees": [
+        "0x5736BE59"
+      ],
+      "string_xrefs": [
+        "fmu__Timer",
+        "fmu__Drive",
+        "fmu__Main",
+        "fmu__Loader_found",
+        "fmu__Miniboot_found",
+        "fmu__Nfrom_user_file_found",
+        "fmu__DeviceInfo_found",
+        "version_up",
+        "version_down",
+        "force"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=324B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5738347A",
+      "end_va": "0x5738362C",
+      "name": "FUN_5738347a",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57382EBA"
+      ],
+      "callees": [
+        "0x5738235E",
+        "0x5738248E",
+        "0x57382AAA",
+        "0x573841A0",
+        "0x573844FC",
+        "0x57384784",
+        "0x573848F7",
+        "0x57384D97",
+        "0x573854E0",
+        "0x573AF51B"
+      ],
+      "string_xrefs": [
+        "SDCD_CMD10_GETCID_send",
+        "SDCD_______CID_DATA",
+        "SDCD__CMD10_GETCID_Eject",
+        "SDCD__CMD10_GETCID_err___d",
+        "SDCD__CMD9_GETCSD_err___d",
+        "SDCD_SD_Clock_SET",
+        "SDCD__CMD7_SELECT_err____d",
+        "SDCD__ACMD51_SEND_SCR_Eject",
+        "SDCD__ACMD13_SD_Status_err__d",
+        "SDCD__Get_SCR_fail_ERROR__d"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=434B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x5738B4F5",
+      "end_va": "0x5738B54D",
+      "name": "FUN_5738b4f5",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x57371FBA",
+        "0x5738DB59",
+        "0x573A2D67"
+      ],
+      "string_xrefs": [
+        "Drive_Debug_MENU",
+        "1__Drive_Cache_Log_Get",
+        "2__Drive_Access_Log_Get",
+        "3__Drive_Mecha_Log_Get__Binary_D",
+        "4__Drive_Border_Mng_Log_Get__Bin",
+        "5__Drive_EEPROM_Read",
+        "6__Drive_Read_Port",
+        "7__Drive_All_Log_Set_NFROM",
+        "8__Read_NFROM__Drive_All_Log",
+        "9__API_IDE_ACS_Log_Clear"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=88B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B334F",
+      "end_va": "0x573B3898",
+      "name": "FUN_573b334f",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x57007883",
+        "0x57052106",
+        "0x5737192B",
+        "0x57372B8B",
+        "0x573B4FEE",
+        "0x573B5535",
+        "0x573E66A1",
+        "0x573E694C",
+        "0x573E72E8",
+        "0x573EC68C",
+        "0x575D56B3"
+      ],
+      "string_xrefs": [
+        "Please_Wait",
+        "NFD_Init",
+        "NFD_Init_Err",
+        "FPC_init",
+        "FPC_GetPowerOnReason_0x_x_0x_x",
+        "PowerOnReason_Change_0x_x",
+        "ITC_init",
+        "ITC_init_success",
+        "Play_on_ExtLink__P_OFF",
+        "No_Power_On_Reason"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1353B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B398A",
+      "end_va": "0x573B3A40",
+      "name": "FUN_573b398a",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570072C3",
+        "0x57007B58",
+        "0x57009135",
+        "0x57052106",
+        "0x57371E58",
+        "0x573B4FEE",
+        "0x575712E5"
+      ],
+      "string_xrefs": [
+        "rsvMode__d",
+        "TIM_Change_Line",
+        "FPC_PON_REBOOT",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=182B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3A41",
+      "end_va": "0x573B3AC1",
+      "name": "FUN_573b3a41",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x573B5069",
+        "0x573E66A1",
+        "0x573E6759"
+      ],
+      "string_xrefs": [
+        "FPC_PON_REBOOT",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=128B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3AC1",
+      "end_va": "0x573B3B54",
+      "name": "FUN_573b3ac1",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x573B4EB8",
+        "0x573B4FEE",
+        "0x573B5069",
+        "0x573E66A1"
+      ],
+      "string_xrefs": [
+        "Imode_timeout_alarm_set",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=147B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3B8A",
+      "end_va": "0x573B3BF7",
+      "name": "FUN_573b3b8a",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x5705C0DA",
+        "0x5722AFF0",
+        "0x5722B64D",
+        "0x572EDB7F",
+        "0x57323ADD",
+        "0x57386370",
+        "0x57387715",
+        "0x573B4288",
+        "0x573B4FEE"
+      ],
+      "string_xrefs": [
+        "Forced_Eject",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=109B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3C26",
+      "end_va": "0x573B3C5B",
+      "name": "FUN_573b3c26",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x573B4F14",
+        "0x573B4FEE",
+        "0x573B5069"
+      ],
+      "string_xrefs": [
+        "FPC_PON_T_CS_REC_FPC_PON_T_EXTLI",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=53B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3D6C",
+      "end_va": "0x573B3DE8",
+      "name": "FUN_573b3d6c",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x57007883",
+        "0x573B4FA4",
+        "0x573B4FEE",
+        "0x573E6759",
+        "0x57441FEA",
+        "0x575D5032"
+      ],
+      "string_xrefs": [
+        "FPC_PON_1394STANDBY",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=124B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3DE8",
+      "end_va": "0x573B3E8E",
+      "name": "FUN_573b3de8",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x5700945B",
+        "0x573B4FEE",
+        "0x573B5069",
+        "0x573E6759"
+      ],
+      "string_xrefs": [
+        "FPC_PON_U_PLAY",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=166B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3E8E",
+      "end_va": "0x573B3F06",
+      "name": "FUN_573b3e8e",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570072C3",
+        "0x570076A2",
+        "0x57371E58",
+        "0x57377866",
+        "0x573B5069"
+      ],
+      "string_xrefs": [
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err",
+        "Drive_Err__>_P_OFF"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=120B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3F24",
+      "end_va": "0x573B3F9C",
+      "name": "FUN_573b3f24",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x573B4FEE",
+        "0x573B5069",
+        "0x573E6759",
+        "0x573E873A"
+      ],
+      "string_xrefs": [
+        "FPC_PON_U_HDD_DVD",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=120B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B3F9C",
+      "end_va": "0x573B401C",
+      "name": "FUN_573b3f9c",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x57007B58",
+        "0x573B4FEE",
+        "0x573B5069",
+        "0x57441FEA"
+      ],
+      "string_xrefs": [
+        "FPC_PON_QUICKBOOT_PFAIL__UI_OFF",
+        "FPC_PON_QUICKBOOT_PFAIL__UI_ON",
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=128B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B4027",
+      "end_va": "0x573B427F",
+      "name": "FUN_573b4027",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x5700755A",
+        "0x570076A2",
+        "0x57007883",
+        "0x57009185",
+        "0x5722B6E2",
+        "0x573B4EB8",
+        "0x573B4FEE",
+        "0x573B5069",
+        "0x573DAD71",
+        "0x573E66A1",
+        "0x573E6759",
+        "0x573EC73D"
+      ],
+      "string_xrefs": [
+        "P_OFF_TIMEOUT_2_minute",
+        "poff_tray_close__fail",
+        "Version_Up_Reboot_TIMEOUT",
+        "Media_Err_P_OFF",
+        "Drive_Temp_Error",
+        "Drive_Temp_Error_P_OFF",
+        "VDM_DrvTemperature__d",
+        "ErrReboot",
+        "Drive_Err",
+        "Drive_Err__>_P_OFF"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=600B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573B4997",
+      "end_va": "0x573B4E17",
+      "name": "FUN_573b4997",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x573B4E8D",
+        "0x573B4FA4"
+      ],
+      "callees": [
+        "0x57007656",
+        "0x57054AF9",
+        "0x57059C4F",
+        "0x5705C0DA",
+        "0x570AE442",
+        "0x5736A9F0",
+        "0x573B4FEE",
+        "0x573E66A1",
+        "0x573E6759",
+        "0x573EAB13",
+        "0x573EC68C",
+        "0x575C81A2"
+      ],
+      "string_xrefs": [
+        "AVOUT_init",
+        "AVOUT_init___success",
+        "AVOUT_init___failed",
+        "DCJ_Init",
+        "DCJ_Init___success",
+        "DCJ_Init___failed",
+        "IIC_init",
+        "IIC_init___success",
+        "IIC_init___failed",
+        "AVIN_init"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1152B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573D8112",
+      "end_va": "0x573D883B",
+      "name": "FUN_573d8112",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x573B581B",
+        "0x573C62C1",
+        "0x5740CFF6",
+        "0x57410164",
+        "0x5751FC7A",
+        "0x5751FCD8",
+        "0x5752D51B",
+        "0x5752D874",
+        "0x5756EC0C",
+        "0x5757727B",
+        "0x575A8692",
+        "0x575A8909"
+      ],
+      "callees": [
+        "0x573D2F27",
+        "0x573D6DE9",
+        "0x573D7EBE",
+        "0x573D97CF",
+        "0x573E8F1B",
+        "0x573E9BE1",
+        "0x573EA0C3",
+        "0x573EC9DE",
+        "0x573F56D5",
+        "0x573F9167",
+        "0x5756FF9D",
+        "0x575C8709"
+      ],
+      "string_xrefs": [
+        "setgui_start__tsk__d",
+        "in_dubbing_R_>HDD___ignore",
+        "setgui_continue__mode__d_tsk__d",
+        "Current_canceled_since_already_c",
+        "set_gui_fg_wait__tsk__d__setgui",
+        "setgui_cancel_multinavi",
+        "setgui_cancel_rsv_or_epg",
+        "setgui_cancel_WAKEUP_STANDBY",
+        "SYS_CNTL_SetGuiMode_task_ID_0x_x",
+        "sys_cntl_gui_mode_changing2"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1833B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573DEF35",
+      "end_va": "0x573DF68B",
+      "name": "FUN_573def35",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x573CDC20",
+        "0x573CDC39",
+        "0x573CDC55",
+        "0x573CDCB0",
+        "0x573CF343",
+        "0x573CFE68",
+        "0x573D134D",
+        "0x573D15BB",
+        "0x573D2B60",
+        "0x573E0678",
+        "0x573FC71F",
+        "0x573FD819"
+      ],
+      "callees": [
+        "0x57031C0C",
+        "0x57031D7C",
+        "0x573D6AFD"
+      ],
+      "string_xrefs": [
+        "sys_cntl_AddKeyAction",
+        "SYS_CNTL_Record",
+        "SYS_CNTL_FRRecord",
+        "SYS_CNTL_Init",
+        "SYS_CNTL_PGNAVIControl",
+        "SYS_CNTL_PlayControl",
+        "SYS_CNTL_PLAYLISTControl",
+        "SYS_CNTL_GuiPlayControl",
+        "SYS_CNTL_Set_RecMode",
+        "SYS_CNTL_EV_sim_CHG_LANG"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1878B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573EC73D",
+      "end_va": "0x573EC9D0",
+      "name": "FUN_573ec73d",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x573B4027",
+        "0x573B43B5",
+        "0x573CDF4B",
+        "0x573DE71F",
+        "0x573EBB61",
+        "0x573EBE38",
+        "0x573EC119",
+        "0x573EC25C",
+        "0x573EC477",
+        "0x573EC68C",
+        "0x573F491C",
+        "0x573FC71F"
+      ],
+      "callees": [
+        "0x5700736A",
+        "0x570075AC",
+        "0x57007883",
+        "0x572AE94C",
+        "0x5737779F",
+        "0x57377866",
+        "0x573E6759",
+        "0x573E6A23",
+        "0x573F1E9A",
+        "0x573FDB6D",
+        "0x575C81FD",
+        "0x575D5FCB"
+      ],
+      "string_xrefs": [
+        "Now_Time__d__d__d__d__d__d",
+        "SysCntl_FPC_PowerOff__d__d__d",
+        "SYS_CNTL_SRAM_TIMERREC_STATUS__d",
+        "reading_system_info_on_EEPROM__x",
+        "FTREC_Terminate",
+        "NFD_Terminate",
+        "LOG_Terminate"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=659B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573ECFED",
+      "end_va": "0x573ED531",
+      "name": "FUN_573ecfed",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x573CF62F",
+        "0x573D0F1D",
+        "0x573EC41E",
+        "0x573ECEA1",
+        "0x573F8BDB",
+        "0x573FBC5C"
+      ],
+      "callees": [
+        "0x570075AC",
+        "0x5702A160",
+        "0x573D6DE9",
+        "0x573E054A",
+        "0x573E66A1",
+        "0x573E6759",
+        "0x573EAB13",
+        "0x573EBBE6",
+        "0x573F1E9A",
+        "0x573F4B50",
+        "0x573F56D5",
+        "0x573FDB6D"
+      ],
+      "string_xrefs": [
+        "Now_State_is_Transition",
+        "Now_MEDIA_RESET_Waitting",
+        "Already_Power_Standby__So_ignor",
+        "Now_Drive_PowerOn_Waitting",
+        "sys_cntl_Standby",
+        "PTKTimerCallbackProc_sys_cntl_e",
+        "sys_cntl_MEDIA_RESET_Wait_State",
+        "VDM_DrvCtrl____d",
+        "FPC_DrivePower_____drive__d__vid",
+        "Power_Standby"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1348B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x573FC71F",
+      "end_va": "0x573FD1E5",
+      "name": "FUN_573fc71f",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x570076A2",
+        "0x573D6B56",
+        "0x573D90A5",
+        "0x573DEF35",
+        "0x573E054A",
+        "0x573E151F",
+        "0x573E6759",
+        "0x573EAB13",
+        "0x573EC73D",
+        "0x573F56D5",
+        "0x573F5835",
+        "0x575A344D"
+      ],
+      "string_xrefs": [
+        "SYS_CNTL_EV_Press_Standby__d",
+        "Now_AM4_00_rebooting",
+        "Now_Sys_media_Reset",
+        "KeyCoode___0x_x",
+        "Start_ServiceMode_for_P_OFF",
+        "Start_Test1Mode_for_P_OFF",
+        "Start_fact_special_for_P_OFF",
+        "src_jp_sys_cntl_keyaction_standb",
+        "Quick_EPG_boot_time____d_ms",
+        "SYS_TUN_callback_wait__d_ms"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=2758B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x57422959",
+      "end_va": "0x57422ADF",
+      "name": "FUN_57422959",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57411B3C"
+      ],
+      "callees": [
+        "0x5700983F",
+        "0x57031C0C",
+        "0x570322A8",
+        "0x572C397F",
+        "0x573DAF03",
+        "0x57414FA0",
+        "0x5741A18D",
+        "0x5741A1EE",
+        "0x5741CC9C",
+        "0x57422AE1",
+        "0x57422B42",
+        "0x575A3626"
+      ],
+      "string_xrefs": [
+        "sys_epg_init",
+        "SYS_EPG_ReceiveEpgserveMessage",
+        "SYS_EPG_ReceiveCmtaskMessage",
+        "SYS_EPG_ReceiveAplMessage",
+        "get_EPG_data",
+        "FPC_CB_ERROR____FPC_SetClockCall",
+        "src_sys_epg_main_c",
+        "SYS_EPG_InitEventHandler",
+        "sys_epg_init_success"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=390B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x574AE02C",
+      "end_va": "0x574AE1AD",
+      "name": "FUN_574ae02c",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57495D7D"
+      ],
+      "callees": [
+        "0x57035337",
+        "0x5703E706",
+        "0x57058B9A",
+        "0x573E66A1",
+        "0x57492E1B",
+        "0x574ADEEF",
+        "0x575A33EA"
+      ],
+      "string_xrefs": [
+        "Extra_Enter_3__>_Line_Select",
+        "TUN_GetPosition___Success",
+        "TUN_GetPosition___Error",
+        "SYS_TUN_ChangeChannel___Success",
+        "SYS_TUN_ChangeChannel___Error",
+        "Extra_Enter_3__>_BS_Decorder_Sel",
+        "Extra_Enter_3_Select_Error__>_BS",
+        "src_sys_init_item_ExtraEnter3Set",
+        "TUN_SetSetting___Success",
+        "TUN_SetSetting___Error"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=385B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x574CA77B",
+      "end_va": "0x574CA972",
+      "name": "FUN_574ca77b",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57495D62",
+        "0x574CAD31"
+      ],
+      "callees": [
+        "0x57035337",
+        "0x5703E706",
+        "0x570AD525",
+        "0x570AE442",
+        "0x573E66A1",
+        "0x57492E1B",
+        "0x574CA461"
+      ],
+      "string_xrefs": [
+        "Connect_TV_Type_>_4_3_Interless_S",
+        "Connect_TV_Type_>_4_3_Progressiv",
+        "Connect_TV_Type_>_16_9_Interless",
+        "Connect_TV_Type_>_16_9_Progressi",
+        "Connect_TV_Type_Select_Error__>_4",
+        "src_sys_init_item_ConnectionTV_c",
+        "AVOUT_V_TvAspect___Success",
+        "AVOUT_V_TvAspect___Error",
+        "AVOUT_PROG_D2mode___Success",
+        "AVOUT_PROG_D2mode___Error"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=503B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x574F5E5E",
+      "end_va": "0x574F6222",
+      "name": "FUN_574f5e5e",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x574F6222",
+        "0x574F629B",
+        "0x574F6329",
+        "0x574F63BC",
+        "0x574F644A",
+        "0x574F64DD",
+        "0x574F6570",
+        "0x574F6603",
+        "0x574F6692",
+        "0x574F6718",
+        "0x574F67AB"
+      ],
+      "callees": [
+        "0x574E172A",
+        "0x574F5B51",
+        "0x574F5B98",
+        "0x574F5BDF",
+        "0x574F5C26",
+        "0x574F5C6D",
+        "0x574F5CB4",
+        "0x574F5CFB",
+        "0x574F5D42",
+        "0x574F5D89",
+        "0x574F5DD0",
+        "0x574F5E17"
+      ],
+      "string_xrefs": [
+        "Deck_Block",
+        "Dubbing_Block_cloneID__d",
+        "Drive_Block_cloneID__d",
+        "Rec_Block_cloneID__d",
+        "Play_Block_cloneID__d",
+        "Edit_Block_cloneID__d",
+        "DiskManage_Block_cloneID__d",
+        "Net_Block_cloneID__d",
+        "StateControl1_Block",
+        "StateControl2_Block_cloneID"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=964B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x575708D8",
+      "end_va": "0x57570D95",
+      "name": "FUN_575708d8",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x573EC25C",
+        "0x5757634B",
+        "0x5757638E",
+        "0x57576826",
+        "0x57576969",
+        "0x575770C8",
+        "0x57577AFE",
+        "0x57577B33",
+        "0x57577B68",
+        "0x5757EB00",
+        "0x5757F217",
+        "0x57581D4C"
+      ],
+      "callees": [
+        "0x5703257F",
+        "0x57055ED4",
+        "0x573E6759",
+        "0x57570830",
+        "0x575728DD",
+        "0x57574973",
+        "0x57575393",
+        "0x57577F36",
+        "0x5757E571",
+        "0x5757EB52",
+        "0x57581730",
+        "0x575C8709"
+      ],
+      "string_xrefs": [
+        ">_SYS_RSV_SetTSet__d__task_id",
+        "src_sys_rsv_api_c",
+        "SYS_RSV_SetTSet__d",
+        "SYS_RSV_SetTSet___it_s_CS_T_SET_a",
+        "it_is_different_tv_sy",
+        "SYS_RSV_SetTSet___ExtLINK_SET",
+        "SetTSet___SYS_RSV_p_off",
+        "SYS_RSV_SetTSet___it_s_T_SET_alr",
+        "SYS_RSV_SetTSet___T_SET___>ON",
+        "SetTSet___immediately_rec_waiti"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=1213B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x57576C40",
+      "end_va": "0x57576EDE",
+      "name": "FUN_57576c40",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x57577A2F"
+      ],
+      "callees": [
+        "0x570072C3",
+        "0x5703257F",
+        "0x575708D8",
+        "0x575733DE",
+        "0x5757356C",
+        "0x57573671",
+        "0x57573C86",
+        "0x57577DCE",
+        "0x57577E27",
+        "0x57581639"
+      ],
+      "string_xrefs": [
+        "FpcCallback___warning__i_m_not_i",
+        "src_sys_rsv_main_c",
+        "FPC_CB_ExecProgramRec___CANCEL",
+        "TRUE____SYS_RSV_force_off",
+        "don_t_P_OFF",
+        "FpcCallback___T_REC_END_request",
+        "COMMAND_TREC_END_OFF_immediately",
+        "FpcCallback___do_not_exec__stan",
+        "FpcCallback___do_not_act__act",
+        "FpcCallback___do_not_exec__disc"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=670B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x57577972",
+      "end_va": "0x57577A09",
+      "name": "FUN_57577972",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [],
+      "callees": [
+        "0x57577DCE",
+        "0x57577E27",
+        "0x57581730",
+        "0x575C85A4"
+      ],
+      "string_xrefs": [
+        "SYS_APP_EXIT_START",
+        "SYS_APP_EXIT_OK",
+        "SYS_RSV_COMMAND_DISP_OFF",
+        "SYS_RSV_COMMAND_FPC_TREC",
+        "SYS_RSV_COMMAND_TREC_END_OFF",
+        "QueEventHandler___illegal_messa",
+        "src_sys_rsv_main_c",
+        "COMMAND_POWEROFF_STANDBY_ExtLink",
+        "SYS_APP_RESET_OK",
+        "Timer_Rec_Prohibition_area_set_s"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=151B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    },
+    {
+      "va": "0x57590875",
+      "end_va": "0x575909CF",
+      "name": "FUN_57590875",
+      "abi": "mn103s_std",
+      "abi_detail": {
+        "params": [],
+        "saved_regs": [],
+        "frame_bytes": null
+      },
+      "ret": "u32",
+      "callers": [
+        "0x5758D87E"
+      ],
+      "callees": [
+        "0x574442E2",
+        "0x5759084B",
+        "0x575923B5"
+      ],
+      "string_xrefs": [
+        "Start_to_PC_CARD_W_R_C_Test",
+        "CARD_TEST",
+        "<<_sys_serv_PCCARD_Test_>>",
+        "Start_SD_Card",
+        "Start_PC_Card",
+        "SD_CARD_TEST______SUCCESS",
+        "SDCD_OK",
+        "PC_CARD_TEST______SUCCESS",
+        "PCCD_OK",
+        "CARD_TEST___WP_ON_Write_ERROR"
+      ],
+      "mmio_xrefs": [],
+      "side_effects": "read_only",
+      "side_effect_reasons": [],
+      "notes": "ghidra size=346B",
+      "evidence_tier": "ghidra_zero_undef_v1"
+    }
+  ]
+}

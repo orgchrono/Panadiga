@@ -42,5 +42,35 @@
       }
     ],
     "notes": "PROG061 MINI (4MB/TOP BOOT) + MAIN3410MS/3500MM (EX78EN, EX88EN)."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "3410MS",
+      "slot_name": "MAIN3410MS",
+      "frm_version_u16": "0x8A69",
+      "base_va": "0x5700_0000",
+      "unpacked_size": 12418636,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX78"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "b8d87e6bec9ccef2207ee940e25ba714f1c7d068e6115becf9d147bf845086aa"
+    },
+    {
+      "build_id": "3500MM",
+      "slot_name": "MAIN3500MM",
+      "frm_version_u16": "0xB9E3",
+      "base_va": "0x5700_0000",
+      "unpacked_size": 12567596,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX88"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "745eda64f2159684070e4174874f2c575cf602568d9e81c838b9bd2cd0d5b009"
+    }
+  ]
 }

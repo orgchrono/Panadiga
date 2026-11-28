@@ -42,5 +42,28 @@
       }
     ],
     "notes": "PROG062 RAW (262144 B, 06/05/10) + MAIN3020PZ (0x5700_0000, M6932EG/PZ-317)."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "3020PZ",
+      "slot_name": "MAIN3020PZ",
+      "frm_version_u16": "0xE1B7",
+      "base_va": "0x5700_0000",
+      "unpacked_size": 12138476,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX80S"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "fmu_devinfo_site": {
+        "name": "fmu_devinfo_3020pz",
+        "description": "3020PZ pre_update_firm <deviceinfo> model + oem beq +5 -> bra +5",
+        "va": "0x5749874C",
+        "expect_hex": "a000c805cc0101f8ba68fbaa902ff196c805ccf300",
+        "replace_hex": "a000ca05cc0101f8ba68fbaa902ff196ca05ccf300"
+      },
+      "unpacked_sha256": "ab5609b5f59438c334415d012a433402106ac56beb6e4718f8edb03d7f7aa834"
+    }
+  ]
 }

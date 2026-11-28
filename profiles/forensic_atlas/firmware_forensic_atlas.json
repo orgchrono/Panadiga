@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "summary": {
-    "mn103s_zero_undef_programs": 53,
-    "fleet_analyzed_programs": 55,
-    "fleet_total_instructions": 75031001,
-    "fleet_total_functions": 1083676,
+    "mn103s_zero_undef_programs": 55,
+    "fleet_analyzed_programs": 57,
+    "fleet_total_instructions": 78273381,
+    "fleet_total_functions": 1130339,
     "doc_functions_indexed": 189,
-    "symbol_index_files": 4,
+    "symbol_index_files": 50,
     "hex_constants_indexed": 160,
     "bitwise_patterns_indexed": 114,
     "headers_and_footers_indexed": 33,
@@ -15,39 +15,39 @@
   "fleet_programs": [
     {
       "program": "/BOOT.BIN",
-      "model_id": "DMR-EH55",
-      "stage_kind": "CORE",
+      "model_id": "UNKNOWN",
+      "stage_kind": "OTHER",
       "sha256": "7c13c72a54c77387f3f7df0ddc213e4800e20b27eecbfd225cbc05a8fc73e377"
     },
     {
-      "program": "/eh55_loader_ver061_256k.bin",
-      "model_id": "DMR-EH55",
-      "stage_kind": "CORE",
-      "sha256": "9f5c448d8879106be5ca3da6d6ac649026d50fbc191251ae0f4a003efca63800"
-    },
-    {
-      "program": "/eh55_frm_PROG061_BOOT.bin",
-      "model_id": "DMR-EH55",
-      "stage_kind": "CORE",
-      "sha256": "c7da9121174fcf4c54f35f5bb1f7b23a3dc0c93ab227158ad4fdd90a1ea24a81"
-    },
-    {
       "program": "/DRV_decomp.bin",
-      "model_id": "DMR-EH55",
-      "stage_kind": "CORE",
+      "model_id": "UNKNOWN",
+      "stage_kind": "OTHER",
       "sha256": "694a4ab8aa29fcc45350dc0712047663602bdee7e4bff313b8ae62b057efd052"
     },
     {
       "program": "/EH55_DRV_S211.bin",
-      "model_id": "DMR-EH55",
-      "stage_kind": "CORE",
+      "model_id": "UNKNOWN",
+      "stage_kind": "OTHER",
       "sha256": "6f2b61ede80ea9e3e9185d3d677813593f3d361446678e437c905a0037060243"
     },
     {
       "program": "/EH55_MAIN_3410PQ.bin",
-      "model_id": "DMR-EH55",
-      "stage_kind": "CORE",
+      "model_id": "UNKNOWN",
+      "stage_kind": "OTHER",
       "sha256": "c3275d39549b68f48db16bc5fd043c6f8a373d4ba416826de09be5c55dc991b1"
+    },
+    {
+      "program": "/eh55_frm_PROG061_BOOT.bin",
+      "model_id": "UNKNOWN",
+      "stage_kind": "OTHER",
+      "sha256": "c7da9121174fcf4c54f35f5bb1f7b23a3dc0c93ab227158ad4fdd90a1ea24a81"
+    },
+    {
+      "program": "/eh55_loader_ver061_256k.bin",
+      "model_id": "UNKNOWN",
+      "stage_kind": "OTHER",
+      "sha256": "9f5c448d8879106be5ca3da6d6ac649026d50fbc191251ae0f4a003efca63800"
     },
     {
       "program": "/DMR-BS850_MAIN3600_kernel_45070b4f.bin",
@@ -114,6 +114,12 @@
       "model_id": "DMR-EH55",
       "stage_kind": "PROG",
       "sha256": "305cc2eebc09bbaa3bb5c5d75c0395eb16831bed4b9f80eafd57b9945e6a762d"
+    },
+    {
+      "program": "/DMR-EH55_PROG027_dd94535f.bin",
+      "model_id": "DMR-EH55",
+      "stage_kind": "PROG",
+      "sha256": "dd94535f2a279889e3074701cf4e895684ca59537a83a5f0f32b8f44eca9b5b9"
     },
     {
       "program": "/DMR-EH55_PROG061_6351dc26.bin",
@@ -210,6 +216,12 @@
       "model_id": "DMR-EH50",
       "stage_kind": "MAIN",
       "sha256": "662d5e71787ec3e6b1ff87248ac69e235d9d80cb819f9dcb7b5e4282ec467a78"
+    },
+    {
+      "program": "/DMR-EH55_MAIN3050UP_206a49a0.bin",
+      "model_id": "DMR-EH55",
+      "stage_kind": "MAIN",
+      "sha256": "206a49a06c6384e84c4281f32504eaf65ca5ae3c7ede601978cc4f209728b9a6"
     },
     {
       "program": "/DMR-EH55_MAIN3410PQ_f5502f29.bin",
@@ -2938,6 +2950,69 @@
   ],
   "symbol_indexes": [
     {
+      "train_id": "eh50_ecb64_frm",
+      "module": "MAIN3360NA",
+      "base_va": "0x57000400",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "eh50_ecb64_frm",
+      "module": "PROG019",
+      "base_va": "0x50030400",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "loader_ver018_xip_main52df6",
+      "module": "EMBEDDED_DRV_2",
+      "base_va": "0x40000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "loader_ver018_xip_main52df6",
+      "module": "EMBEDDED_MAIN_4",
+      "base_va": "0x52DF6000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "loader_ver018_xip_main52df6",
+      "module": "ES35V_IPL_VER018",
+      "base_va": "0x44000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "loader_ver027_toc48_main57",
+      "module": "MAIN3050UP",
+      "base_va": "0x57000000",
+      "total_functions": 220,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "loader_ver027_toc48_main57",
+      "module": "PROG027",
+      "base_va": "0x50400000",
+      "total_functions": 260,
+      "curated_destructive": [
+        {
+          "va": "0x50401F3C",
+          "name": "prog061_nfrom_format",
+          "side_effects": "writes_nor_bgo",
+          "callers": []
+        }
+      ]
+    },
+    {
+      "train_id": "loader_ver061_toc48_main57",
+      "module": "DRV_S211",
+      "base_va": "0x40000000",
+      "total_functions": 180,
+      "curated_destructive": []
+    },
+    {
       "train_id": "loader_ver061_toc48_main57",
       "module": "LOADER_VER061",
       "base_va": "0x44000000",
@@ -2964,6 +3039,13 @@
           ]
         }
       ]
+    },
+    {
+      "train_id": "loader_ver061_toc48_main57",
+      "module": "MAIN3050UP",
+      "base_va": "0x57000000",
+      "total_functions": 220,
+      "curated_destructive": []
     },
     {
       "train_id": "loader_ver061_toc48_main57",
@@ -3116,6 +3198,328 @@
           ]
         }
       ]
+    },
+    {
+      "train_id": "loader_ver063_bootbin",
+      "module": "BOOT_VER063",
+      "base_va": "0x44000000",
+      "total_functions": 200,
+      "curated_destructive": [
+        {
+          "va": "0x4400836F",
+          "name": "bgo_driver_init",
+          "side_effects": "writes_nor_bgo",
+          "callers": [
+            "0x44004B06"
+          ]
+        },
+        {
+          "va": "0x44008634",
+          "name": "nvram_read_8634",
+          "side_effects": "writes_nor_bgo",
+          "callers": [
+            "0x44004B06",
+            "0x44006AE4",
+            "0x44007FA1",
+            "0x4400934F"
+          ]
+        },
+        {
+          "va": "0x4400F5CB",
+          "name": "nvram_read_id",
+          "side_effects": "writes_nvram",
+          "callers": [
+            "0x440041DC",
+            "0x440046E4",
+            "0x44004749",
+            "0x44006454",
+            "0x44006CD9",
+            "0x44007C59",
+            "0x4400BB14",
+            "0x44010DEC"
+          ]
+        }
+      ]
+    },
+    {
+      "train_id": "loader_ver063_bootbin",
+      "module": "MAINBIN",
+      "base_va": "0x57000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog061_mini_4mb_main57",
+      "module": "MAIN3410MS",
+      "base_va": "0x57000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog061_mini_4mb_main57",
+      "module": "MAIN3500MM",
+      "base_va": "0x57000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog061_mini_4mb_main57",
+      "module": "PROG061",
+      "base_va": "0x50400000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "DRV_L104",
+      "base_va": "0x40000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "DRV_S514",
+      "base_va": "0x40000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "MAIN3010YK",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "MAIN3100YA",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "MAIN3100YS",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "MAIN3200YL",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "MAIN3400YH",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "MAIN3400YV",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "MAIN3400YW",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "MAIN3400YX",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog071_toc64_main50622",
+      "module": "PROG071",
+      "base_va": "0x50400000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog201_4mb_main50622",
+      "module": "MAIN3200XC",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog201_4mb_main50622",
+      "module": "MAIN3220YE",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog201_4mb_main50622",
+      "module": "PROG201",
+      "base_va": "0x50400000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog201_4mb_main50622",
+      "module": "PROG202",
+      "base_va": "0x50400000",
+      "total_functions": 55,
+      "curated_destructive": [
+        {
+          "va": "0x50401F3C",
+          "name": "prog061_nfrom_format",
+          "side_effects": "writes_nor_bgo",
+          "callers": []
+        }
+      ]
+    },
+    {
+      "train_id": "prog202_8mb_main50622_ez49v",
+      "module": "MAIN3100Y1",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog202_8mb_main50622_ez49v",
+      "module": "MAIN3200Y1",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog202_8mb_main50622_ez49v",
+      "module": "PROG201",
+      "base_va": "0x50400000",
+      "total_functions": 55,
+      "curated_destructive": [
+        {
+          "va": "0x50401F3C",
+          "name": "prog061_nfrom_format",
+          "side_effects": "writes_nor_bgo",
+          "callers": []
+        }
+      ]
+    },
+    {
+      "train_id": "prog205_4mb_main50622",
+      "module": "MAIN3030YN",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog205_4mb_main50622",
+      "module": "MAIN3240YM",
+      "base_va": "0x50622000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "prog205_4mb_main50622",
+      "module": "PROG205",
+      "base_va": "0x50400000",
+      "total_functions": 55,
+      "curated_destructive": [
+        {
+          "va": "0x50401F3C",
+          "name": "prog061_nfrom_format",
+          "side_effects": "writes_nor_bgo",
+          "callers": []
+        }
+      ]
+    },
+    {
+      "train_id": "toc48_main57_ex80",
+      "module": "MAIN3020PZ",
+      "base_va": "0x57000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "toc48_main57_ex80",
+      "module": "PROG062",
+      "base_va": "0x50400000",
+      "total_functions": 55,
+      "curated_destructive": [
+        {
+          "va": "0x50401F3C",
+          "name": "prog061_nfrom_format",
+          "side_effects": "writes_nor_bgo",
+          "callers": []
+        }
+      ]
+    },
+    {
+      "train_id": "toc64_main57_ex81",
+      "module": "MAIN3410EE",
+      "base_va": "0x57000000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "uniphier_bs850_le2011_nand",
+      "module": "MAIN3600_KERNEL",
+      "base_va": "0x90100000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "uniphier_bs850_le2011_nand",
+      "module": "PROG000",
+      "base_va": "0x50800000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "uniphier_bs880_le2011_nand",
+      "module": "MAIN3410_KERNEL",
+      "base_va": "0x90100000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "uniphier_bs880_le2011_nand",
+      "module": "PROG000",
+      "base_va": "0x50800000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "uniphier_bs885_panasonic_hdr_nand",
+      "module": "MAIN3400_KERNEL",
+      "base_va": "0x90100000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "uniphier_bs885_panasonic_hdr_nand",
+      "module": "PROG000",
+      "base_va": "0x50800000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "uniphier_xw300_le2011_nand",
+      "module": "MAIN3700_KERNEL",
+      "base_va": "0x90100000",
+      "total_functions": 55,
+      "curated_destructive": []
+    },
+    {
+      "train_id": "uniphier_xw300_le2011_nand",
+      "module": "PROG000",
+      "base_va": "0x50800000",
+      "total_functions": 55,
+      "curated_destructive": []
     }
   ],
   "functions": [
@@ -8900,5 +9304,5 @@
       ]
     }
   ],
-  "atlas_sha256": "b2891a0bbd2fddf48d61216423595ff32ce09ef098632ac8bc55ff6124c5054d"
+  "atlas_sha256": "cd9d313be87e2e741ba938cf72b0fb399556a71d6c6540c85c29c1cd9480baae"
 }

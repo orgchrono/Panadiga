@@ -179,10 +179,10 @@ typedef struct digaos_davis_status {
     bool degraded_odd_bypass;
 } digaos_davis_status_t;
 
-/** Assert/release `DAVIS` ATA reset and apply safe bridge wait (`1000 ms` for `CH1` `IDE2SAT2`). */
+/** Assert/release `DAVIS` ATA reset and apply safe bridge wait (`300 ms` for `CH1` `IDE2SAT2`). */
 bool digaos_davis_reset_and_wait_ready(bool is_ch1_sata_bridge, uint32_t *out_waited_ms);
 
-/** Reset and classify `DAVIS` `CH0` (`ODD`, tolerant of `80040904`) or `CH1` (`SATA` `1000 ms`). */
+/** Reset and classify `DAVIS` `CH0` (`ODD`, tolerant of `80040904`) or `CH1` (`SATA` `300 ms`). */
 bool digaos_davis_probe_channel(bool is_ch1_sata_bridge, digaos_davis_status_t *out);
 
 /** Return `true` when non-blank `PROG061 0x504395FC` stamp matches HDD `EXTRHEAD+0x28` checksum. */

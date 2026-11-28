@@ -17,6 +17,117 @@
       ],
       "type": "object"
     },
+    "AvddVerifiedMmioMapSpec": {
+      "additionalProperties": false,
+      "description": "Verified MV3BASE AVDD register MMIO map extracted from MAIN firmware (`0x8980_0400..`).",
+      "properties": {
+        "Avdd_com_SetVdacOut_va": {
+          "type": "string"
+        },
+        "BSIINIT": {
+          "type": "string"
+        },
+        "BURSTLEV": {
+          "type": "string"
+        },
+        "DACOUT1": {
+          "type": "string"
+        },
+        "DACOUT2": {
+          "type": "string"
+        },
+        "DACOUT3": {
+          "type": "string"
+        },
+        "DACOUT4": {
+          "type": "string"
+        },
+        "DACOUT5": {
+          "type": "string"
+        },
+        "INTMASK0": {
+          "type": "string"
+        },
+        "INTMASK1": {
+          "type": "string"
+        },
+        "INTMASK2": {
+          "type": "string"
+        },
+        "INTMASKA": {
+          "type": "string"
+        },
+        "STUPLEVEL0": {
+          "type": "string"
+        },
+        "STUPLEVEL1": {
+          "type": "string"
+        },
+        "STUPLEVEL2": {
+          "type": "string"
+        },
+        "VOUTMODE0": {
+          "type": "string"
+        },
+        "VOUTMODE1": {
+          "type": "string"
+        },
+        "VOUTMODE2": {
+          "type": "string"
+        },
+        "VOUTMODE3": {
+          "type": "string"
+        },
+        "VOUTMODE4": {
+          "type": "string"
+        },
+        "VOUTMODE5": {
+          "type": "string"
+        },
+        "VOUTMODE6": {
+          "type": "string"
+        },
+        "dco_vdac_all_on_table_va": {
+          "type": "string"
+        },
+        "entry_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source_table_va": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_table_va",
+        "entry_count",
+        "INTMASK0",
+        "INTMASK1",
+        "INTMASK2",
+        "BSIINIT",
+        "DACOUT1",
+        "DACOUT2",
+        "DACOUT3",
+        "DACOUT4",
+        "DACOUT5",
+        "STUPLEVEL0",
+        "STUPLEVEL1",
+        "STUPLEVEL2",
+        "VOUTMODE0",
+        "VOUTMODE1",
+        "VOUTMODE2",
+        "VOUTMODE3",
+        "VOUTMODE4",
+        "VOUTMODE5",
+        "VOUTMODE6",
+        "BURSTLEV",
+        "INTMASKA",
+        "Avdd_com_SetVdacOut_va",
+        "dco_vdac_all_on_table_va"
+      ],
+      "type": "object"
+    },
     "BinaryPatchSiteSpec": {
       "additionalProperties": false,
       "description": "Single fail-closed machine-code patch site inside a firmware image (`VA`, expected bytes, replacement).",
@@ -467,6 +578,16 @@
       "additionalProperties": false,
       "description": "Firmware build/train profile independent of silicon ISA (`loader_ver061`, `loader_ver018`, `prog071`, etc.).",
       "properties": {
+        "avdd_mv3base_verified_mmio_map": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AvddVerifiedMmioMapSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "bgo_native_spec": {
           "anyOf": [
             {
@@ -584,6 +705,16 @@
           },
           "type": "array"
         },
+        "nor_crypto_anchors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NorCryptoAnchorsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "nor_loader_sata_bridge_reset_spec": {
           "anyOf": [
             {
@@ -598,6 +729,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/PanaRebuildRecipe"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prog_bgo_unbrick_spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProgBgoUnbrickSpec"
             },
             {
               "type": "null"
@@ -852,6 +993,12 @@
           ]
         },
         "rebuilt_dvd_frm_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rebuilt_release": {
           "type": [
             "string",
             "null"
@@ -1273,6 +1420,16 @@
             "null"
           ]
         },
+        "fmu_devinfo_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BinaryPatchSiteSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "frm_version_u16": {
           "type": "string"
         },
@@ -1538,6 +1695,63 @@
       ],
       "type": "object"
     },
+    "NorCryptoAnchorsSpec": {
+      "additionalProperties": false,
+      "description": "NOR flash Feistel-64 / S-box / key-schedule cryptographic anchors for a bootloader train.",
+      "properties": {
+        "encrypt_fn_nor_offset": {
+          "type": "string"
+        },
+        "f_func_nor_offset": {
+          "type": "string"
+        },
+        "feistel_key_id": {
+          "type": "string"
+        },
+        "feistel_key_u64": {
+          "type": "string"
+        },
+        "key_material_nor_offset": {
+          "type": "string"
+        },
+        "keysched_fn_nor_offset": {
+          "type": "string"
+        },
+        "keysched_iv_hex": {
+          "type": "string"
+        },
+        "keysched_iv_nor_offset": {
+          "type": "string"
+        },
+        "sbox_256b_nor_offset": {
+          "type": "string"
+        },
+        "sbox_256b_va": {
+          "type": "string"
+        },
+        "sbox_xref_nor_offset": {
+          "type": "string"
+        },
+        "verified_full_roundtrip_sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sbox_256b_nor_offset",
+        "sbox_256b_va",
+        "sbox_xref_nor_offset",
+        "keysched_fn_nor_offset",
+        "encrypt_fn_nor_offset",
+        "f_func_nor_offset",
+        "keysched_iv_nor_offset",
+        "keysched_iv_hex",
+        "key_material_nor_offset",
+        "feistel_key_id",
+        "feistel_key_u64",
+        "verified_full_roundtrip_sha256"
+      ],
+      "type": "object"
+    },
     "NorFromSdTrapBypassSpec": {
       "additionalProperties": false,
       "description": "Declarative bypass site skipping an unconditional `Nor-FROM + SD -> FVU` branch inside HDD autoboot.",
@@ -1613,6 +1827,12 @@
           "type": "integer"
         },
         "nor_dump_repaired_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nor_sata300ms_sha256": {
           "type": [
             "string",
             "null"
@@ -1981,6 +2201,53 @@
         "hi_ram_ranges",
         "hi_ram_relocs",
         "byte_patches"
+      ],
+      "type": "object"
+    },
+    "ProgBgoUnbrickSpec": {
+      "additionalProperties": false,
+      "description": "Declarative SSOT specification for `PROG` BGO unbrick checks, orphan formatter, and `PANAMON1` hook.",
+      "properties": {
+        "base_va": {
+          "type": "string"
+        },
+        "bgo_fail_hook_autoformat_site": {
+          "$ref": "#/$defs/BinaryPatchSiteSpec"
+        },
+        "bgo_fail_hook_monitor_site": {
+          "$ref": "#/$defs/BinaryPatchSiteSpec"
+        },
+        "bgo_init_call_site": {
+          "$ref": "#/$defs/BinaryPatchSiteSpec"
+        },
+        "bgo_sum_site": {
+          "$ref": "#/$defs/BinaryPatchSiteSpec"
+        },
+        "devinfo_site": {
+          "$ref": "#/$defs/BinaryPatchSiteSpec"
+        },
+        "expected_size": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nfrom_format_va": {
+          "type": "string"
+        },
+        "panamon1_entry_va": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_va",
+        "expected_size",
+        "nfrom_format_va",
+        "panamon1_entry_va",
+        "bgo_sum_site",
+        "devinfo_site",
+        "bgo_init_call_site",
+        "bgo_fail_hook_autoformat_site",
+        "bgo_fail_hook_monitor_site"
       ],
       "type": "object"
     },

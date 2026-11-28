@@ -42,5 +42,35 @@
       }
     ],
     "notes": "PROG205 (4MB/TOP BOOT) + MAIN3030YN/3240YM @ 0x50622000 (EX84C, EX93C, EX86/EX99VEB)."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "3030YN",
+      "slot_name": "MAIN3030YN",
+      "frm_version_u16": "0xFEEC",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 14299116,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX84C"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "baf40d787e82a043b7e720ad59f6cf84662580112c0b1e3647984127aa06477c"
+    },
+    {
+      "build_id": "3240YM",
+      "slot_name": "MAIN3240YM",
+      "frm_version_u16": "0xA50B",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 14906028,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX93"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "19340bee7f59f702fc7da50f583e4a7b1f28dc2305fe7d09c68c47e4fa3afc1c"
+    }
+  ]
 }

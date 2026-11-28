@@ -8,25 +8,42 @@ use crate::crypto::{FrmContainerMode, FrmPackModule, decrypt_and_parse_frm_toc, 
 
 #[test]
 fn region_compat_main_bypass_and_restore_work_atomically() {
-    let mut m3410 = vec![0u8; EXPECTED_MAIN_3410PQ_SIZE];
-    m3410[OFF_FMU_DEVINFO_3410PQ..OFF_FMU_DEVINFO_3410PQ + 21]
-        .copy_from_slice(&ORIG_FMU_DEVINFO_3410PQ);
-    assert_eq!(inspect_main_region_compat(&m3410).unwrap().state, "FACTORY");
-    let patched =
-        patch_main_region_compat_in_place(&mut m3410, RegionCompatMode::BypassModelAndOem).unwrap();
-    assert_eq!(patched.build_profile, "3410PQ");
-    assert_eq!(patched.state, "BYPASS_MODEL_AND_OEM");
-    let restored =
-        patch_main_region_compat_in_place(&mut m3410, RegionCompatMode::FactoryStrict).unwrap();
-    assert_eq!(restored.state, "FACTORY");
-
-    let mut m3060 = vec![0u8; EXPECTED_MAIN_3060NP_SIZE];
-    m3060[OFF_FMU_DEVINFO_3060NP..OFF_FMU_DEVINFO_3060NP + 21]
-        .copy_from_slice(&ORIG_FMU_DEVINFO_3060NP);
-    let p2 =
-        patch_main_region_compat_in_place(&mut m3060, RegionCompatMode::BypassModelAndOem).unwrap();
-    assert_eq!(p2.build_profile, "3060NP");
-    assert_eq!(p2.state, "BYPASS_MODEL_AND_OEM");
+    for (build_id, size, off, orig, expected_patched) in [
+        (
+            "3410PQ",
+            EXPECTED_MAIN_3410PQ_SIZE,
+            OFF_FMU_DEVINFO_3410PQ,
+            ORIG_FMU_DEVINFO_3410PQ,
+            PATCH_FMU_DEVINFO_3410PQ,
+        ),
+        (
+            "3060NP",
+            EXPECTED_MAIN_3060NP_SIZE,
+            OFF_FMU_DEVINFO_3060NP,
+            ORIG_FMU_DEVINFO_3060NP,
+            PATCH_FMU_DEVINFO_3060NP,
+        ),
+        (
+            "3050UP",
+            EXPECTED_MAIN_3050UP_SIZE,
+            OFF_FMU_DEVINFO_3050UP,
+            ORIG_FMU_DEVINFO_3050UP,
+            PATCH_FMU_DEVINFO_3050UP,
+        ),
+    ] {
+        let mut buf = vec![0u8; size];
+        buf[off..off + orig.len()].copy_from_slice(&orig);
+        assert_eq!(inspect_main_region_compat(&buf).unwrap().state, "FACTORY");
+        let patched =
+            patch_main_region_compat_in_place(&mut buf, RegionCompatMode::BypassModelAndOem)
+                .unwrap();
+        assert_eq!(patched.build_profile, build_id);
+        assert_eq!(patched.state, "BYPASS_MODEL_AND_OEM");
+        assert_eq!(&buf[off..off + expected_patched.len()], &expected_patched);
+        let restored =
+            patch_main_region_compat_in_place(&mut buf, RegionCompatMode::FactoryStrict).unwrap();
+        assert_eq!(restored.state, "FACTORY");
+    }
 }
 
 #[test]
@@ -661,4 +678,53 @@ fn m6930lb_ssot_localization_executes_cleanly_in_mn103vm_and_roundtrips() {
                 .unwrap();
         assert_eq!(p.overall_state, "M6930LB_BRAZIL");
     }
+}
+
+#[test]
+fn localization_3050up_profiles_roundtrip_atomically() {
+    use crate::constants::AM34_MAIN_BASE_VA;
+    use crate::re::ssot_patches::find_main_build_by_size;
+
+    let (train_3050, build_3050) = find_main_build_by_size(EXPECTED_MAIN_3050UP_SIZE).unwrap();
+    assert_eq!(train_3050.id, "loader_ver061_toc48_main57");
+    assert_eq!(build_3050.region_localization_sites.len(), 39);
+    let mut main_3050 = vec![0xA5u8; EXPECTED_MAIN_3050UP_SIZE];
+    for site in &build_3050.region_localization_sites {
+        let expect_bytes = hex::decode(&site.expect_hex).unwrap();
+        let off = (site.va - AM34_MAIN_BASE_VA) as usize;
+        main_3050[off..off + expect_bytes.len()].copy_from_slice(&expect_bytes);
+    }
+    let orig_sha = inspect_main_localization_for_tv_profile(&main_3050, Some("ntsc-m"))
+        .unwrap()
+        .sha256;
+
+    let mut shas = std::collections::HashSet::new();
+    for (tv_profile, expected_count) in [
+        ("pal", 36usize),
+        ("ntsc-j", 37),
+        ("ntsc-m", 37),
+        ("pal-m", 39),
+    ] {
+        let mut work = main_3050.clone();
+        let applied = patch_main_localization_for_tv_profile_in_place(
+            &mut work,
+            LocalizationPatchMode::M6930LbBrazil,
+            Some(tv_profile),
+        )
+        .unwrap();
+        assert_eq!(applied.build_profile, "3050UP");
+        assert_eq!(applied.site_count, expected_count);
+        assert_eq!(applied.overall_state, "M6930LB_BRAZIL");
+        shas.insert(applied.sha256.clone());
+
+        let restored = patch_main_localization_for_tv_profile_in_place(
+            &mut work,
+            LocalizationPatchMode::FactoryOriginal,
+            Some(tv_profile),
+        )
+        .unwrap();
+        assert_eq!(restored.overall_state, "FACTORY");
+        assert_eq!(restored.sha256, orig_sha);
+    }
+    assert_eq!(shas.len(), 3);
 }

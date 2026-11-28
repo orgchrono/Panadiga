@@ -226,6 +226,7 @@ fn sample_bundle() -> ProfilesBundle {
                 rebuilt_sd_frm_sha256: None,
                 rebuilt_sd_frm_bytes: None,
                 rebuilt_dvd_frm_sha256: None,
+                rebuilt_release: None,
             }),
             prog_load_va: Some(0x5040_0000),
             main_load_va: Some(0x5700_0000),
@@ -238,10 +239,13 @@ fn sample_bundle() -> ProfilesBundle {
             pana_rebuild_recipe: None,
             bgo_retarget_spec: None,
             bgo_native_spec: None,
+            prog_bgo_unbrick_spec: None,
             prog_sata_bridge_reset_spec: None,
             nor_loader_sata_bridge_reset_spec: None,
             hdd_autoboot_spec: None,
             main_builds: Vec::new(),
+            nor_crypto_anchors: None,
+            avdd_mv3base_verified_mmio_map: None,
             evidence: ev(EvidenceTier::BenchVerified, "bench"),
         },
     );
@@ -923,6 +927,7 @@ fn universal_patch_hdd_autoboot_and_main_build_specs_enforce_bounds_ipl_and_geom
             bss_uncached_end_orig: 0x934E_0000,
             cave_va: 0x5700_0400,
         }),
+        fmu_devinfo_site: None,
         sata_bridge_reset_spec: None,
         av_passthrough_sites: Vec::new(),
         region_localization_sites: Vec::new(),
@@ -1224,4 +1229,81 @@ fn promote_and_review_proposal_verify_real_on_disk_sha256_and_ledger() {
     );
 
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn real_ver061_train_exposes_eh55lb_crypto_anchors_avdd_map_and_39_3050up_sites() {
+    let profiles_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../profiles");
+    let bundle = load_bundle_from_dir(&profiles_dir).expect("load real profiles");
+    let rep = validate_bundle(&bundle);
+    assert!(rep.valid, "real profiles invalid: {:?}", rep.errors);
+
+    let train = bundle
+        .firmware_trains
+        .get("loader_ver061_toc48_main57")
+        .expect("loader_ver061_toc48_main57 train");
+    let frm = train.frm.as_ref().expect("frm");
+    assert_eq!(frm.rebuilt_release.as_deref(), Some("dmr-eh55lb"));
+    let nor_spec = train
+        .nor_loader_sata_bridge_reset_spec
+        .as_ref()
+        .expect("nor_loader_sata_bridge_reset_spec");
+    assert_eq!(
+        nor_spec.nor_sata300ms_sha256.as_deref(),
+        Some("ddc4ec8772721f4c9af3f5e0c691d5d3fc0302d09e76c11b111af07aeae4cfc7")
+    );
+    let anchors = train
+        .nor_crypto_anchors
+        .as_ref()
+        .expect("nor_crypto_anchors");
+    assert_eq!(anchors.sbox_256b_nor_offset, 0x03_2580);
+    assert_eq!(anchors.feistel_key_id, "old_df72");
+
+    let avdd = train
+        .avdd_mv3base_verified_mmio_map
+        .as_ref()
+        .expect("avdd_mv3base_verified_mmio_map");
+    assert_eq!(avdd.dacout1, 0x8980_0558);
+    assert_eq!(avdd.intmask1, 0x8980_0404);
+    assert_ne!(avdd.dacout1, avdd.intmask1);
+
+    let build_3050 = train
+        .main_builds
+        .iter()
+        .find(|b| b.slot_name == "MAIN3050UP")
+        .expect("MAIN3050UP build");
+    assert!(build_3050.av_passthrough_sites.is_empty());
+    assert_eq!(build_3050.region_localization_sites.len(), 49);
+}
+
+#[test]
+fn addr_span_prevents_u32_wraparound_and_validates_map_schemas() {
+    use crate::AddrSpan;
+
+    let wrap = AddrSpan::from_base_len_u32(0xFFFF_FFF0, 0x20);
+    assert_eq!(wrap.lo(), 0xFFFF_FFF0);
+    assert_eq!(wrap.hi(), 0x1_0000_0010);
+    assert!(wrap.contains_addr(0xFFFF_FFFF));
+    assert!(!wrap.contains_addr(0x0000_0000));
+
+    let ipl = AddrSpan::from_base_len_u32(0x8000_0000, 0x0004_0000);
+    assert!(ipl.contains_addr(0x8003_FFFF));
+    assert!(!ipl.contains_addr(0x8004_0000));
+    let empty_zero = AddrSpan::from_base_len_u32(0x8000_0000, 0);
+    assert!(empty_zero.is_empty());
+    assert!(AddrSpan::from_range(0x8000_1000, 0x8000_0000).is_none());
+    assert!(!ipl.contains_span(empty_zero));
+    assert!(ipl.contains_span(AddrSpan::from_base_len_u32(0x8000_0000, 0x1000)));
+
+    let schemas = crate::generate_all_schemas();
+    let names: std::collections::HashSet<&str> = schemas.iter().map(|(n, _)| *n).collect();
+    for expected in [
+        "digaos_config.schema.json",
+        "geometry_and_binary_traps.schema.json",
+        "firmware_symbol_index.schema.json",
+        "firmware_forensic_atlas.schema.json",
+        "ghidra_binary_maps.schema.json",
+    ] {
+        assert!(names.contains(expected), "missing schema {expected}");
+    }
 }

@@ -71,6 +71,8 @@ pub struct NorLoaderSataBridgeResetSpec {
     #[schemars(with = "String")]
     pub sleep_callee_va: u32,
     pub site: BinaryPatchSiteSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nor_sata300ms_sha256: Option<String>,
 }
 
 /// Declarative bypass site skipping an unconditional `Nor-FROM + SD -> FVU` branch inside HDD autoboot.
@@ -291,6 +293,8 @@ pub struct MainBuildSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bgo_retarget_anchors: Option<MainBgoRetargetAnchors>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fmu_devinfo_site: Option<BinaryPatchSiteSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sata_bridge_reset_spec: Option<SataBridgeResetSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub av_passthrough_sites: Vec<BinaryPatchSiteSpec>,
@@ -303,4 +307,25 @@ pub struct MainBuildSpec {
     #[serde(default, skip_serializing_if = "Option::is_none", with = "opt_hex_u32")]
     #[schemars(with = "Option<String>")]
     pub patched_adler32_stride16: Option<u32>,
+}
+
+/// Declarative SSOT specification for `PROG` BGO unbrick checks, orphan formatter, and `PANAMON1` hook.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProgBgoUnbrickSpec {
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub base_va: u32,
+    pub expected_size: u32,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub nfrom_format_va: u32,
+    #[serde(with = "hex_u32")]
+    #[schemars(with = "String")]
+    pub panamon1_entry_va: u32,
+    pub bgo_sum_site: BinaryPatchSiteSpec,
+    pub devinfo_site: BinaryPatchSiteSpec,
+    pub bgo_init_call_site: BinaryPatchSiteSpec,
+    pub bgo_fail_hook_autoformat_site: BinaryPatchSiteSpec,
+    pub bgo_fail_hook_monitor_site: BinaryPatchSiteSpec,
 }

@@ -35,7 +35,7 @@
    heartbeat frame (`[0x8A, 0x02, 0x00, 0xFF, ..., 0x30]`) before ~44 s elapses so standby MCU
    `IC7501` does not pull down the main SMPS rails.
 4. **SATA Bridge Post-Reset Margin:** `DAVIS` CH1 (`0x8900_0C00`) uses an active-HIGH reset and
-   waits `1000 ms` (`DIGAOS_SATA_BRIDGE_WAIT_MS`) before `BSY`/`DRDY` polling behind `IDE2SAT2`.
+   waits `300 ms` (`DIGAOS_SATA_BRIDGE_WAIT_MS`) before `BSY`/`DRDY` polling behind `IDE2SAT2`.
 5. **Multi-SoC Fail-Closed HAL (`UNVERIFIED_MMIO`):** Executable bring-up runs on verified
    primary `mn10300_am34` (`MN2DS0009` / `DMR-EH55`). Extensible schema targets (`mn10300_am33_2`,
    `arm_cortex_a9_uniphier`, `arm64_cortex_a53_uniphier`, `sparc_v8_domino`) compile cleanly into
@@ -50,7 +50,7 @@
 
 Driven by non-blocking `SC0` RX polling (`SC0STR 0xD400_200C & 0x0010` -> `SC0RXB 0xD400_2009`) in `digaos_shell_poll_once()`:
 
-- **Core & SSOT:** `help`, `status`, `bootmap`, `fpc`, `wdt`, `sata`, `odd`, `vfd <7ch>`, `ssot`, `menus`, `themes`, `power`, `targets`
+- **Core & SSOT:** `help`, `root`, `tui`, `vhs`, `status`, `bootmap`, `fpc`, `wdt`, `sata`, `odd`, `vfd <7ch>`, `ssot`, `menus`, `themes`, `power`, `targets`
 - **Read-Only Hardware Triage & Bus Peek/Poke:** `sd`, `bgo`, `peek <addr>`, `poke16 <addr> <u16>`, `poke32 <addr> <u32>`
 - **Video & TBC (Auto-`IC3001` `0x90`/`0x92` -> `0x94` -> `GPIO_M6930LB`, Real Silicon `DACOUT1` `0x0DDF`/`0x8D00`, `480i`/`576i`):** `ntsc`, `palm`, `pal`, `secam`, `tbc on`, `tbc off`, `video br`, `video ec`, `video gpio`, `video probe`, `video status`, `dac on`, `dac off`, `colorbar on`, `colorbar off`
 - **Full-Storage Auto-Provisioner:** `provision`

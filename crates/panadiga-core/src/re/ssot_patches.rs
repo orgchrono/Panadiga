@@ -19,22 +19,41 @@ use super::patch_spec::{PatchApplyAction, PatchSpec, apply_patch_specs_in_place}
 use super::sata_bridge_fix::{SataBridgeResetFixMode, SataBridgeResetSiteStatus, inspect_site};
 use super::sata_hdd_autoboot::HddAutobootTrainSpec;
 
-/// Resolves the firmware train + `MainBuildSpec` matching an unpacked `MAIN` byte length.
-#[must_use]
-pub fn find_main_build_by_size(
-    size: usize,
+fn main_build_priority<'a>(
+    train: &'a FirmwareTrainProfile,
+    build: &'a MainBuildSpec,
+) -> (usize, usize, bool, &'a str) {
+    (
+        build.region_localization_sites.len(),
+        build.av_passthrough_sites.len(),
+        train.hdd_autoboot_spec.is_some(),
+        train.id.as_str(),
+    )
+}
+
+fn find_main_build_matching(
+    predicate: impl Fn(&MainBuildSpec) -> bool,
 ) -> Option<(&'static FirmwareTrainProfile, &'static MainBuildSpec)> {
     HardwareProfileRegistry::builtin()
         .bundle()
         .firmware_trains
         .values()
-        .find_map(|train| {
+        .flat_map(|train| {
             train
                 .main_builds
                 .iter()
-                .find(|build| build.unpacked_size as usize == size)
-                .map(|build| (train, build))
+                .filter(|build| predicate(build))
+                .map(move |build| (train, build))
         })
+        .max_by_key(|(train, build)| main_build_priority(train, build))
+}
+
+/// Resolves the firmware train + `MainBuildSpec` matching an unpacked `MAIN` byte length.
+#[must_use]
+pub fn find_main_build_by_size(
+    size: usize,
+) -> Option<(&'static FirmwareTrainProfile, &'static MainBuildSpec)> {
+    find_main_build_matching(|build| build.unpacked_size as usize == size)
 }
 
 /// Resolves the firmware train + `MainBuildSpec` matching a `MAIN` build ID (case-insensitive).
@@ -43,17 +62,7 @@ pub fn find_main_build_by_id(
     build_id: &str,
 ) -> Option<(&'static FirmwareTrainProfile, &'static MainBuildSpec)> {
     let key = build_id.trim();
-    HardwareProfileRegistry::builtin()
-        .bundle()
-        .firmware_trains
-        .values()
-        .find_map(|train| {
-            train
-                .main_builds
-                .iter()
-                .find(|build| build.build_id.eq_ignore_ascii_case(key))
-                .map(|build| (train, build))
-        })
+    find_main_build_matching(|build| build.build_id.eq_ignore_ascii_case(key))
 }
 
 /// Resolves the SSOT `PROG` SATA-bridge reset spec by bootloader profile key (`ver061`, etc.).

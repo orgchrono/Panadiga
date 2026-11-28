@@ -32,5 +32,28 @@
         "sha256": "0969f2580ad30b98027271a8e3947f5a6ae1c02dec06462b87ce1057a7a1bcf9"
       }
     ]
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "ES35V_MAIN",
+      "slot_name": "MAIN",
+      "frm_version_u16": "0x0000",
+      "base_va": "0x52DF_6000",
+      "unpacked_size": 6739752,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-ES35V"
+      ],
+      "native_bgo_geometry_id": "BGO_15SEC_8MB_0X84700000",
+      "native_bgo_flash_base_va": "0x8470_0000",
+      "fmu_devinfo_site": {
+        "name": "fmu_devinfo_es35v_main",
+        "description": "ES35V_MAIN pre_update_firm <deviceinfo> model + oem beq +5 -> bra +5",
+        "va": "0x531526E8",
+        "expect_hex": "a000c805cc1a01f8ba78fbaa9033f196c805cc0c01",
+        "replace_hex": "a000ca05cc1a01f8ba78fbaa9033f196ca05cc0c01"
+      },
+      "unpacked_sha256": "841a5419506e995a31d0a3ef6583051a4f46500a5dda834c70edabbfd07732c1"
+    }
+  ]
 }

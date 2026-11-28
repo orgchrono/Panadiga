@@ -60,5 +60,21 @@
       }
     ],
     "notes": "DVDRAM.7z BOOT.BIN (262144 B, 0x4400_0000), DRV.BIN (0x9020_2000, MATSHITA R6-MV4), MAIN.BIN (0x5700_0000, MN2DS0019, EH58EE)."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "EH58_MAIN",
+      "slot_name": "MAIN",
+      "frm_version_u16": "0x0000",
+      "base_va": "0x5700_0000",
+      "unpacked_size": 13131164,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EH58"
+      ],
+      "native_bgo_geometry_id": "BGO_31SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "a7009bcfd97ea38692f94f9479fa92829973487f3f73c56c79bee049b8bc3c44"
+    }
+  ]
 }

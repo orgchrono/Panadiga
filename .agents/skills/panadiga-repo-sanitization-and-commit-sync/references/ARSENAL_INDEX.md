@@ -1,7 +1,7 @@
 # Panadiga Auto-Generated Tool Arsenal Index
 
 > Gerado deterministicamente por `python scripts/generate_tool_arsenal.py --write`. Verifique deriva com `--check`.
-> **Arsenal Fingerprint (`SHA-256`):** `8f41cb2eea5c265825bc7fd0f8f2fbfaf297988485857075c9a723f49a776261`
+> **Arsenal Fingerprint (`SHA-256`):** `f67b91fc1e7b5a2898b571e969317107cc79336c1ba9103888980dd260d46b40`
 
 ## 1. Resumo Quantitativo
 
@@ -16,7 +16,7 @@
 | Comandos Sonda `PicoFW` (`P7501`) | 80 | `crates/panadiga-core/src/ssot/hardware_catalog.json` |
 | Codecs C11 `PicoFW` | 24 | `firmware/picofw/**/*codec*.c` |
 | Módulos `DigaOS` | 15 | `firmware/digaos/` |
-| Comandos Shell `DigaOS` | 34 | `firmware/digaos/kernel/digaos_main.c` |
+| Comandos Shell `DigaOS` | 37 | `firmware/digaos/kernel/digaos_main.c` |
 | Scripts Python Operacionais | 55 | `scripts/**/*.py` |
 | Scripts Ghidra Jython | 9 | `tools/ghidra/*.py` |
 | Skills `.agents/skills/` | 29 | `.agents/skills/*/SKILL.md` |
@@ -143,4 +143,4 @@
 
 - **Codecs C11 PicoFW:** `firmware/picofw/diag/picofw_boottrace_codec.c`, `firmware/picofw/diag/picofw_hotplug_codec.c`, `firmware/picofw/diag/picofw_i2c_codec.c`, `firmware/picofw/diag/picofw_identify_codec.c`, `firmware/picofw/diag/picofw_ir_codec.c`, `firmware/picofw/diag/picofw_jigsweep_codec.c`, `firmware/picofw/diag/picofw_mmio_snapshot_codec.c`, `firmware/picofw/diag/picofw_piologic_codec.c`, `firmware/picofw/diag/picofw_pwrosc_codec.c`, `firmware/picofw/diag/picofw_sds_codec.c`, `firmware/picofw/diag/picofw_serv_macro_codec.c`, `firmware/picofw/diag/picofw_tbus_codec.c`, `firmware/picofw/flash/picofw_blackbox_codec.c`, `firmware/picofw/flash/picofw_fast_stream_codec.c`, `firmware/picofw/flash/picofw_job_codec.c`, `firmware/picofw/flash/picofw_normap_codec.c`, `firmware/picofw/flash/picofw_probe_cfg_codec.c`, `firmware/picofw/flash/picofw_vault_codec.c`, `firmware/picofw/gdb/gdb_rsp_codec.c`, `firmware/picofw/uart/picofw_diag_watch_codec.c`, `firmware/picofw/uart/picofw_drv_pana_codec.c`, `firmware/picofw/uart/picofw_fmu_codec.c`, `firmware/picofw/uart/picofw_pana_rsp_codec.c`, `firmware/picofw/uart/picofw_uart_codec.c`
 - **Módulos DigaOS:** `firmware/digaos/boot/am34_sdram.ld`, `firmware/digaos/boot/crt0_am34.S`, `firmware/digaos/drivers/aiof_video.c`, `firmware/digaos/drivers/avdd_iic_video.c`, `firmware/digaos/drivers/davis_sata.c`, `firmware/digaos/drivers/digaos_drivers.h`, `firmware/digaos/drivers/nor_bgo_ro.c`, `firmware/digaos/drivers/sdcd_sd.c`, `firmware/digaos/drivers/storage_provisioner.c`, `firmware/digaos/drivers/tbus_ic7501.c`, `firmware/digaos/drivers/uart_sc0.c`, `firmware/digaos/hal/am34_mmio.h`, `firmware/digaos/hal/digaos_soc_stubs.c`, `firmware/digaos/hal/digaos_soc_stubs.h`, `firmware/digaos/kernel/digaos_main.c`
-- **Comandos Shell DigaOS:** `help`, `status`, `bootmap`, `fpc`, `ntsc`, `palm`, `pal`, `secam`, `tbc on`, `tbc off`, `video br`, `video ec`, `video gpio`, `video probe`, `video status`, `dac on`, `dac off`, `colorbar on`, `colorbar off`, `provision`, `sd`, `bgo`, `ssot`, `menus`, `themes`, `power`, `targets`, `wdt`, `sata`, `odd`, `peek <arg>`, `poke16 <arg>`, `poke32 <arg>`, `vfd <arg>`
+- **Comandos Shell DigaOS:** `help`, `root`, `tui`, `vhs`, `status`, `bootmap`, `fpc`, `ntsc`, `palm`, `pal`, `secam`, `tbc on`, `tbc off`, `video br`, `video ec`, `video gpio`, `video probe`, `video status`, `dac on`, `dac off`, `colorbar on`, `colorbar off`, `provision`, `sd`, `bgo`, `ssot`, `menus`, `themes`, `power`, `targets`, `wdt`, `sata`, `odd`, `peek <arg>`, `poke16 <arg>`, `poke32 <arg>`, `vfd <arg>`

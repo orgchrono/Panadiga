@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "TrapRecord": {
+      "additionalProperties": false,
+      "description": "Single physical/geometry/decompiler trap record in `profiles/traps/geometry_and_binary_traps.json`.",
+      "properties": {
+        "affected_entities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "automated_guard": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "verified_ground_truth": {
+          "type": "string"
+        },
+        "wrong_assumption": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "severity",
+        "wrong_assumption",
+        "verified_ground_truth",
+        "affected_entities",
+        "automated_guard",
+        "evidence_refs"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Trap catalog deserialized from `profiles/traps/geometry_and_binary_traps.json`.",
+  "properties": {
+    "description": {
+      "type": "string"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "traps": {
+      "items": {
+        "$ref": "#/$defs/TrapRecord"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "description",
+    "traps"
+  ],
+  "title": "TrapCatalog",
+  "type": "object"
+}

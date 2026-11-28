@@ -8,6 +8,9 @@
 //! themes, max-hardware-power tuning profiles, multi-SoC targets, and `DIGAOS_SSOT_CONTRACT_HASH`
 //! straight from `panadiga-constants` and `panadiga-profiles` (`DMR-EH55` `BenchVerified`).
 
+mod device_catalog_gen;
+mod device_catalog_render;
+mod header_decls;
 mod header_gen;
 mod header_sections;
 mod tables_ts_gen;

@@ -1,0 +1,381 @@
+{
+  "$defs": {
+    "ForensicAtlasBitwisePattern": {
+      "additionalProperties": false,
+      "description": "Bitwise mask expression cataloged across decompiled pseudocode captures.",
+      "properties": {
+        "occurrence_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "sample_vas": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pattern",
+        "occurrence_count",
+        "sample_vas"
+      ],
+      "type": "object"
+    },
+    "ForensicAtlasDestructiveSymbolRef": {
+      "additionalProperties": false,
+      "description": "Destructive symbol digest embedded in [`ForensicAtlasSymbolDigest`].",
+      "properties": {
+        "callers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "side_effects": {
+          "$ref": "#/$defs/SymbolSideEffect"
+        },
+        "va": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "va",
+        "name",
+        "side_effects",
+        "callers"
+      ],
+      "type": "object"
+    },
+    "ForensicAtlasDocFunction": {
+      "additionalProperties": false,
+      "description": "Curated disassembled function metadata parsed from `docs/pseudocode/raw/doc_*.txt`.",
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "bitwise_ops": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "callees": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "callers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hex_constants": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "program": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source_file": {
+          "type": "string"
+        },
+        "va": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "program",
+        "source_file",
+        "va",
+        "name",
+        "alias",
+        "size_bytes",
+        "callers",
+        "callees",
+        "hex_constants",
+        "bitwise_ops"
+      ],
+      "type": "object"
+    },
+    "ForensicAtlasHeaderFooter": {
+      "additionalProperties": false,
+      "description": "Header/footer/signature artifact cataloged in `firmware_forensic_atlas.json`.",
+      "properties": {
+        "artifact": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "kind",
+        "signature",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "ForensicAtlasHexConst": {
+      "additionalProperties": false,
+      "description": "Hex constant bus classification and caller VAs in `firmware_forensic_atlas.json`.",
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "function_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hex": {
+          "type": "string"
+        },
+        "sample_vas": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "hex",
+        "category",
+        "function_count",
+        "sample_vas"
+      ],
+      "type": "object"
+    },
+    "ForensicAtlasProgramRef": {
+      "additionalProperties": false,
+      "description": "Audited Ghidra fleet program reference stored inside the Forensic Atlas.",
+      "properties": {
+        "model_id": {
+          "type": "string"
+        },
+        "program": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "stage_kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "program",
+        "model_id",
+        "stage_kind",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "ForensicAtlasSummary": {
+      "additionalProperties": false,
+      "description": "Summary counters in `profiles/forensic_atlas/firmware_forensic_atlas.json`.",
+      "properties": {
+        "bitwise_patterns_indexed": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "doc_functions_indexed": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fleet_analyzed_programs": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fleet_total_functions": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fleet_total_instructions": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "headers_and_footers_indexed": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hex_constants_indexed": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mn103s_zero_undef_programs": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "symbol_index_files": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "traps_indexed": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mn103s_zero_undef_programs",
+        "fleet_analyzed_programs",
+        "fleet_total_instructions",
+        "fleet_total_functions",
+        "doc_functions_indexed",
+        "symbol_index_files",
+        "hex_constants_indexed",
+        "bitwise_patterns_indexed",
+        "headers_and_footers_indexed",
+        "traps_indexed"
+      ],
+      "type": "object"
+    },
+    "ForensicAtlasSymbolDigest": {
+      "additionalProperties": false,
+      "description": "Compact summary of one checked-in `profiles/symbols/<train>/<module>.json` file.",
+      "properties": {
+        "base_va": {
+          "type": "string"
+        },
+        "curated_destructive": {
+          "items": {
+            "$ref": "#/$defs/ForensicAtlasDestructiveSymbolRef"
+          },
+          "type": "array"
+        },
+        "module": {
+          "type": "string"
+        },
+        "total_functions": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "train_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "train_id",
+        "module",
+        "base_va",
+        "total_functions",
+        "curated_destructive"
+      ],
+      "type": "object"
+    },
+    "SymbolSideEffect": {
+      "description": "Side-effect classification used by MCP/RAG safety gates to block unattended destructive calls.",
+      "enum": [
+        "read_only",
+        "writes_nor_bgo",
+        "writes_hdd",
+        "writes_nvram",
+        "writes_mmio",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Complete schema-validated `profiles/forensic_atlas/firmware_forensic_atlas.json` contract.",
+  "properties": {
+    "atlas_sha256": {
+      "type": "string"
+    },
+    "bitwise_patterns": {
+      "items": {
+        "$ref": "#/$defs/ForensicAtlasBitwisePattern"
+      },
+      "type": "array"
+    },
+    "fleet_programs": {
+      "items": {
+        "$ref": "#/$defs/ForensicAtlasProgramRef"
+      },
+      "type": "array"
+    },
+    "functions": {
+      "items": {
+        "$ref": "#/$defs/ForensicAtlasDocFunction"
+      },
+      "type": "array"
+    },
+    "headers_and_footers": {
+      "items": {
+        "$ref": "#/$defs/ForensicAtlasHeaderFooter"
+      },
+      "type": "array"
+    },
+    "hex_constants": {
+      "items": {
+        "$ref": "#/$defs/ForensicAtlasHexConst"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "summary": {
+      "$ref": "#/$defs/ForensicAtlasSummary"
+    },
+    "symbol_indexes": {
+      "items": {
+        "$ref": "#/$defs/ForensicAtlasSymbolDigest"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "summary",
+    "fleet_programs",
+    "headers_and_footers",
+    "hex_constants",
+    "bitwise_patterns",
+    "symbol_indexes",
+    "functions",
+    "atlas_sha256"
+  ],
+  "title": "ForensicAtlasBundle",
+  "type": "object"
+}

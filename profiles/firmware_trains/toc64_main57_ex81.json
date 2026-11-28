@@ -42,5 +42,21 @@
       }
     ],
     "notes": "PROG061 MINI (07/10/29 -> 0x90400000) + MAIN3410EE (0x5700_0000, MN2DS0019) + STB 112."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "3410EE",
+      "slot_name": "MAIN3410EE",
+      "frm_version_u16": "0xE8F0",
+      "base_va": "0x5700_0000",
+      "unpacked_size": 12409484,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX81S"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "378283368b8360ef97876f198b2200e33beeaf5bedce86107b370ab0e2dafb9c"
+    }
+  ]
 }

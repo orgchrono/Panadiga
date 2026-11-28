@@ -10,9 +10,12 @@ use anyhow::Result;
 mod bench_contracts;
 
 use crate::constants::{
-    AM34_FLASH_BASE, AM34_FLASH_UNCACHED_BASE, AM34_NVRAM_BASE, AM34_NVRAM_UNCACHED_BASE,
-    AM34_SDRAM_STUB_RAW_ADDR, DEFAULT_BAUD_RATE, PANA_DIGADIAG_DEFAULT_LOAD_ADDR,
+    AM34_DAVIS_PRI_MMIO_BASE, AM34_DAVIS_SEC_MMIO_BASE, AM34_FLASH_BASE, AM34_FLASH_UNCACHED_BASE,
+    AM34_MAIN_BASE_VA, AM34_MAIN3410_HDD_CMD_BYPASS_OFFSET, AM34_NVRAM_BASE,
+    AM34_NVRAM_UNCACHED_BASE, AM34_SDRAM_STUB_RAW_ADDR, AM34_SYS_STATUS_REG, AM34_WDBC_REG,
+    DEFAULT_BAUD_RATE, PANA_DIGADIAG_DEFAULT_LOAD_ADDR,
 };
+use crate::hdd::capacity_patch::specs::{OPCODE_BLS, OPCODE_BRA};
 use bench_contracts::append_bench_stream_contracts;
 
 use super::events::{ALL_IPC_EVENT_CHANNELS, PICOFW_RES_CODES, PICOFW_WIRE_TAGS};
@@ -298,6 +301,86 @@ pub fn generate_ts_ssot_module() -> String {
     let _ = writeln!(out, "  defaultBaudRate: {DEFAULT_BAUD_RATE},");
     let _ = writeln!(out, "  wdtMaxCmdWindowMs: {P7501_WDT_MAX_CMD_WINDOW_MS},");
     out.push_str("} as const;\n\n");
+
+    let build_3410pq = reg
+        .bundle()
+        .firmware_trains
+        .get("loader_ver061_toc48_main57")
+        .and_then(|t| t.main_builds.iter().find(|b| b.build_id == "3410PQ"))
+        .expect("DMR-EH55 MAIN3410PQ SSOT entry required for TS presets");
+
+    out.push_str(
+        "export const SSOT_DEFAULT_MODEL_ID: DigaModelId = 'DMR-EH55';\n\n\
+         export interface SsotMainBypassSiteSpec {\n\
+         \x20 readonly id: 'fpc_status_ctrl' | 'odd_state_branch' | 'odd_init_status' | 'hdd_cmd' | 'fmu_devinfo';\n\
+         \x20 readonly vaHex: string;\n\
+         \x20 readonly offsetHex: string;\n\
+         \x20 readonly origHex: string;\n\
+         \x20 readonly patchedHex: string;\n\
+         \x20 readonly standaloneDefault: boolean;\n\
+         }\n\n\
+         export const SSOT_MAIN_TBC_BYPASS_SITES: readonly SsotMainBypassSiteSpec[] = [\n",
+    );
+    for site in &build_3410pq.av_passthrough_sites {
+        let off = site.va.saturating_sub(build_3410pq.base_va);
+        let _ = writeln!(
+            out,
+            "  {{ id: '{}', vaHex: '0x{:08X}', offsetHex: '0x{off:X}', origHex: '{}', patchedHex: '{}', standaloneDefault: true }},",
+            site.name, site.va, site.expect_hex, site.replace_hex
+        );
+    }
+    let hdd_cmd_va = AM34_MAIN_BASE_VA + AM34_MAIN3410_HDD_CMD_BYPASS_OFFSET;
+    let hdd_cmd_off = hdd_cmd_va - AM34_MAIN_BASE_VA;
+    let _ = writeln!(
+        out,
+        "  {{ id: 'hdd_cmd', vaHex: '0x{hdd_cmd_va:08X}', offsetHex: '0x{hdd_cmd_off:X}', origHex: '{OPCODE_BLS:02x}', patchedHex: '{OPCODE_BRA:02x}', standaloneDefault: true }},"
+    );
+    if let Some(fmu_site) = &build_3410pq.fmu_devinfo_site {
+        let fmu_off = fmu_site.va.saturating_sub(build_3410pq.base_va);
+        let _ = writeln!(
+            out,
+            "  {{ id: 'fmu_devinfo', vaHex: '0x{:08X}', offsetHex: '0x{fmu_off:X}', origHex: 'deviceinfo_strict', patchedHex: 'deviceinfo_bypass', standaloneDefault: true }},",
+            fmu_site.va
+        );
+    }
+    out.push_str("] as const;\n\n");
+
+    let ch0_base = AM34_DAVIS_PRI_MMIO_BASE;
+    let ch1_base = AM34_DAVIS_SEC_MMIO_BASE;
+    let _ = writeln!(
+        out,
+        "export const SSOT_DAVIS_MMIO_SPECS = {{\n\
+         \x20 ch0BaseHex: '0x{ch0_base:08X}',\n\
+         \x20 ch1BaseHex: '0x{ch1_base:08X}',\n\
+         \x20 ch0StatusHex: '0x{:08X}',\n\
+         \x20 ch1StatusHex: '0x{:08X}',\n\
+         \x20 ch0AltStatusHex: '0x{:08X}',\n\
+         \x20 ch1AltStatusHex: '0x{:08X}',\n\
+         \x20 ch0DriveHeadHex: '0x{:08X}',\n\
+         \x20 ch1DriveHeadHex: '0x{:08X}',\n\
+         \x20 sysStatusHex: '0x{AM34_SYS_STATUS_REG:08X}',\n\
+         \x20 wdbcHex: '0x{AM34_WDBC_REG:08X}',\n\
+         \x20 lethalRegHex: SSOT_AM34_BUS_CONSTANTS.lethalMmioRegHex,\n\
+         \x20 errAtapi40dHex: '0x8000040D',\n\
+         \x20 errTimeout32sHex: '0x8000040F',\n\
+         \x20 ataIdentifyCmdHex: '0xEC',\n\
+         \x20 atapiIdentifyCmdHex: '0xA1',\n\
+         \x20 atapiLbaMid: 0x14,\n\
+         \x20 atapiLbaHigh: 0xeb,\n\
+         \x20 statusBsyBit: 0x80,\n\
+         \x20 statusDrdyBit: 0x40,\n\
+         \x20 statusDrqBit: 0x08,\n\
+         \x20 statusErrBit: 0x01,\n\
+         \x20 driveHeadSlaveBit: 0x10,\n\
+         }} as const;\n",
+        ch0_base + 0x3C,
+        ch1_base + 0x3C,
+        ch0_base + 0x58,
+        ch1_base + 0x58,
+        ch0_base + 0x38,
+        ch1_base + 0x38,
+    );
+
     append_bench_stream_contracts(&mut out);
     out
 }

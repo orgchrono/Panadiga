@@ -205,6 +205,13 @@
       "native_bgo_detect_va": "0x57B9BD58",
       "native_bgo_flash_base_va": "0x84130000",
       "supports_bgo_retarget_to": [],
+      "fmu_devinfo_site": {
+        "name": "fmu_devinfo_3050up",
+        "description": "3050UP pre_update_firm <deviceinfo> model + oem beq +5 -> bra +5",
+        "va": "0x574A59EF",
+        "expect_hex": "a000c805cce200fbaa904cf8bb27f1adc805ccd400",
+        "replace_hex": "a000ca05cce200fbaa904cf8bb27f1adca05ccd400"
+      },
       "sata_bridge_reset_spec": {
         "target_name": "MAIN3050UP",
         "base_va": "0x57000000",

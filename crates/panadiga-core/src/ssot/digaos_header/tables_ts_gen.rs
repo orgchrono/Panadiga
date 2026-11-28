@@ -113,6 +113,7 @@ pub fn generate_digaos_ssot_tables_for(cfg: &DigaOsConfigSpec) -> String {
         );
     }
     out.push_str("};\n");
+    super::device_catalog_gen::append_device_catalog_tables(&mut out);
     out
 }
 
@@ -195,7 +196,7 @@ pub fn generate_ts_digaos_module_for(cfg: &DigaOsConfigSpec, contract_hash: u32)
          \x20 readonly soc_targets: readonly DigaOsSocTargetSpec[];\n\
          }}\n\n\
          export const DIGAOS_CONFIG: DigaOsConfigSpec = {cfg_json};\n"
-    )
+    ) + &super::device_catalog_gen::render_ts_device_catalog_section()
 }
 
 /// Renders `apps/desktop/src/models/generated/digaos.ts` using builtin `default_digaos_config.json`.

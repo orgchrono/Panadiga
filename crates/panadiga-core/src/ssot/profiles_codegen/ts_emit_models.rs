@@ -78,6 +78,50 @@ export interface NorLoaderSataBridgeResetSpec {
   readonly sleep_callee_nor_offset?: string | null;
   readonly sleep_callee_va: string;
   readonly site: BinaryPatchSiteSpec;
+  readonly nor_sata300ms_sha256?: string | null;
+}
+
+export interface NorCryptoAnchorsSpec {
+  readonly sbox_256b_nor_offset: string;
+  readonly sbox_256b_va: string;
+  readonly sbox_xref_nor_offset: string;
+  readonly keysched_fn_nor_offset: string;
+  readonly encrypt_fn_nor_offset: string;
+  readonly f_func_nor_offset: string;
+  readonly keysched_iv_nor_offset: string;
+  readonly keysched_iv_hex: string;
+  readonly key_material_nor_offset: string;
+  readonly feistel_key_id: string;
+  readonly feistel_key_u64: string;
+  readonly verified_full_roundtrip_sha256: string;
+}
+
+export interface AvddVerifiedMmioMapSpec {
+  readonly source_table_va: string;
+  readonly entry_count: number;
+  readonly INTMASK0: string;
+  readonly INTMASK1: string;
+  readonly INTMASK2: string;
+  readonly BSIINIT: string;
+  readonly DACOUT1: string;
+  readonly DACOUT2: string;
+  readonly DACOUT3: string;
+  readonly DACOUT4: string;
+  readonly DACOUT5: string;
+  readonly STUPLEVEL0: string;
+  readonly STUPLEVEL1: string;
+  readonly STUPLEVEL2: string;
+  readonly VOUTMODE0: string;
+  readonly VOUTMODE1: string;
+  readonly VOUTMODE2: string;
+  readonly VOUTMODE3: string;
+  readonly VOUTMODE4: string;
+  readonly VOUTMODE5: string;
+  readonly VOUTMODE6: string;
+  readonly BURSTLEV: string;
+  readonly INTMASKA: string;
+  readonly Avdd_com_SetVdacOut_va: string;
+  readonly dco_vdac_all_on_table_va: string;
 }
 
 export interface NorFromSdTrapBypassSpec {
@@ -154,6 +198,18 @@ export interface MainBgoRetargetAnchors {
   readonly cave_va: string;
 }
 
+export interface ProgBgoUnbrickSpec {
+  readonly base_va: string;
+  readonly expected_size: number;
+  readonly nfrom_format_va: string;
+  readonly panamon1_entry_va: string;
+  readonly bgo_sum_site: BinaryPatchSiteSpec;
+  readonly devinfo_site: BinaryPatchSiteSpec;
+  readonly bgo_init_call_site: BinaryPatchSiteSpec;
+  readonly bgo_fail_hook_autoformat_site: BinaryPatchSiteSpec;
+  readonly bgo_fail_hook_monitor_site: BinaryPatchSiteSpec;
+}
+
 export interface MainBuildSpec {
   readonly build_id: string;
   readonly slot_name: string;
@@ -169,6 +225,7 @@ export interface MainBuildSpec {
   readonly native_bgo_flash_base_va?: string | null;
   readonly supports_bgo_retarget_to?: readonly string[];
   readonly bgo_retarget_anchors?: MainBgoRetargetAnchors | null;
+  readonly fmu_devinfo_site?: BinaryPatchSiteSpec | null;
   readonly sata_bridge_reset_spec?: SataBridgeResetSpec | null;
   readonly av_passthrough_sites?: readonly BinaryPatchSiteSpec[];
   readonly region_localization_sites?: readonly BinaryPatchSiteSpec[];
@@ -196,10 +253,13 @@ export interface FirmwareTrainProfile {
   readonly pana_rebuild_recipe?: PanaRebuildRecipe | null;
   readonly bgo_retarget_spec?: ProgBgoRetargetSpec | null;
   readonly bgo_native_spec?: ProgBgoNativeSpec | null;
+  readonly prog_bgo_unbrick_spec?: ProgBgoUnbrickSpec | null;
   readonly prog_sata_bridge_reset_spec?: SataBridgeResetSpec | null;
   readonly nor_loader_sata_bridge_reset_spec?: NorLoaderSataBridgeResetSpec | null;
   readonly hdd_autoboot_spec?: HddAutobootSpec | null;
   readonly main_builds?: readonly MainBuildSpec[];
+  readonly nor_crypto_anchors?: NorCryptoAnchorsSpec | null;
+  readonly avdd_mv3base_verified_mmio_map?: AvddVerifiedMmioMapSpec | null;
   readonly evidence: ClaimEvidence;
 }
 

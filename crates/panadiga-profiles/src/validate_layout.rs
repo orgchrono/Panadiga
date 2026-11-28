@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::derive::sector_range_for_aligned_span;
 use crate::hex_serde::parse_hex_bytes;
+use crate::span::AddrSpan;
 use crate::types::{
     FlashChipProfile, ModelProfileManifest, NorLayoutProfile, NorRegionKind, NorRegionPolicy,
     ProfilesBundle,
@@ -29,13 +30,15 @@ fn validate_single_nor_layout(
     let mut regions_sorted = layout.regions.clone();
     regions_sorted.sort_by_key(|r| r.start_offset);
 
-    let mut prev_end: Option<u32> = None;
+    let flash_span = AddrSpan::from_base_len_u32(0, flash.total_bytes);
+    let mut prev_span: Option<AddrSpan> = None;
     let mut ipl_ok = false;
     let mut eemul_count = 0usize;
 
     for reg in &regions_sorted {
+        let reg_span = AddrSpan::from_inclusive_u32(reg.start_offset, reg.end_offset);
         tr.check(
-            reg.start_offset <= reg.end_offset && reg.end_offset < flash.total_bytes,
+            reg_span.is_some_and(|s| flash_span.contains_span(s)),
             || {
                 format!(
                     "nor_layout '{}': region {:?} [0x{:X}..=0x{:X}] out of flash bounds (0x{:X})",
@@ -43,15 +46,20 @@ fn validate_single_nor_layout(
                 )
             },
         );
-        if let Some(pe) = prev_end {
-            tr.check(reg.start_offset > pe, || {
+        if let (Some(prev), Some(curr)) = (prev_span, reg_span) {
+            tr.check(!prev.overlaps(curr) && curr.lo() >= prev.hi(), || {
                 format!(
-                    "nor_layout '{}': overlapping region {:?} at 0x{:X} <= previous end 0x{:X}",
-                    layout.id, reg.kind, reg.start_offset, pe
+                    "nor_layout '{}': overlapping region {:?} at 0x{:X} < previous end 0x{:X}",
+                    layout.id,
+                    reg.kind,
+                    reg.start_offset,
+                    prev.hi() - 1
                 )
             });
         }
-        prev_end = Some(reg.end_offset);
+        if reg_span.is_some() {
+            prev_span = reg_span;
+        }
 
         let aligned = sector_range_for_aligned_span(flash, reg.start_offset, reg.end_offset);
         tr.check(aligned.is_ok(), || {

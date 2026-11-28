@@ -15,9 +15,9 @@
     "cipher": "feistel64_ecb",
     "key_id": "pana_dvd_eh55",
     "official_frm_sha256": "aeff6c81ee7397a5eecbd3e0b943159be3d1ab4b680d8539b2df2c278bf2ec9e",
-    "rebuilt_sd_frm_sha256": "8c2cb646d1faae997451356324d9b59d0888674499086f91e59158b8e5f82996",
-    "rebuilt_sd_frm_bytes": 11568392,
-    "rebuilt_dvd_frm_sha256": "eda473f02c867c8fea301b5f32a0e092b0979ce007e81bd238b6c387b23e281f"
+    "rebuilt_sd_frm_sha256": "fe0147ad406e005a8d4a20befac2248cc1045871b8b8c858e959934b71757483",
+    "rebuilt_sd_frm_bytes": 7396536,
+    "rebuilt_release": "dmr-eh55lb"
   },
   "prog_load_va": "0x5040_0000",
   "main_load_va": "0x5700_0000",
@@ -473,15 +473,56 @@
     "base_va": "0x50400000",
     "expected_size": 262144,
     "factory_wait_ms": 2,
-    "patched_wait_ms": 1000,
+    "patched_wait_ms": 300,
     "sleep_callee_va": "0x50431303",
     "site": {
       "name": "prog061_sata_bridge_reset_wait",
-      "description": "PROG061 FUN_5041d8e4 post-RESET- 2 ms udelay -> 1000 ms RTOS wait (0x50431303)",
+      "description": "PROG061 FUN_5041d8e4 post-RESET- 2 ms udelay -> 300 ms RTOS wait (0x50431303)",
       "va": "0x5041D928",
       "expect_hex": "2cd00789ddbadaffff0000",
-      "replace_hex": "2c640089ddd73901000000",
+      "replace_hex": "2c1e0089ddd73901000000",
       "symbol_ref": "rtsd_sleep_10ms"
+    }
+  },
+  "prog_bgo_unbrick_spec": {
+    "base_va": "0x50400000",
+    "expected_size": 262144,
+    "nfrom_format_va": "0x50401F3C",
+    "panamon1_entry_va": "0x50439494",
+    "bgo_sum_site": {
+      "name": "OFF_BGO_SUM_BEQ",
+      "description": "bgo_sum_23058 N(N+1)/2 BGO sector sum check -> bra +10",
+      "va": "0x504230F0",
+      "expect_hex": "c80a",
+      "replace_hex": "ca0a"
+    },
+    "devinfo_site": {
+      "name": "OFF_DEVINFO_CHECK_BEQ",
+      "description": "DeviceInfo missing INFO check -> bra +21",
+      "va": "0x50405097",
+      "expect_hex": "c815",
+      "replace_hex": "ca15"
+    },
+    "bgo_init_call_site": {
+      "name": "OFF_BGO_INIT_CALL",
+      "description": "bgo_init_A294 call FUN_5040248e(0,0,0) -> bra +17 (0x5040A2CD)",
+      "va": "0x5040A2BC",
+      "expect_hex": "ddd281ffff0000",
+      "replace_hex": "ca11cbcbcbcbcb"
+    },
+    "bgo_fail_hook_autoformat_site": {
+      "name": "OFF_BGO_INIT_FAIL_HOOK_AUTOFORMAT",
+      "description": "bgo_init_A294 failure branch -> call32 orphan nfrom_format (0x50401F3C)",
+      "va": "0x5040A2CD",
+      "expect_hex": "fcccb03e4350f807fcddf7aaffff000080ffca32",
+      "replace_hex": "dd6f7cffff0000a000c80b80ffca37cbcbcbcbcb"
+    },
+    "bgo_fail_hook_monitor_site": {
+      "name": "OFF_BGO_INIT_FAIL_HOOK_MONITOR",
+      "description": "bgo_init_A294 failure branch -> call32 PANAMON1 UART0 monitor (0x50439494)",
+      "va": "0x5040A2CD",
+      "expect_hex": "fcccb03e4350f807fcddf7aaffff000080ffca32",
+      "replace_hex": "ddc7f102000000a000c830a001c80780ffca33cb"
     }
   },
   "hdd_autoboot_spec": {
@@ -491,7 +532,7 @@
     "hook_expect_hex": "dd084f00000000",
     "payload_offset": "0x00039600",
     "expected_main_adler32_offset": "0x000395FC",
-    "expected_main_adler32_value": "0xE07837F4",
+    "expected_main_adler32_value": "0xD174348B",
     "forcefvu_trigger_file": "FORCEFVU.TXT",
     "norfrom_sd_trap_bypass": {
       "va": "0x5043969D",
@@ -570,6 +611,13 @@
         "bss_uncached_end_orig": "0x931B7DF8",
         "cave_va": "0x57000320"
       },
+      "fmu_devinfo_site": {
+        "name": "fmu_devinfo_3060np",
+        "description": "3060NP pre_update_firm <deviceinfo> model + oem beq +5 -> bra +5",
+        "va": "0x574A01AA",
+        "expect_hex": "a000c805cc0d01f8ba48fbaa9023f196c805ccff00",
+        "replace_hex": "a000ca05cc0d01f8ba48fbaa9023f196ca05ccff00"
+      },
       "sata_bridge_reset_spec": {
         "target_name": "MAIN3060NP",
         "base_va": "0x57000000",
@@ -604,7 +652,7 @@
       "frm_version_u16": "0xA405",
       "base_va": "0x57000000",
       "unpacked_size": 13776604,
-      "region_tv_standard": "ntsc",
+      "region_tv_standard": "ntsc-m_pal-m_525i59.94_dmr_eh55lb",
       "model_markers": [
         "DMR-EH55"
       ],
@@ -618,69 +666,19 @@
         "base_va": "0x57000000",
         "expected_size": 13776604,
         "factory_wait_ms": 2,
-        "patched_wait_ms": 1000,
+        "patched_wait_ms": 500,
         "sleep_callee_va": "0x574EC4A3",
         "site": {
           "name": "main3050up_sata_bridge_reset_wait",
-          "description": "MAIN3050UP post-RESET- 2 ms udelay -> 1000 ms RTOS wait (0x574EC4A3)",
+          "description": "MAIN3050UP post-RESET- 2 ms udelay -> 500 ms RTOS wait (0x574EC4A3)",
           "va": "0x57107B99",
           "expect_hex": "2cd00789dda7c9ffff0000",
-          "replace_hex": "2c640089dd06493e000000",
+          "replace_hex": "2c320089dd06493e000000",
           "symbol_ref": "rtsd_sleep_10ms"
         }
       },
-      "av_passthrough_sites": [
-        {
-          "name": "m6930lb_3050up_fpc_status_ctrl",
-          "description": "Front-panel status control -> mov 1, d0; ret",
-          "va": "0x578E893E",
-          "expect_hex": "cfe0f8fed082",
-          "replace_hex": "8001f0fccbcb"
-        },
-        {
-          "name": "m6930lb_3050up_odd_state_branch",
-          "description": "ODD state branch -> jmp16 +0x95 (0x57503C2C)",
-          "va": "0x57503B97",
-          "expect_hex": "bf03c110",
-          "replace_hex": "cc9500cb"
-        },
-        {
-          "name": "m6930lb_3050up_odd_init_status",
-          "description": "ODD init return status -> clr d0",
-          "va": "0x57503C2C",
-          "expect_hex": "dd203100000000",
-          "replace_hex": "8000cbcbcbcbcb"
-        }
-      ],
+      "av_passthrough_sites": [],
       "region_localization_sites": [
-        {
-          "name": "m6930lb_3050up_odd_media_reset_ok_no_poff",
-          "description": "SYS_APP_MEDIA_RESET_OK skip sys_cntl_pow_request_poff",
-          "va": "0x575111DD",
-          "expect_hex": "dd7b8a02000000",
-          "replace_hex": "ca10cbcbcbcbcb"
-        },
-        {
-          "name": "m6930lb_3050up_odd_media_reset_ng_no_poff",
-          "description": "SYS_APP_MEDIA_RESET_NG skip sys_cntl_pow_request_poff",
-          "va": "0x57511217",
-          "expect_hex": "dd418a02000000",
-          "replace_hex": "ca10cbcbcbcbcb"
-        },
-        {
-          "name": "m6930lb_3050up_odd_media_reset_wait_a_no_poff",
-          "description": "MEDIA RESET Wait A suppress sys_cntl_pow_request_poff",
-          "va": "0x5752810A",
-          "expect_hex": "dd4e1b01000000",
-          "replace_hex": "00cbcbcbcbcbcb"
-        },
-        {
-          "name": "m6930lb_3050up_odd_media_reset_wait_b_no_poff",
-          "description": "MEDIA RESET Wait B suppress sys_cntl_pow_request_poff",
-          "va": "0x5752818E",
-          "expect_hex": "ddca1a01000000",
-          "replace_hex": "00cbcbcbcbcbcb"
-        },
         {
           "name": "m6930lb_3050up_fpc_0x7f_rcv_ignore",
           "description": "fpcrcv.c MN67788RA 0x7F reply -> bra 0x57061606",
@@ -724,20 +722,6 @@
           "replace_hex": "ca25"
         },
         {
-          "name": "m6930lb_3050up_avout_vmute_unmute",
-          "description": "AVOUT_V_Mute force unmute",
-          "va": "0x5712E1D7",
-          "expect_hex": "f1e2",
-          "replace_hex": "9a00"
-        },
-        {
-          "name": "m6930lb_3050up_avdd_dacout1_unmute_0d00",
-          "description": "Avdd_Set_DacOut write 0x0DDF instead of 0x8D00",
-          "va": "0x578F2CEC",
-          "expect_hex": "fccc008d0000",
-          "replace_hex": "fcccdf0d0000"
-        },
-        {
           "name": "m6930lb_3050up_skip_tvgos_first_time_setup",
           "description": "Skip US TVGOS Start Guide First Time Setup (mode 19 / sys_gem_tvc) -> fall through to jmp16 0x575126B8",
           "va": "0x57512634",
@@ -746,14 +730,14 @@
         },
         {
           "name": "m6930lb_3050up_iic5_bh7629_av_init_cave",
-          "description": "v13 cave calling TIM_Init (0x5709B5AF), populating BH7629KS2 shadow 0x52427D80, calling iic5_write (0x90 & 0x84), calling FPC_VMUTE2Control(0) (0x5706442A), and logging live iic90/iic84 return codes via TIM log_printf",
+          "description": "M6930LB cave calling TIM_Init (0x5709B5AF), populating BH7629KS2 shadow 0x52427D80, calling iic5_write (0x90 & 0x84), calling FPC_VMUTE2Control(0) (0x5706442A), and logging live iic90/iic84 return codes via TIM log_printf",
           "va": "0x57000A20",
           "expect_hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
-          "replace_hex": "cfc0f8fee0dd8aab090000008010fc82807d42528008fc82817d42528007fc82827d42528063fc82837d42522cc000fc82847d42528030fc82857d42528006420cfccd807d42522c9000dd82ce40000000f1e28004420cfccdb00a00572c8400dd6cce40000000f1e300dda039060000004a0c4e10fccdc00a0057fccc00800000ddd7af0900000000dfc028cbcbcbcb038000220000000000000000000000005631332069696339303d25782069696338343d25780a00"
+          "replace_hex": "cfc0f8fee0dd8aab090000008010fc82807d42528008fc82817d42528007fc82827d42528063fc82837d42522cc000fc82847d42528030fc82857d42528006420cfccd807d42522c9000dd82ce4000000082cb8004420cfccdb00a00572c8400dd6cce4000000083cb00dda039060000004a0c4e10fccdc00a0057fccc00800000ddd7af0900000000dfc028cbcbcbcb038000220000000000000000000000004c42202069696339303d25782069696338343d25780a00"
         },
         {
           "name": "m6930lb_3050up_sysboot_tim_init_iic5_hook",
-          "description": "sys_boot.c TIM_Init call redirected to v13 cave (0x57000A20)",
+          "description": "sys_boot.c TIM_Init call redirected to M6930LB cave (0x57000A20)",
           "va": "0x57502C6A",
           "expect_hex": "dd4589b9ff0000",
           "replace_hex": "ddb6ddafff0000"
@@ -766,39 +750,11 @@
           "replace_hex": "cbcbcbcbcb"
         },
         {
-          "name": "m6930lb_3050up_skip_plugin_atp_setup",
-          "description": "sys_cntl skip SysCntl:start_plugin_ATP (EASY SETTING[0] / shipping condition SETUP lockout) -> bra +0x2E (0x575101BF)",
-          "va": "0x57510191",
-          "expect_hex": "c92e",
-          "replace_hex": "ca2e"
-        },
-        {
           "name": "m6930lb_3050up_skip_upd_rec_check_rn_pg",
           "description": "sys_media_drive_StartBlock skip call 0x5761CFE4 (sys_media_rec_CheckRnPgSizeTable) which smashed stack on erased BGO record",
           "va": "0x5761097B",
           "expect_hex": "dd69c600000000",
           "replace_hex": "cbcbcbcbcbcbcb"
-        },
-        {
-          "name": "m6930lb_3050up_avdd_dacout1_unmute_0b9f9a",
-          "description": "AVDD_DACOUT1 (0x89800404) site 0x570B9F9A write 0x0DDF instead of 0x0D00",
-          "va": "0x570B9F8F",
-          "expect_hex": "2c000d",
-          "replace_hex": "2cdf0d"
-        },
-        {
-          "name": "m6930lb_3050up_avdd_dacout1_unmute_8f631a",
-          "description": "AVDD_DACOUT1 (0x89800404) site 0x578F631A write 0x0DDF instead of 0x0D00",
-          "va": "0x578F630F",
-          "expect_hex": "2c000d",
-          "replace_hex": "2cdf0d"
-        },
-        {
-          "name": "m6930lb_3050up_avout_v_freemute_unmute",
-          "description": "AVOUT_V_FreeMute_Set force Mute=0 (f1 e2 -> 9a 00)",
-          "va": "0x5712F5A7",
-          "expect_hex": "f1e2",
-          "replace_hex": "9a00"
         },
         {
           "name": "m6930lb_3050up_unmask_video_ic_log",
@@ -820,11 +776,313 @@
           "va": "0x57062809",
           "expect_hex": "8001",
           "replace_hex": "8080"
+        },
+        {
+          "name": "m6930lb_3050up_ch_up_down_bypass_na_epg",
+          "va": "0x576DF119",
+          "expect_hex": "ca1c",
+          "replace_hex": "ca55",
+          "description": "Bypass NA EPG check on CH UP/DOWN (bra +0x1C -> bra +0x55) so M6930LB switches channels directly"
+        },
+        {
+          "name": "m6930lb_3050up_fip_mode_keep_video_on",
+          "va": "0x57511E6D",
+          "expect_hex": "c90e",
+          "replace_hex": "cbcb",
+          "description": "Keep FIP/VFD video output active without muting during mode change (nop; nop)"
+        },
+        {
+          "name": "m6930lb_3050up_clear_pon_err_boot",
+          "va": "0x5750FB58",
+          "expect_hex": "fe3eb0b53d5b51",
+          "replace_hex": "fe01b53d5b51ff",
+          "description": "Clear power-on error flag 0x515B3DB5 (= 0xFF no error) at boot"
+        },
+        {
+          "name": "m6930lb_3050up_clear_pre_pon_err_boot",
+          "va": "0x5750FB5F",
+          "expect_hex": "fe3eb0b63d5b51",
+          "replace_hex": "fe01b63d5b51ff",
+          "description": "Clear pre-power-on error flag 0x515B3DB6 (= 0xFF no error) at boot"
+        },
+        {
+          "name": "m6930lb_3050up_media_reset_ng_no_u99_reboot",
+          "va": "0x57511220",
+          "expect_hex": "dda22d00000000",
+          "replace_hex": "cbcbcbcbcbcbcb",
+          "description": "SYS_APP_MEDIA_RESET_NG suppress fatal U99/reboot call (7 x nop)"
+        },
+        {
+          "name": "m6930lb_3050up_standby_skip_660s_tvg_timer",
+          "va": "0x575283FA",
+          "expect_hex": "c92f",
+          "replace_hex": "ca2f",
+          "description": "Skip 660s sys_cntl_SetDataTunerInuse timer in sys_cntl_Standby -> bra 0x57528429"
+        },
+        {
+          "name": "m6930lb_3050up_reject_daily_acs_start",
+          "va": "0x575152F8",
+          "expect_hex": "c92e",
+          "replace_hex": "ca2e",
+          "description": "Reject Daily ACS Start cleanly -> bra 0x57515326"
+        },
+        {
+          "name": "m6930lb_3050up_reject_tvguide_acs_start",
+          "va": "0x575153B2",
+          "expect_hex": "c805",
+          "replace_hex": "cbcb",
+          "description": "Reject TVGUIDE ACS Start cleanly -> jmp16 0x57515469"
+        },
+        {
+          "name": "m6930lb_3050up_reject_justclock_start",
+          "va": "0x57515539",
+          "expect_hex": "c946",
+          "replace_hex": "ca46",
+          "description": "Reject JustClock Start cleanly -> bra 0x5751557F"
+        },
+        {
+          "name": "m6930lb_3050up_reject_auto_acs_start",
+          "va": "0x575155B0",
+          "expect_hex": "c93b",
+          "replace_hex": "ca3b",
+          "description": "Reject Auto ACS Start cleanly -> bra 0x575155EB"
+        },
+        {
+          "name": "m6930lb_3050up_hdmi_st0b_timeout_to_idle0d",
+          "va": "0x571479E4",
+          "expect_hex": "800a",
+          "replace_hex": "800d",
+          "description": "HDMI state 0x0B NoReply transitions once to idle state 0x0D"
+        },
+        {
+          "name": "m6930lb_3050up_hdmi_st0c_timeout_to_idle0d",
+          "va": "0x57147A2C",
+          "expect_hex": "800c",
+          "replace_hex": "800d",
+          "description": "HDMI state 0x09/0x0C NoReply transitions once to idle state 0x0D"
+        },
+        {
+          "name": "m6930lb_3050up_hdmi_st0c_skip_re_powerdown",
+          "va": "0x57147A34",
+          "expect_hex": "dd779f2b000000",
+          "replace_hex": "ca09cbcbcbcbcb",
+          "description": "HDMI state 0x09/0x0C timeout bra 0x57147A3D (clear busy flag & idle)"
+        },
+        {
+          "name": "m6930lb_3050up_ide_srst_300ms_cave",
+          "va": "0x57000AE0",
+          "expect_hex": "0000000000000000000000000000000000",
+          "replace_hex": "2c1e00ddc0b94e0000008c89dc55761000",
+          "description": "300ms rtsd_sleep_10ms(30) cave after SW SRST=0 before tail-jump to wait_not_busy 0x57108141"
+        },
+        {
+          "name": "m6930lb_3050up_ide_srst_300ms_hook",
+          "va": "0x57107BCD",
+          "expect_hex": "8c89cd72050000",
+          "replace_hex": "dd138fefff0000",
+          "description": "Redirect IDE SW SRST wait_not_busy through 300ms cave 0x57000AE0"
+        },
+        {
+          "name": "m6930lb_3050up_wakeup_spinup_flag_ready",
+          "va": "0x5753798B",
+          "expect_hex": "8002",
+          "replace_hex": "8001",
+          "description": "Standby wake drive init: set_spinup_flag(1) READY to prevent ODD 80040904 DRIVE_START_UP key lockout"
+        },
+        {
+          "name": "m6930lb_3050up_disable_spinup_timeout_timer",
+          "va": "0x5753810D",
+          "expect_hex": "f8feec",
+          "replace_hex": "f0fccb",
+          "description": "start_spinup_timer -> rets; nop (prevent 180s drive spinup timeout -> FatalErrReboot!)"
+        },
+        {
+          "name": "m6930lb_3050up_tvg_nosavechan_skip",
+          "va": "0x57599BA3",
+          "expect_hex": "c84e",
+          "replace_hex": "ca4e",
+          "description": "Skip SYS_TUN_ChangeChannel_ForTVC_NoSaveChan background scan in standby cleanly"
+        },
+        {
+          "name": "m6930lb_3050up_boot_keep_power_on_no_0xa0",
+          "va": "0x57501534",
+          "expect_hex": "c912",
+          "replace_hex": "ca12",
+          "description": "Skip PowerOnReason Change 0xa0 so cold/AC boot enters POWER(1) UI-ON directly without 32s SYS_RSV wait"
+        },
+        {
+          "name": "m6930lb_3050up_ch_init_end_clean_return",
+          "va": "0x57514C15",
+          "expect_hex": "c942",
+          "replace_hex": "ca75",
+          "description": "SysCntl_Ch_init_end clean return without POW_STATUS(176) standby or TVGuide Reset Wait hang"
+        },
+        {
+          "name": "m6930lb_3050up_unmask_fpc_hdmi_power_log",
+          "va": "0x5706339F",
+          "expect_hex": "8001",
+          "replace_hex": "8080",
+          "description": "Unmask FPC_HDMI_Power(%x) log on COM10 while keeping HDMI TX active"
+        },
+        {
+          "name": "m6930lb_3050up_bh7629_byte3_0x63_svideo_unmute",
+          "va": "0x5709C33C",
+          "expect_hex": "806c",
+          "replace_hex": "8060",
+          "description": "Keep BH7629KS2 (IC3001) byte 3 = 0x63 on M6930LB for unmuted S-Video Y/C"
+        },
+        {
+          "name": "m6930lb_3050up_aiof_init_reg2c_40f0",
+          "description": "MAIN3050UP AIOF_Init select 0x40F0 STD sync (cmd 0x56) instead of 0xC0F0 non-standard (cmd 0x57) for 0x8800002C",
+          "va": "0x570D0E4D",
+          "expect_hex": "8057",
+          "replace_hex": "8056",
+          "tv_profiles": [
+            "ntsc-m",
+            "ntsc-j",
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_init_cps_palm",
+          "description": "MAIN3050UP AIOF_Init select Brazilian PAL-M color subcarrier cmd 0x03 (0x8021 / 3.575611 MHz) instead of cmd 0x02",
+          "va": "0x570D0E11",
+          "expect_hex": "8002",
+          "replace_hex": "8003",
+          "tv_profiles": [
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_set_cps_palm",
+          "description": "MAIN3050UP AIOF_Set_CPS_NTSC select Brazilian PAL-M color subcarrier cmd 0x03 (0x8021 / 3.575611 MHz) instead of cmd 0x02",
+          "va": "0x570D0EFF",
+          "expect_hex": "8002",
+          "replace_hex": "8003",
+          "tv_profiles": [
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_init_force_ntsc",
+          "description": "MAIN3050UP AIOF_Init force NTSC branch (bra +0x6f) instead of PAL check",
+          "va": "0x570D0D90",
+          "expect_hex": "c86f",
+          "replace_hex": "ca6f",
+          "tv_profiles": [
+            "ntsc-m",
+            "ntsc-j",
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_init_pedestal_75ire",
+          "description": "MAIN3050UP AIOF_Init select NTSC-M 7.5 IRE pedestal table index 0x8052",
+          "va": "0x570D0E43",
+          "expect_hex": "8051",
+          "replace_hex": "8052",
+          "tv_profiles": [
+            "ntsc-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_init_vout_75ire",
+          "description": "MAIN3050UP AIOF_Init select NTSC-M 7.5 IRE VOUT amplitude index 0x8054",
+          "va": "0x570D0E57",
+          "expect_hex": "8053",
+          "replace_hex": "8054",
+          "tv_profiles": [
+            "ntsc-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_pedestal_75ire",
+          "description": "MAIN3050UP AIOF_Set_VideoOut select NTSC-M 7.5 IRE amplitude index 0x8054 instead of 0x8055",
+          "va": "0x570D0EAD",
+          "expect_hex": "8055",
+          "replace_hex": "8054",
+          "tv_profiles": [
+            "ntsc-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_set_standard_reg2c_40f0_a",
+          "description": "MAIN3050UP AIOF_Set_Standard runtime mov 0x57 -> 0x56 (0x40F0 STD sync on 0x8800002C)",
+          "va": "0x570D1A7E",
+          "expect_hex": "8057",
+          "replace_hex": "8056",
+          "tv_profiles": [
+            "ntsc-m",
+            "ntsc-j",
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_set_standard_reg2c_40f0_b",
+          "description": "MAIN3050UP AIOF_Set_Standard_CPS_CPN runtime mov 0x57 -> 0x56 (path 1, 0x40F0 STD sync on 0x8800002C)",
+          "va": "0x570D1AD4",
+          "expect_hex": "8057",
+          "replace_hex": "8056",
+          "tv_profiles": [
+            "ntsc-m",
+            "ntsc-j",
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_aiof_set_standard_reg2c_40f0_c",
+          "description": "MAIN3050UP AIOF_Set_Standard_CPS_CPN runtime mov 0x57 -> 0x56 (path 2, 0x40F0 STD sync on 0x8800002C)",
+          "va": "0x570D1AFA",
+          "expect_hex": "8057",
+          "replace_hex": "8056",
+          "tv_profiles": [
+            "ntsc-m",
+            "ntsc-j",
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_avin_aiof_caller1_ntsc",
+          "description": "MAIN3050UP AVIN/AIOF path 1 FUN_570d234c force NTSC table 0x503C2000 instead of PAL",
+          "va": "0x570D2367",
+          "expect_hex": "aa01c911",
+          "replace_hex": "cbcbca11",
+          "tv_profiles": [
+            "ntsc-m",
+            "ntsc-j",
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_avin_aiof_caller2_ntsc",
+          "description": "MAIN3050UP AVIN/AIOF path 2 FUN_570d242d force NTSC table 0x503C2000 instead of PAL",
+          "va": "0x570D2441",
+          "expect_hex": "ba01c910",
+          "replace_hex": "cbcbca10",
+          "tv_profiles": [
+            "ntsc-m",
+            "ntsc-j",
+            "pal-m"
+          ]
+        },
+        {
+          "name": "m6930lb_3050up_bh7629_d2mode_480i_0x08",
+          "description": "MAIN3050UP tim_change_d2mode 480i sets bRam52427d8c=0x00 so BH7629KS2 byte 1 becomes 0x08 (preserving 0x5709CB91 480p=0x60)",
+          "va": "0x5709CB8D",
+          "expect_hex": "8040",
+          "replace_hex": "8000"
         }
       ],
+      "fmu_devinfo_site": {
+        "name": "fmu_devinfo_3050up",
+        "description": "3050UP pre_update_firm <deviceinfo> model + oem beq +5 -> bra +5",
+        "va": "0x574A59EF",
+        "expect_hex": "a000c805cce200fbaa904cf8bb27f1adc805ccd400",
+        "replace_hex": "a000ca05cce200fbaa904cf8bb27f1adca05ccd400"
+      },
       "unpacked_sha256": "206a49a06c6384e84c4281f32504eaf65ca5ae3c7ede601978cc4f209728b9a6",
-      "patched_unpacked_sha256": "4f39a0acc10cafc0d1cce2bae045b8227fe60127574636a1963aad8a969ef277",
-      "patched_adler32_stride16": "0xE07837F4"
+      "patched_unpacked_sha256": "ee6a2d32ca34a1b0b42f39e0f6d2a518c64a467c5870bd3a955767a00fd2d18b",
+      "patched_adler32_stride16": "0xD174348B"
     },
     {
       "build_id": "3410PQ",
@@ -856,6 +1114,13 @@
         "sbrk_uncached_end_site_va": "0x577D909B",
         "bss_uncached_end_orig": "0x934E34C8",
         "cave_va": "0x57000320"
+      },
+      "fmu_devinfo_site": {
+        "name": "fmu_devinfo_3410pq",
+        "description": "3410PQ FUN_5749859a <deviceinfo> model + oem beq +5 -> bra +5",
+        "va": "0x57498738",
+        "expect_hex": "a000c805cce200fbaa9064f8bb2bf1adc805ccd400",
+        "replace_hex": "a000ca05cce200fbaa9064f8bb2bf1adca05ccd400"
       },
       "sata_bridge_reset_spec": {
         "target_name": "MAIN3410PQ",
@@ -960,7 +1225,7 @@
         },
         {
           "name": "m6930lb_3410pq_config1_default_ntsc",
-          "description": "MAIN3410PQ config1 key 0x0117 (TV_SYSTEM) ROM default = 1 (TV_NTSC) for all 75 callers — bench-verified 2026-11-25",
+          "description": "MAIN3410PQ config1 key 0x0117 (TV_SYSTEM) ROM default = 1 (TV_NTSC) for all 75 callers \u2014 bench-verified 2026-11-25",
           "va": "0x57AEFBAC",
           "expect_hex": "00",
           "replace_hex": "01",
@@ -972,7 +1237,7 @@
         },
         {
           "name": "m6930lb_3410pq_cav_boot_ntsc",
-          "description": "MAIN3410PQ [SYS_BOOT]CAV:N/PAL forces d0=0 TV_NTSC at boot — 7 nop stubs (0xCB) — bench-verified 2026-11-25",
+          "description": "MAIN3410PQ [SYS_BOOT]CAV:N/PAL forces d0=0 TV_NTSC at boot \u2014 7 nop stubs (0xCB) \u2014 bench-verified 2026-11-25",
           "va": "0x574F6F2D",
           "expect_hex": "f8bb13a3c90388",
           "replace_hex": "cbcbcbcbcbcbcb",
@@ -984,7 +1249,7 @@
         },
         {
           "name": "m6930lb_3410pq_boot_pal_ntsc_force",
-          "description": "MAIN3410PQ unconditionally calls SYS_CNTL_PAL_NTSC_Change(0) at boot (blt+0x1b patched to nop;nop) — bench-verified 2026-11-25",
+          "description": "MAIN3410PQ unconditionally calls SYS_CNTL_PAL_NTSC_Change(0) at boot (blt+0x1b patched to nop;nop) \u2014 bench-verified 2026-11-25",
           "va": "0x575041FF",
           "expect_hex": "c91b",
           "replace_hex": "cbcb",
@@ -1423,17 +1688,59 @@
     "base_va": "0x84000000",
     "expected_nor_size": 8388608,
     "factory_wait_ms": 2,
-    "patched_wait_ms": 1000,
+    "patched_wait_ms": 300,
     "sleep_callee_nor_offset": "0x02E37B",
     "sleep_callee_va": "0x8402E37B",
     "site": {
       "name": "nor_loader061_sata_bridge_reset_wait",
-      "description": "NOR IC5001 Loader ver0.61 post-RESET- 2 ms udelay (0x0184C1) -> 1000 ms RTOS wait (rtsd_sleep_10ms @ 0x02E37B)",
+      "description": "NOR IC5001 Loader ver0.61 post-RESET- 2 ms udelay (0x0184C1) -> 300 ms RTOS wait (rtsd_sleep_10ms @ 0x02E37B)",
       "nor_offset": "0x01AA40",
       "va": "0x8401AA40",
       "expect_hex": "2cd00789dd7ddaffff0000",
-      "replace_hex": "2c640089dd373901000000",
+      "replace_hex": "2c1e0089dd373901000000",
       "symbol_ref": "rtsd_sleep_10ms"
-    }
+    },
+    "nor_sata300ms_sha256": "ddc4ec8772721f4c9af3f5e0c691d5d3fc0302d09e76c11b111af07aeae4cfc7"
+  },
+  "nor_crypto_anchors": {
+    "sbox_256b_nor_offset": "0x032580",
+    "sbox_256b_va": "0x44032580",
+    "sbox_xref_nor_offset": "0x01409B",
+    "keysched_fn_nor_offset": "0x013B4B",
+    "encrypt_fn_nor_offset": "0x013CC8",
+    "f_func_nor_offset": "0x013F8A",
+    "keysched_iv_nor_offset": "0x013C24",
+    "keysched_iv_hex": "357dfb9a",
+    "key_material_nor_offset": "0x0355A8",
+    "feistel_key_id": "old_df72",
+    "feistel_key_u64": "0xDF7215C7427FD010",
+    "verified_full_roundtrip_sha256": "cd523e64613a08164b35c2a495a251dc95eeef254322c9a31f78eece07f7b07f"
+  },
+  "avdd_mv3base_verified_mmio_map": {
+    "source_table_va": "0x57CF0E6C",
+    "entry_count": 926,
+    "INTMASK0": "0x89800402",
+    "INTMASK1": "0x89800404",
+    "INTMASK2": "0x89800406",
+    "BSIINIT": "0x898004A2",
+    "DACOUT1": "0x89800558",
+    "DACOUT2": "0x8980055A",
+    "DACOUT3": "0x8980055C",
+    "DACOUT4": "0x8980055E",
+    "DACOUT5": "0x89800560",
+    "STUPLEVEL0": "0x89800562",
+    "STUPLEVEL1": "0x89800564",
+    "STUPLEVEL2": "0x89800566",
+    "VOUTMODE0": "0x89800598",
+    "VOUTMODE1": "0x8980059A",
+    "VOUTMODE2": "0x8980059C",
+    "VOUTMODE3": "0x8980059E",
+    "VOUTMODE4": "0x898005A0",
+    "VOUTMODE5": "0x898005A2",
+    "VOUTMODE6": "0x898005A4",
+    "BURSTLEV": "0x898005AA",
+    "INTMASKA": "0x8980066E",
+    "Avdd_com_SetVdacOut_va": "0x570C3371",
+    "dco_vdac_all_on_table_va": "0x579F538A"
   }
 }

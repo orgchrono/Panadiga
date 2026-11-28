@@ -12,12 +12,14 @@ pub mod loader_resolve;
 pub mod promote;
 pub mod region;
 pub mod schema;
+pub mod span;
 pub mod staging;
 pub mod types;
 pub mod validate;
 mod validate_bgo;
 pub mod validate_digaos;
 mod validate_layout;
+mod validate_maps;
 mod validate_patches;
 
 #[cfg(test)]
@@ -46,6 +48,7 @@ pub use region::{
     interpolate_region_variant, match_queried_region_variant,
 };
 pub use schema::{export_schemas_to_dir, generate_all_schemas, verify_schemas_match_dir};
+pub use span::AddrSpan;
 pub use staging::{
     MANUAL_PROPOSALS_REL_DIR, ManualClaimProposal, ProposalReviewReport, list_manual_proposals,
     review_manual_proposal,

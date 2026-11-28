@@ -1,0 +1,214 @@
+{
+  "$defs": {
+    "GhidraBinaryCapabilityAnchors": {
+      "additionalProperties": false,
+      "description": "Extracted binary capability virtual addresses paired with a Ghidra-mapped firmware image.",
+      "properties": {
+        "bgo_layout_table_va": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bgo_partition_base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cli_command_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cli_table_va": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "feistel_sbox_vas": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "panamon1_slack_va": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region_devinfo_va": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sata_reset_wait_va": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GhidraBinaryMapEntry": {
+      "additionalProperties": false,
+      "description": "Complete Ghidra mapping metadata for a single cataloged firmware stage or non-executable image.",
+      "properties": {
+        "bad_instruction_bookmarks": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "base_va_hex": {
+          "type": "string"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/GhidraBinaryCapabilityAnchors",
+          "default": {}
+        },
+        "decompiled_functions": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "executable": {
+          "type": "boolean"
+        },
+        "firmware_train_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "functions": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gate_all_zero_undef": {
+          "type": "boolean"
+        },
+        "instructions": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "language_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mn_todo_in_functions": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model_id": {
+          "type": "string"
+        },
+        "non_executable_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "program_id": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stage_kind": {
+          "type": "string"
+        },
+        "undefined_code_bytes": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unique_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "program_id",
+        "unique_name",
+        "sha256",
+        "model_id",
+        "stage_kind",
+        "base_va_hex",
+        "size_bytes",
+        "executable",
+        "instructions",
+        "functions",
+        "decompiled_functions",
+        "undefined_code_bytes",
+        "mn_todo_in_functions",
+        "bad_instruction_bookmarks",
+        "gate_all_zero_undef"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Schema-validated catalog of every Ghidra-analyzed and non-executable binary in the fleet.",
+  "properties": {
+    "analyzed_executable_programs": {
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "bundle_sha256": {
+      "type": "string"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/GhidraBinaryMapEntry"
+      },
+      "type": "array"
+    },
+    "mn103s_zero_undef_programs": {
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "non_executable_or_container_count": {
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "total_catalog_binaries": {
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema_version",
+    "bundle_sha256",
+    "total_catalog_binaries",
+    "analyzed_executable_programs",
+    "mn103s_zero_undef_programs",
+    "non_executable_or_container_count",
+    "entries"
+  ],
+  "title": "GhidraFleetBinaryMapBundle",
+  "type": "object"
+}

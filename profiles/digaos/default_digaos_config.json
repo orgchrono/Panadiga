@@ -207,6 +207,22 @@
           "kind": 0,
           "min_safety_tier": 0,
           "requires_unlock": false
+        },
+        {
+          "id": "cmd_model_catalog",
+          "label_key": "digaos.item.model_catalog",
+          "command": "models",
+          "kind": 0,
+          "min_safety_tier": 0,
+          "requires_unlock": false
+        },
+        {
+          "id": "cmd_hw_adapt",
+          "label_key": "digaos.item.hw_adapt",
+          "command": "adapt",
+          "kind": 0,
+          "min_safety_tier": 0,
+          "requires_unlock": false
         }
       ]
     }
@@ -329,7 +345,7 @@
     },
     {
       "soc_core_id": "arm_cortex_a9_uniphier",
-      "soc_id": "mn2ws0030",
+      "soc_id": "mn2ws0230",
       "isa": "ARMv7 Cortex-A9 UniPhier",
       "is_big_endian": false,
       "mmio_verified": false,

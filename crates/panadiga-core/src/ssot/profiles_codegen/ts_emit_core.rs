@@ -195,6 +195,7 @@ export interface FrmContainerSpec {
   readonly rebuilt_sd_frm_sha256?: string | null;
   readonly rebuilt_sd_frm_bytes?: number | null;
   readonly rebuilt_dvd_frm_sha256?: string | null;
+  readonly rebuilt_release?: string | null;
 }
 
 export type DigadiagTrustModel = 'checksum32_only' | 'encrypted_toc' | 'rsa_signed' | 'unknown';

@@ -32,6 +32,11 @@ fn generated_digaos_ssot_matches_checked_in_c_and_ts_artifacts() {
     assert!(expected_h.contains("NOT LEGALLY CLEAN-ROOM"));
     assert!(expected_h.contains("DIGAOS_PROMPT \"DIGAOS>\""));
     assert!(expected_h.contains(&format!("0x{DIGAOS_SSOT_CONTRACT_HASH:08X}UL")));
+    assert!(expected_h.contains("DIGAOS_SSOT_MODEL_COUNT"));
+    assert!(expected_h.contains("k_digaos_ssot_models[DIGAOS_SSOT_MODEL_COUNT]"));
     assert!(expected_ts.contains(&format!("0x{DIGAOS_SSOT_CONTRACT_HASH:08X}")));
+    assert!(expected_ts.contains("DIGAOS_DEVICE_CATALOG"));
     assert!(expected_c.contains("k_digaos_ssot_menu_items"));
+    assert!(expected_c.contains("k_digaos_ssot_models[DIGAOS_SSOT_MODEL_COUNT]"));
+    assert!(expected_c.contains("\"DMR-EH55\""));
 }

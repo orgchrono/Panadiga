@@ -219,6 +219,7 @@ pub fn load_bundle_from_dir(root: &Path) -> Result<ProfilesBundle> {
             bail!("SSOT locale validation failed: {}", summary.join("; "));
         }
     }
+    crate::validate_maps::validate_forensic_maps_dir(root, &bundle)?;
     Ok(bundle)
 }
 

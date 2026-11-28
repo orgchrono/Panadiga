@@ -42,5 +42,119 @@
       }
     ],
     "notes": "Verified across EH49/EH59/EH69, EX72SEG, EX769EF, EX795EP, EX79_89_769EB, EX79EF, EX89EF."
-  }
+  },
+  "main_builds": [
+    {
+      "build_id": "3100YA",
+      "slot_name": "MAIN3100YA",
+      "frm_version_u16": "0xAC75",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 13653820,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EH49"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "594b6c5aa5872bb46b7fb117e21a1129ecc5ce520fd76dbf049f77e44aec25ce"
+    },
+    {
+      "build_id": "3010YK",
+      "slot_name": "MAIN3010YK",
+      "frm_version_u16": "0x0388",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 13051500,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX72S"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "42f79ba975f6bc826ce9f2f194318305e4e1d90bd6ac4f956a326eb368f3c99c"
+    },
+    {
+      "build_id": "3100YS",
+      "slot_name": "MAIN3100YS",
+      "frm_version_u16": "0x6247",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 13886636,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EH49"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "a7182537e8859b83cbf082855844a2845fcd57303fa1113898721708cbc435b2"
+    },
+    {
+      "build_id": "3400YX",
+      "slot_name": "MAIN3400YX",
+      "frm_version_u16": "0xD2E6",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 11382156,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX769"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "c4f0895b6f9d9920404b44f94353a588344097633b3be8b7231fdadff7a3df6c"
+    },
+    {
+      "build_id": "3400YH",
+      "slot_name": "MAIN3400YH",
+      "frm_version_u16": "0x2C74",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 13130204,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX79"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "8e9fe910b67617844c0df0e868888f2c2850bb43b5cba47847f35bd5598fa690"
+    },
+    {
+      "build_id": "3200YL",
+      "slot_name": "MAIN3200YL",
+      "frm_version_u16": "0x9A88",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 13773740,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EH49"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "9d8a4bca9209bbfe135586ed94bbe902f0b721e56c45b32a9ad9b34afb38fec2"
+    },
+    {
+      "build_id": "3400YV",
+      "slot_name": "MAIN3400YV",
+      "frm_version_u16": "0xFAF5",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 13120428,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX79"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "5e3260a27c134bb4052ad37dcf69f0224f4779158924a4a82a09a63c29c4046e"
+    },
+    {
+      "build_id": "3400YW",
+      "slot_name": "MAIN3400YW",
+      "frm_version_u16": "0xB758",
+      "base_va": "0x5062_2000",
+      "unpacked_size": 13227804,
+      "region_tv_standard": "pal",
+      "model_markers": [
+        "DMR-EX89"
+      ],
+      "native_bgo_geometry_id": "BGO_35SEC_4MB_0X84200000",
+      "native_bgo_flash_base_va": "0x8420_0000",
+      "unpacked_sha256": "67c627072fd221cc5b2c433cc8e579cd6a9d2118e30e595a642cea1150ba8871"
+    }
+  ]
 }
