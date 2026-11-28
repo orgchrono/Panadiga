@@ -45,7 +45,7 @@ pub fn export_all_ghidra_scripts(target_dir: &Path) -> Result<()> {
 
     for (filename, contents) in &artifacts {
         let out_path = target_dir.join(filename);
-        fs::write(&out_path, contents).with_context(|| format!("Failed writing {:?}", out_path))?;
+        crate::ssot::pico_header::write_if_changed_or_create(&out_path, contents)?;
     }
 
     Ok(())

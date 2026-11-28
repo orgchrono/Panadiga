@@ -8,6 +8,7 @@ pub mod eh55_bgo;
 pub use eh55_bgo as bgo_ftl;
 pub mod emu_patch_suite;
 pub mod error_dict;
+pub mod ghidra_maps;
 pub mod main_bgo_retarget;
 pub mod main_passthrough;
 pub mod matshita_emu;
@@ -63,6 +64,11 @@ pub use eh55_bgo::{
 };
 pub use emu_patch_suite::{
     NorEmuPatchSuiteReport, PatchVerificationCheck, run_nor_emu_patch_verification_suite,
+};
+pub use ghidra_maps::{
+    ForensicAtlasDocument, ForensicAtlasSummary, GhidraBinaryMapEntry, GhidraBinaryMapsBundle,
+    GhidraMapQuery, GhidraMapQueryResponse, forensic_atlas_path, ghidra_maps_path,
+    load_forensic_atlas, load_ghidra_binary_maps, lookup_ghidra_map_program, query_ghidra_maps,
 };
 pub use main_bgo_retarget::{
     BytePatchSite, MAIN_BGO_STATE_8MB, MAIN_BGO_STATE_FACTORY_4MB, MAIN_BGO_STATE_MISMATCH,

@@ -6,6 +6,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use anyhow::{Context, Result, bail};
 
 use super::super::mkfs::MeihdfsImage;
+use super::raw_device::{BUS_TYPE_NVME, PhysicalFlashDevice, infer_bus_type_id};
 use crate::constants::*;
 
 /// Execution report of a physical drive write/format operation.
@@ -31,6 +32,19 @@ pub fn is_unconditional_os_boot_disk(device_path: &str) -> bool {
         || normalized.starts_with("/dev/rdisk0s")
 }
 
+/// Returns `true` when `device_path` targets an NVMe block device or raw NT/GLOBALROOT symlink alias
+/// capable of bypassing drive-index safety filters.
+#[must_use]
+pub fn is_forbidden_nvme_or_raw_nt_path(device_path: &str) -> bool {
+    let normalized = device_path.trim().to_ascii_lowercase();
+    normalized.contains("globalroot")
+        || normalized.contains("\\device\\harddisk")
+        || normalized.contains("/device/harddisk")
+        || normalized.starts_with(r"\\?\storage#")
+        || normalized.starts_with("/dev/nvme")
+        || normalized.starts_with(r"\\.\nvme")
+}
+
 /// Checks whether `target` matches `os_disk` or a partition suffix of `os_disk`,
 /// preventing `/dev/disk1` from falsely matching `/dev/disk10` or `/dev/sda` from blocking `/dev/sdaa`.
 pub(crate) fn target_matches_base_disk_or_partition(target: &str, os_disk: &str) -> bool {
@@ -53,7 +67,7 @@ pub(crate) fn target_matches_base_disk_or_partition(target: &str, os_disk: &str)
     }
 }
 
-/// Pure safety lockout validator checking host OS boot drives & exact confirmation token.
+/// Pure safety lockout validator checking host OS boot drives, NVMe/GLOBALROOT traps & exact confirmation token.
 pub fn verify_safety_lockout_with_os_disks(
     device_path: &str,
     confirmation_token: &str,
@@ -61,16 +75,17 @@ pub fn verify_safety_lockout_with_os_disks(
 ) -> Result<()> {
     let normalized = device_path.trim().to_ascii_lowercase();
     let is_default_os_boot = is_unconditional_os_boot_disk(device_path);
+    let is_forbidden_alias_or_nvme = is_forbidden_nvme_or_raw_nt_path(device_path);
     let is_detected_os_disk = match detected_os_disks {
         Some(os_disks) => os_disks
             .iter()
             .any(|os_dev| target_matches_base_disk_or_partition(&normalized, os_dev)),
         None => target_matches_base_disk_or_partition(&normalized, "/dev/sda"),
     };
-    if is_default_os_boot || is_detected_os_disk {
+    if is_default_os_boot || is_forbidden_alias_or_nvme || is_detected_os_disk {
         bail!(
             "FATAL SAFETY INVARIANT VIOLATION: Access to {} is unconditionally locked! \
-            The primary operating system drive can never be overwritten by Panadiga.",
+            OS boot drives, GLOBALROOT aliases, and NVMe buses can never be overwritten by Panadiga.",
             device_path
         );
     }
@@ -118,9 +133,45 @@ pub fn verify_target_identity_confirmation(
     verify_safety_lockout(device_path, confirmation_token)
 }
 
-/// Helper to verify safety lockout, safely unmount non-OS partitions on Unix, and open raw handle.
+/// Helper to verify safety lockout, block NVMe/discovery-unsafe devices, safely unmount
+/// non-OS partitions on Unix, and open raw handle.
 pub fn open_verified_block_device(device_path: &str, confirmation_token: &str) -> Result<File> {
     verify_safety_lockout(device_path, confirmation_token)?;
+
+    let trimmed = device_path.trim();
+    let is_raw_block_target = trimmed.starts_with(r"\\.\")
+        || trimmed.starts_with(r"\\?\")
+        || trimmed.starts_with("/dev/");
+    if is_raw_block_target {
+        if let Ok(drives) = super::discovery::list_physical_drives() {
+            let normalized = trimmed.to_ascii_lowercase();
+            if let Some(matched) = drives.iter().find(|d| {
+                target_matches_base_disk_or_partition(
+                    &normalized,
+                    &d.device_path.to_ascii_lowercase(),
+                )
+            }) && (infer_bus_type_id(&matched.bus_type) == BUS_TYPE_NVME
+                || !matched.safe_to_write)
+            {
+                bail!(
+                    "SAFETY LOCKOUT: Drive '{}' is blocked by discovery policy (bus={}, safe_to_write={}, role={:?})",
+                    device_path,
+                    matched.bus_type,
+                    matched.safe_to_write,
+                    matched.drive_role
+                );
+            }
+        }
+        use super::raw_device::BlockFlashDevice;
+        let probe = PhysicalFlashDevice::open(device_path, false)?;
+        if probe.bus_type() == BUS_TYPE_NVME {
+            bail!(
+                "SAFETY LOCKOUT: Physical block device '{}' reported BusType=NVMe ({}). Panasonic DIGA IDE/USB targets only — NVMe write aborted!",
+                device_path,
+                BUS_TYPE_NVME
+            );
+        }
+    }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {

@@ -687,23 +687,27 @@ fn localization_3050up_profiles_roundtrip_atomically() {
 
     let (train_3050, build_3050) = find_main_build_by_size(EXPECTED_MAIN_3050UP_SIZE).unwrap();
     assert_eq!(train_3050.id, "loader_ver061_toc48_main57");
-    assert_eq!(build_3050.region_localization_sites.len(), 39);
-    let mut main_3050 = vec![0xA5u8; EXPECTED_MAIN_3050UP_SIZE];
-    for site in &build_3050.region_localization_sites {
-        let expect_bytes = hex::decode(&site.expect_hex).unwrap();
-        let off = (site.va - AM34_MAIN_BASE_VA) as usize;
-        main_3050[off..off + expect_bytes.len()].copy_from_slice(&expect_bytes);
-    }
+    assert_eq!(build_3050.region_localization_sites.len(), 49);
+    let build_synth_3050 = |fill: u8| -> Vec<u8> {
+        let mut buf = vec![fill; EXPECTED_MAIN_3050UP_SIZE];
+        for site in &build_3050.region_localization_sites {
+            let expect_bytes = hex::decode(&site.expect_hex).unwrap();
+            let off = (site.va - AM34_MAIN_BASE_VA) as usize;
+            buf[off..off + expect_bytes.len()].copy_from_slice(&expect_bytes);
+        }
+        buf
+    };
+    let main_3050 = build_synth_3050(0xA5u8);
     let orig_sha = inspect_main_localization_for_tv_profile(&main_3050, Some("ntsc-m"))
         .unwrap()
         .sha256;
 
     let mut shas = std::collections::HashSet::new();
     for (tv_profile, expected_count) in [
-        ("pal", 36usize),
-        ("ntsc-j", 37),
-        ("ntsc-m", 37),
-        ("pal-m", 39),
+        ("pal", 37usize),
+        ("ntsc-j", 44),
+        ("ntsc-m", 47),
+        ("pal-m", 46),
     ] {
         let mut work = main_3050.clone();
         let applied = patch_main_localization_for_tv_profile_in_place(
@@ -726,5 +730,109 @@ fn localization_3050up_profiles_roundtrip_atomically() {
         assert_eq!(restored.overall_state, "FACTORY");
         assert_eq!(restored.sha256, orig_sha);
     }
-    assert_eq!(shas.len(), 3);
+    assert_eq!(shas.len(), 4);
+}
+
+#[test]
+fn localization_3050up_emulated_vm_proves_d2mode_aiof_and_avin_fixes() {
+    use crate::constants::AM34_MAIN_BASE_VA;
+    use crate::re::Mn103Vm;
+    use crate::re::ssot_patches::find_main_build_by_size;
+
+    let (_, build_3050) = find_main_build_by_size(EXPECTED_MAIN_3050UP_SIZE).unwrap();
+    let mut main_3050 = vec![0xFFu8; EXPECTED_MAIN_3050UP_SIZE];
+    build_3050
+        .region_localization_sites
+        .iter()
+        .for_each(|site| {
+            let expect_bytes = hex::decode(&site.expect_hex).unwrap();
+            let off = (site.va - AM34_MAIN_BASE_VA) as usize;
+            main_3050[off..off + expect_bytes.len()].copy_from_slice(&expect_bytes);
+        });
+    // Exact surrounding instruction sequences extracted from MAIN3050UP for tim_change_d2mode
+    // (0x5709CB87..CB99), AIOF_Set_Standard (0x570D1A64..1A82), and AVIN caller1 (0x570D2367).
+    main_3050[0x0009_CB87..0x0009_CB99]
+        .copy_from_slice(&hex::decode("8c14a000c9068040ca048060fc828c7d4252").unwrap());
+    main_3050[0x000D_1A64..0x000D_1A80].copy_from_slice(
+        &hex::decode("aa00c90ff520f92800fb9a000c8056ca0df520f92800fb9a000c8057").unwrap(),
+    );
+    main_3050[0x000D_2367..0x000D_237D]
+        .copy_from_slice(&hex::decode("aa01c911fccd002044504e0c0042108002ca0dfccd00").unwrap());
+
+    let applied = patch_main_localization_for_tv_profile_in_place(
+        &mut main_3050,
+        LocalizationPatchMode::M6930LbBrazil,
+        Some("ntsc-m"),
+    )
+    .unwrap();
+    assert_eq!(applied.site_count, 47);
+
+    let mut vm = Mn103Vm::new();
+    vm.map_segment(AM34_MAIN_BASE_VA, main_3050, false);
+    vm.map_segment(0x5242_7000, vec![0xAAu8; 0x1000], true);
+    vm.map_segment(0x51FE_0000, vec![0u8; 0x1000], true);
+
+    // 1. tim_change_d2mode: 480i (param=0 in D3) -> [0x52427D8C]=0x00 (byte1=0x08), 480p (param=1) -> 0x60 preserved
+    vm.d[3] = 0;
+    vm.pc = 0x5709_CB87;
+    vm.run_until(0x5709_CB99, 16).unwrap();
+    assert_eq!(vm.read_u8(0x5242_7D8C).unwrap(), 0x00);
+
+    vm.steps = 0;
+    vm.d[3] = 1;
+    vm.pc = 0x5709_CB87;
+    vm.run_until(0x5709_CB99, 16).unwrap();
+    assert_eq!(vm.read_u8(0x5242_7D8C).unwrap(), 0x60);
+
+    // 2. AIOF_Set_Standard: d2=0 and d2=1 both set D0=0x56 (0x40F0 STD sync on 0x8800002C)
+    vm.sp = 0x51FE_0800;
+    for d2_arg in [0u32, 1u32] {
+        vm.steps = 0;
+        vm.d[2] = d2_arg;
+        vm.d[0] = 0xFF;
+        vm.pc = 0x570D_1A64;
+        vm.run_until(0x570D_1A80, 16).unwrap();
+        assert_eq!(vm.d[0], 0x56);
+    }
+
+    // 3. AVIN/AIOF caller 1: even when d2=1, patched nop;nop;bra+0x11 skips PAL (0x50442000) to NTSC (0x503C2000)
+    vm.steps = 0;
+    vm.d[2] = 1;
+    vm.pc = 0x570D_2367;
+    vm.run_until(0x570D_237A, 8).unwrap();
+    assert_eq!(vm.pc, 0x570D_237A);
+}
+
+#[test]
+fn fleet_fmu_devinfo_sites_resolve_from_ssot_without_hardcode() {
+    use crate::ssot::registry::HardwareProfileRegistry;
+
+    for (train_id, build_id) in [
+        ("eh50_ecb64_frm", "3360NA"),
+        ("toc48_main57_ex80", "3020PZ"),
+        ("loader_ver018_xip_main52df6", "ES35V_MAIN"),
+    ] {
+        let build = HardwareProfileRegistry::builtin()
+            .bundle()
+            .firmware_trains
+            .get(train_id)
+            .and_then(|t| t.main_builds.iter().find(|b| b.build_id == build_id))
+            .unwrap();
+        let site = build.fmu_devinfo_site.as_ref().unwrap();
+        let expect = hex::decode(&site.expect_hex).unwrap();
+        let mut buf = vec![0xCB_u8; build.unpacked_size as usize];
+        let off = (site.va - build.base_va) as usize;
+        buf[off..off + expect.len()].copy_from_slice(&expect);
+
+        let before = inspect_main_region_compat(&buf).unwrap();
+        assert_eq!(before.build_profile, build_id);
+        assert_eq!(before.state, "FACTORY");
+        assert_eq!(before.va_hex, format!("0x{:08X}", site.va));
+
+        let patched =
+            patch_main_region_compat_in_place(&mut buf, RegionCompatMode::BypassModelAndOem)
+                .unwrap();
+        assert_eq!(patched.state, "BYPASS_MODEL_AND_OEM");
+        assert_eq!(patched.actual_hex, site.replace_hex);
+    }
 }

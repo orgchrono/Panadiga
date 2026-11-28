@@ -41,7 +41,9 @@ use checks_nor_frm::{
 use checks_passthrough_region::verify_region_compat_and_devbin;
 use fixtures::{build_synthetic_main_3410pq, build_synthetic_prog061};
 
-pub(crate) use checks_passthrough_region::verify_tbc_passthrough_routines;
+pub(crate) use checks_passthrough_region::{
+    verify_tbc_passthrough_routines, verify_tbc_passthrough_routines_with_steps,
+};
 pub(crate) use fixtures::new_spansion_nor_vm;
 pub use types::{NorEmuPatchSuiteReport, PatchVerificationCheck};
 

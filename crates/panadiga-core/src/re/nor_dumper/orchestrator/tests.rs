@@ -48,6 +48,7 @@ fn sliced_nor_capture_assembles_and_resumes_checkpoints_offline() {
 
     let prev_j_count = client
         .transport()
+        .unwrap()
         .tx_target_log
         .iter()
         .filter(|c| c.starts_with("J "))
@@ -57,6 +58,7 @@ fn sliced_nor_capture_assembles_and_resumes_checkpoints_offline() {
         .unwrap();
     let after_j_count = client
         .transport()
+        .unwrap()
         .tx_target_log
         .iter()
         .filter(|c| c.starts_with("J "))

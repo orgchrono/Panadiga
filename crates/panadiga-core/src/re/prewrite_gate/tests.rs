@@ -95,3 +95,49 @@ fn gate_validates_composed_hdd_stream_with_and_without_extrhead_payloads() {
             .any(|c| c.id == "composed_main_extrhead" && c.passed)
     );
 }
+
+#[test]
+fn gate_validates_live_nvram_erase_and_non_monitor_prog061_modes() {
+    use crate::constants::{AM34_NVRAM_SIZE, AM34_NVRAM_UNCACHED_BASE, SPANSION_MICROSECTOR_SIZE};
+
+    let nvram_buf = vec![0x5Au8; AM34_NVRAM_SIZE as usize];
+    let vas: Vec<u32> = (0..8)
+        .map(|i| AM34_NVRAM_UNCACHED_BASE + (i * SPANSION_MICROSECTOR_SIZE) as u32)
+        .collect();
+    let live_ok = require_prewrite_gate(PreWriteTarget::LiveNvramErase {
+        nvram_before: &nvram_buf,
+        sector_vas: &vas,
+    })
+    .unwrap();
+    assert!(live_ok.passed);
+
+    assert!(
+        require_prewrite_gate(PreWriteTarget::LiveNvramErase {
+            nvram_before: &nvram_buf,
+            sector_vas: &[0x8400_0000],
+        })
+        .is_err()
+    );
+    assert!(
+        require_prewrite_gate(PreWriteTarget::LiveNvramErase {
+            nvram_before: &vec![0x5Au8; 1024],
+            sector_vas: &vas,
+        })
+        .is_err()
+    );
+
+    let mut bypass_prog = synthetic_prog061_fixture();
+    patch_prog061_bgo_in_place(&mut bypass_prog, Prog061BgoPatchMode::BypassChecksOnly).unwrap();
+    let bypass_rep = require_prewrite_gate(PreWriteTarget::PatchedProg061 {
+        bytes: &bypass_prog,
+        mode: Prog061BgoPatchMode::BypassChecksOnly,
+    })
+    .unwrap();
+    assert!(bypass_rep.passed);
+    assert!(
+        bypass_rep
+            .checks
+            .iter()
+            .any(|c| c.id == "prog061_non_monitor_mapped_vm_guard" && c.passed)
+    );
+}

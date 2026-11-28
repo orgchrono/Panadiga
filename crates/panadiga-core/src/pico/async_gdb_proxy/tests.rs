@@ -309,6 +309,7 @@ fn blocks_lethal_register_c000100c_for_both_reads_and_writes() {
     for raw in [
         b"mC000100C,4".as_slice(),
         b"mc0001008,8".as_slice(),
+        b"mDC0F0000,4".as_slice(),
         b"MC000100C,4:00000000".as_slice(),
         b"Xc000100f,1:\x00".as_slice(),
     ] {
@@ -320,5 +321,15 @@ fn blocks_lethal_register_c000100c_for_both_reads_and_writes() {
         .unwrap();
         assert!(rsp.starts_with("$E05#"), "raw={raw:?} rsp={rsp}");
     }
+    let oversized_rsp = String::from_utf8(handle_panamon1_rsp_bytes_io(
+        b"m80000000,20000",
+        Some(&mut port),
+        &mut policy,
+    ))
+    .unwrap();
+    assert!(
+        oversized_rsp.starts_with("$E01#"),
+        "oversized={oversized_rsp}"
+    );
     assert!(port.tx_log.is_empty());
 }

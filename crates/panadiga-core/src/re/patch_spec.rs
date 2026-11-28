@@ -18,6 +18,7 @@ pub(crate) enum PatchApplyAction {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PatchSpec<'a> {
     pub name: &'a str,
+    #[allow(dead_code)]
     pub description: &'a str,
     pub va: u32,
     pub base_va: u32,

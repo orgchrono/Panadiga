@@ -1,14 +1,16 @@
-//! `MAIN` updater (`3410PQ`, `3060NP`, & `3050UP`) `<deviceinfo>` model/OEM guard patcher.
+//! Universal SSOT `MAIN` `<deviceinfo>` model/OEM guard patcher (`3410PQ`, `3060NP`, `3050UP`, `3360NA`, `3020PZ`, `ES35V_MAIN`, ...).
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
 use crate::constants::{EXPECTED_MAIN_3050UP_SIZE_BYTES, EXPECTED_MAIN_3060NP_SIZE_BYTES};
 use crate::nvram::calculate_hashes;
+use crate::ssot::registry::{BinaryPatchSiteSpec, HardwareProfileRegistry, MainBuildSpec};
 
-use super::super::main_passthrough::{EXPECTED_MAIN_3410PQ_SIZE, MAIN_BASE_VA};
+use super::super::main_passthrough::EXPECTED_MAIN_3410PQ_SIZE;
 use super::super::patch_spec::{
     PatchApplyAction, PatchSpec, apply_patch_specs_in_place, classify_patch_site,
 };
+use super::super::ssot_patches::parse_site_pair;
 use super::types::{MainRegionCompatReport, RegionCompatMode};
 
 /// Exact unpacked byte size of `MAIN3060NP` (`PANA_DVD.FRM` slot 2 / `PANA__SD.FRM`).
@@ -50,60 +52,78 @@ pub const PATCH_FMU_DEVINFO_3050UP: [u8; 21] = [
     0xCA, 0x05, 0xCC, 0xD4, 0x00,
 ];
 
-const SPEC_DEVINFO_3410PQ: PatchSpec<'static> = PatchSpec {
-    name: "fmu_devinfo_3410pq",
-    description: "3410PQ FUN_5749859a <deviceinfo> model + oem beq +5 -> bra +5",
-    va: MAIN_BASE_VA + OFF_FMU_DEVINFO_3410PQ as u32,
-    base_va: MAIN_BASE_VA,
-    expect: &ORIG_FMU_DEVINFO_3410PQ,
-    replace: &PATCH_FMU_DEVINFO_3410PQ,
-    required_len: Some(EXPECTED_MAIN_3410PQ_SIZE),
-    input_sha256: None,
-};
+fn resolve_ssot_fmu_site(
+    bin: &[u8],
+) -> Result<(&'static MainBuildSpec, &'static BinaryPatchSiteSpec)> {
+    let candidates: Vec<(&'static MainBuildSpec, &'static BinaryPatchSiteSpec)> =
+        HardwareProfileRegistry::builtin()
+            .bundle()
+            .firmware_trains
+            .values()
+            .flat_map(|train| train.main_builds.iter())
+            .filter_map(|build| {
+                build
+                    .fmu_devinfo_site
+                    .as_ref()
+                    .filter(|_| build.unpacked_size as usize == bin.len())
+                    .map(|site| (build, site))
+            })
+            .collect();
 
-const SPEC_DEVINFO_3060NP: PatchSpec<'static> = PatchSpec {
-    name: "fmu_devinfo_3060np",
-    description: "3060NP pre_update_firm <deviceinfo> model + oem beq +5 -> bra +5",
-    va: MAIN_BASE_VA + OFF_FMU_DEVINFO_3060NP as u32,
-    base_va: MAIN_BASE_VA,
-    expect: &ORIG_FMU_DEVINFO_3060NP,
-    replace: &PATCH_FMU_DEVINFO_3060NP,
-    required_len: Some(EXPECTED_MAIN_3060NP_SIZE),
-    input_sha256: None,
-};
-
-const SPEC_DEVINFO_3050UP: PatchSpec<'static> = PatchSpec {
-    name: "fmu_devinfo_3050up",
-    description: "3050UP pre_update_firm <deviceinfo> model + oem beq +5 -> bra +5",
-    va: MAIN_BASE_VA + OFF_FMU_DEVINFO_3050UP as u32,
-    base_va: MAIN_BASE_VA,
-    expect: &ORIG_FMU_DEVINFO_3050UP,
-    replace: &PATCH_FMU_DEVINFO_3050UP,
-    required_len: Some(EXPECTED_MAIN_3050UP_SIZE),
-    input_sha256: None,
-};
-
-fn resolve_main_spec(len: usize) -> Result<(&'static str, &'static PatchSpec<'static>)> {
-    match len {
-        EXPECTED_MAIN_3410PQ_SIZE => Ok(("3410PQ", &SPEC_DEVINFO_3410PQ)),
-        EXPECTED_MAIN_3060NP_SIZE => Ok(("3060NP", &SPEC_DEVINFO_3060NP)),
-        EXPECTED_MAIN_3050UP_SIZE => Ok(("3050UP", &SPEC_DEVINFO_3050UP)),
-        other => bail!(
-            "Unsupported MAIN size {other} B (expected 3410PQ={} B, 3060NP={} B, or 3050UP={} B)",
+    if candidates.is_empty() {
+        bail!(
+            "Unsupported MAIN size {} B: no SSOT MainBuildSpec with fmu_devinfo_site matches (expected e.g. 3410PQ={}, 3060NP={}, 3050UP={})",
+            bin.len(),
             EXPECTED_MAIN_3410PQ_SIZE,
             EXPECTED_MAIN_3060NP_SIZE,
-            EXPECTED_MAIN_3050UP_SIZE
-        ),
+            EXPECTED_MAIN_3050UP_SIZE,
+        );
+    }
+
+    // Prefer exact byte-window match if multiple trains ever share a binary size.
+    for &(build, site) in &candidates {
+        if let Some(off) = site.va.checked_sub(build.base_va).map(|v| v as usize)
+            && let Ok((expect, replace)) = parse_site_pair(site)
+            && let Some(slice) = bin.get(off..off + expect.len())
+            && (slice == expect.as_slice() || slice == replace.as_slice())
+        {
+            return Ok((build, site));
+        }
+    }
+
+    candidates
+        .first()
+        .copied()
+        .context("SSOT FMU candidate list unexpectedly empty")
+}
+
+fn build_fmu_patch_spec<'a>(
+    build: &'a MainBuildSpec,
+    site: &'a BinaryPatchSiteSpec,
+    expect: &'a [u8],
+    replace: &'a [u8],
+) -> PatchSpec<'a> {
+    PatchSpec {
+        name: &site.name,
+        description: &site.description,
+        va: site.va,
+        base_va: build.base_va,
+        expect,
+        replace,
+        required_len: Some(build.unpacked_size as usize),
+        input_sha256: None,
     }
 }
 
-/// Inspects the `MAIN` `<deviceinfo>` model/OEM comparison site deterministically.
+/// Inspects the `MAIN` `<deviceinfo>` model/OEM comparison site deterministically via SSOT.
 pub fn inspect_main_region_compat(bin: &[u8]) -> Result<MainRegionCompatReport> {
-    let (profile, spec) = resolve_main_spec(bin.len())?;
-    let cls = classify_patch_site(bin, spec, "BYPASS_MODEL_AND_OEM")?;
+    let (build, site) = resolve_ssot_fmu_site(bin)?;
+    let (expect, replace) = parse_site_pair(site)?;
+    let spec = build_fmu_patch_spec(build, site, &expect, &replace);
+    let cls = classify_patch_site(bin, &spec, "BYPASS_MODEL_AND_OEM")?;
     let (_, sha256) = calculate_hashes(bin);
     Ok(MainRegionCompatReport {
-        build_profile: profile.to_string(),
+        build_profile: build.build_id.clone(),
         size_bytes: bin.len(),
         va_hex: format!("0x{:08X}", cls.va),
         file_offset_hex: format!("0x{:08X}", cls.file_offset),
@@ -113,16 +133,18 @@ pub fn inspect_main_region_compat(bin: &[u8]) -> Result<MainRegionCompatReport> 
     })
 }
 
-/// Applies or restores `RegionCompatMode` atomically on an unpacked `MAIN` image in memory.
+/// Applies or restores `RegionCompatMode` atomically on an unpacked `MAIN` image in memory via SSOT.
 pub fn patch_main_region_compat_in_place(
     bin: &mut [u8],
     mode: RegionCompatMode,
 ) -> Result<MainRegionCompatReport> {
-    let (_, spec) = resolve_main_spec(bin.len())?;
+    let (build, site) = resolve_ssot_fmu_site(bin)?;
+    let (expect, replace) = parse_site_pair(site)?;
+    let spec = build_fmu_patch_spec(build, site, &expect, &replace);
     let action = match mode {
         RegionCompatMode::BypassModelAndOem => PatchApplyAction::ApplyReplace,
         RegionCompatMode::FactoryStrict => PatchApplyAction::RestoreExpect,
     };
-    apply_patch_specs_in_place(bin, &[(spec, action)])?;
+    apply_patch_specs_in_place(bin, &[(&spec, action)])?;
     inspect_main_region_compat(bin)
 }

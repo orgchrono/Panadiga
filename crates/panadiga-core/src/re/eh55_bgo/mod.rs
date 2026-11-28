@@ -6,6 +6,7 @@
 mod audit;
 mod audit_helpers;
 pub mod live_apply;
+mod nfd_dir;
 pub mod norfrom_install;
 pub mod repair_plan;
 
@@ -14,16 +15,16 @@ pub use audit::{
     audit_eh55_bgo_nor_8mb,
 };
 pub use audit_helpers::{
-    BgoParseError, BgoSectorGeometry, NfdDirEntry, eh55_bgo_sector_offset,
-    eval_bgo_migration_index, eval_bgo_migration_target, find_nfd_dir_entry,
-    is_active_bgo_p1_sector, parse_bgo_l2p_with_geometry, parse_eh55_bgo_l2p,
-    resolve_nfd_file_page_pid, verify_nor_one_to_zero_compatible,
+    BgoParseError, BgoSectorGeometry, eh55_bgo_sector_offset, eval_bgo_migration_index,
+    eval_bgo_migration_target, is_active_bgo_p1_sector, parse_bgo_l2p_with_geometry,
+    parse_eh55_bgo_l2p, verify_nor_one_to_zero_compatible,
 };
 pub use live_apply::{
     BgoApplyStage, BgoLiveApplyProgress, BgoLiveApplyReport, BgoLiveHealCommandPlan,
     BgoLiveHealReport, BgoLiveHealRequest, BgoTvStandardNote, apply_bgo_repair_plan_live,
     heal_bgo_live_with_client, plan_live_bgo_heal_commands,
 };
+pub use nfd_dir::{NfdDirEntry, find_nfd_dir_entry, resolve_nfd_file_page_pid};
 pub use norfrom_install::{
     NOR_AUTOBOOT_CAPSULE_HEADER_BYTES, NOR_AUTOBOOT_CAPSULE_MAGIC_LE,
     NOR_AUTOBOOT_CAPSULE_MAGIC_OFFSET, NorAutobootInstallReport, build_nor_autoboot_capsule,

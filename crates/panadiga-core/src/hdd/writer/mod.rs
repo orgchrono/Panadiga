@@ -290,4 +290,27 @@ mod tests {
         assert!(should_run_macos_diskutil("/dev/disk2").unwrap());
         assert!(!should_run_macos_diskutil("/var/folders/tmp/disk_meihdfs.bin").unwrap());
     }
+
+    #[test]
+    fn test_nvme_and_raw_nt_lockouts_reject_dangerous_paths() {
+        let forbidden = [
+            (
+                r"\\?\GLOBALROOT\Device\Harddisk0\DR0",
+                r"CONFIRM-\\?\GLOBALROOT\Device\Harddisk0\DR0",
+            ),
+            (r"\Device\Harddisk1\DR1", r"CONFIRM-\Device\Harddisk1\DR1"),
+            ("/dev/nvme0n1", "CONFIRM-/dev/nvme0n1"),
+            (r"\\.\nvme0", r"CONFIRM-\\.\nvme0"),
+        ];
+        for (dev, token) in forbidden {
+            assert!(
+                verify_safety_lockout_with_os_disks(dev, token, None).is_err(),
+                "must block {dev}"
+            );
+            assert!(
+                open_verified_block_device(dev, token).is_err(),
+                "open_verified_block_device must block {dev}"
+            );
+        }
+    }
 }

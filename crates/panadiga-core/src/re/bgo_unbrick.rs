@@ -42,9 +42,6 @@ pub use retarget::{
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
-use super::patch_spec::PatchSpec;
-use super::prog061_uart_monitor::PATCH_A2CD_UART_MONITOR;
-
 /// Virtual base address of `eh55_frm_PROG061_BOOT.bin` (`SDDIAG` loads `DIGADIAG.FRM` here).
 pub const PROG061_BASE_VA: u32 = crate::constants::AM34_PROG061_BASE_VA;
 /// Exact unpacked byte size of `eh55_frm_PROG061_BOOT.bin`.
@@ -84,60 +81,17 @@ pub const PATCH_A2CD_AUTOFORMAT: [u8; 20] = [
     0xCB, 0xCB, 0xCB, 0xCB,
 ];
 
-pub(super) const SPEC_BGO_SUM: PatchSpec<'static> = PatchSpec {
-    name: "OFF_BGO_SUM_BEQ",
-    description: "bgo_sum_23058 N(N+1)/2 BGO sector sum check -> bra +10",
-    va: PROG061_BASE_VA + OFF_BGO_SUM_BEQ as u32,
-    base_va: PROG061_BASE_VA,
-    expect: &ORIG_SUM_BEQ,
-    replace: &PATCH_SUM_BRA,
-    required_len: Some(PROG061_EXPECTED_SIZE),
-    input_sha256: None,
-};
-
-pub(super) const SPEC_DEVINFO_CHECK: PatchSpec<'static> = PatchSpec {
-    name: "OFF_DEVINFO_CHECK_BEQ",
-    description: "DeviceInfo missing INFO check -> bra +21",
-    va: PROG061_BASE_VA + OFF_DEVINFO_CHECK_BEQ as u32,
-    base_va: PROG061_BASE_VA,
-    expect: &ORIG_DEVINFO_BEQ,
-    replace: &PATCH_DEVINFO_BRA,
-    required_len: Some(PROG061_EXPECTED_SIZE),
-    input_sha256: None,
-};
-
-pub(super) const SPEC_A2BC_BRA_MONITOR: PatchSpec<'static> = PatchSpec {
-    name: "OFF_BGO_INIT_CALL",
-    description: "bgo_init_A294 call FUN_5040248e(0,0,0) -> bra +17 (0x5040A2CD)",
-    va: PROG061_BASE_VA + OFF_BGO_INIT_CALL as u32,
-    base_va: PROG061_BASE_VA,
-    expect: &ORIG_A2BC_BGO_CALL,
-    replace: &PATCH_A2BC_BRA_MONITOR,
-    required_len: Some(PROG061_EXPECTED_SIZE),
-    input_sha256: None,
-};
-
-pub(super) const SPEC_A2CD_AUTOFORMAT: PatchSpec<'static> = PatchSpec {
-    name: "OFF_BGO_INIT_FAIL_HOOK",
-    description: "bgo_init_A294 failure branch -> call32 nfrom_format (0x50401F3C)",
-    va: PROG061_BASE_VA + OFF_BGO_INIT_FAIL_HOOK as u32,
-    base_va: PROG061_BASE_VA,
-    expect: &ORIG_A2CD_HOOK,
-    replace: &PATCH_A2CD_AUTOFORMAT,
-    required_len: Some(PROG061_EXPECTED_SIZE),
-    input_sha256: None,
-};
-
-pub(super) const SPEC_A2CD_UART_MONITOR: PatchSpec<'static> = PatchSpec {
-    name: "OFF_BGO_INIT_FAIL_HOOK",
-    description: "bgo_init_A294 failure branch -> PANAMON1 UART0 monitor @ 0x50439494",
-    va: PROG061_BASE_VA + OFF_BGO_INIT_FAIL_HOOK as u32,
-    base_va: PROG061_BASE_VA,
-    expect: &ORIG_A2CD_HOOK,
-    replace: &PATCH_A2CD_UART_MONITOR,
-    required_len: Some(PROG061_EXPECTED_SIZE),
-    input_sha256: None,
-};
+pub(crate) fn ssot_prog_bgo_unbrick_spec() -> Result<&'static panadiga_profiles::ProgBgoUnbrickSpec>
+{
+    crate::ssot::registry::HardwareProfileRegistry::builtin()
+        .bundle()
+        .firmware_trains
+        .get("loader_ver061_toc48_main57")
+        .and_then(|t| t.prog_bgo_unbrick_spec.as_ref())
+        .ok_or_else(|| {
+            anyhow::anyhow!("SSOT loader_ver061_toc48_main57 lacks prog_bgo_unbrick_spec")
+        })
+}
 
 /// Supported BGO recovery strategies for `PROG061` / `DIGADIAG.FRM`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

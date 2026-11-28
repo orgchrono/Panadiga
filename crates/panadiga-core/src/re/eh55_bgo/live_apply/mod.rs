@@ -211,7 +211,7 @@ pub fn apply_bgo_repair_plan_live<T: Panamon1Transport>(
             format!("Running BOOTTRACE {bt_ms} NOJIG"),
         );
         let _ = client.exit_bridge_checked()?;
-        let bt_out = client.transport_mut().pico_cli_exchange(
+        let bt_out = client.transport_mut()?.pico_cli_exchange(
             &format!("BOOTTRACE {bt_ms} NOJIG"),
             &["BOOTTRACE: OK"],
             Duration::from_millis(u64::from(bt_ms).saturating_add(5000)),

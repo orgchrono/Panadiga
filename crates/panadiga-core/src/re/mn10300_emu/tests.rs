@@ -420,3 +420,30 @@ fn test_calls_and_rets_preserve_sp_contract() {
     assert_eq!(vm.d[2], 0xDEAD_BEEF);
     assert_eq!(vm.sp, 0x5001_0100);
 }
+
+#[test]
+fn test_lethal_mmio_and_wraparound_blocked_across_widths() {
+    let mut vm = Mn103Vm::new();
+    vm.map_segment(0xDC0F_0000, vec![0xAAu8; 0x100], true);
+
+    assert_eq!(
+        vm.write_u8(crate::constants::AM34_FORBIDDEN_LETHAL_REG, 0x01),
+        Err(Mn103Fault::LethalRegisterRead(
+            crate::constants::AM34_FORBIDDEN_LETHAL_REG
+        ))
+    );
+    assert_eq!(
+        vm.write_u16(0xDC0F_0000, 0x1234),
+        Err(Mn103Fault::LethalRegisterRead(0xDC0F_0000))
+    );
+    assert_eq!(
+        vm.write_u32(0xDC0F_0000, 0x1234_5678),
+        Err(Mn103Fault::LethalRegisterRead(0xDC0F_0000))
+    );
+    assert_eq!(vm.read_u32(0xDC0F_0080).unwrap(), 0xAAAA_AAAA);
+    assert!(vm.write_u32(0xDC0F_0080, 0x55AA_1122).is_ok());
+    assert!(matches!(
+        vm.write_u8(0xFFFF_FFFF, 0),
+        Err(Mn103Fault::UnmappedWrite(_))
+    ));
+}

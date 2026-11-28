@@ -60,6 +60,10 @@ pub enum PreWriteTarget<'a> {
         repaired_nor: &'a [u8],
         allow_upper_nor: bool,
     },
+    LiveNvramErase {
+        nvram_before: &'a [u8],
+        sector_vas: &'a [u32],
+    },
     ComposedHddStream {
         total_sectors: u64,
         main_extrhead: Option<&'a [u8]>,
@@ -114,6 +118,13 @@ pub fn verify_prewrite_gate(target: PreWriteTarget<'_>) -> Result<PreWriteGateRe
         } => {
             let (_, sha) = calculate_hashes(repaired_nor);
             checks::check_nor_cow_repair(original_nor, repaired_nor, allow_upper_nor, sha)
+        }
+        PreWriteTarget::LiveNvramErase {
+            nvram_before,
+            sector_vas,
+        } => {
+            let (_, sha) = calculate_hashes(nvram_before);
+            checks::check_live_nvram_erase(nvram_before, sector_vas, sha)
         }
         PreWriteTarget::ComposedHddStream {
             total_sectors,

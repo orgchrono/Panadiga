@@ -112,8 +112,17 @@ pub const AM34_LETHAL_MMIO_LEN: usize = 4;
 pub const AM34_CS0_APERTURE_START: u64 = AM34_FLASH_BASE as u64;
 pub const AM34_CS0_APERTURE_END: u64 = AM34_FLASH_UNCACHED_BASE as u64 + 0x0400_0000;
 
-/// Returns `true` when `[addr, addr + length)` touches any lethal AM34 MMIO trap (`0xC000100C..0xC000100F` or `0xDC0F0000..0xDC0F000F`).
+/// Returns `true` when `[addr, addr + length)` wraps past the 32-bit AM34 address space.
+#[must_use]
+pub fn span_wraps_u32(addr: u32, length: usize) -> bool {
+    length > 0 && u64::from(addr).saturating_add(length as u64) > 0x1_0000_0000
+}
+
+/// Returns `true` when `[addr, addr + length)` touches any lethal AM34 MMIO trap (`0xC000100C..0xC000100F` or `0xDC0F0000..0xDC0F000F`) or wraps 32-bit VA space.
 pub fn is_am34_lethal_mmio_address(addr: u32, length: usize) -> bool {
+    if span_wraps_u32(addr, length) {
+        return true;
+    }
     let lo1 = AM34_LETHAL_MMIO_ADDR as u64;
     let hi1 = lo1 + AM34_LETHAL_MMIO_LEN as u64;
     let lo2 = crate::ssot::pico_header::P7501_AM34_LETHAL_REG2_ADDR_SSOT as u64;
@@ -219,7 +228,11 @@ fn parse_hex_addr_len_pair(hdr: &str) -> Option<(u32, usize)> {
     let (addr_s, len_s) = hdr.split_once(',')?;
     let addr = u32::from_str_radix(addr_s.trim(), 16).ok()?;
     let len = usize::from_str_radix(len_s.trim(), 16).ok()?;
-    Some((addr, len.max(1)))
+    let effective = len.max(1);
+    if span_wraps_u32(addr, effective) {
+        return None;
+    }
+    Some((addr, effective))
 }
 
 /// Validates an inbound host GDB RSP command payload before forwarding to target serial/Pico.
@@ -431,6 +444,15 @@ mod tests {
             1,
             4 * 1024 * 1024,
             NorWritePolicy::NvramOnly
+        ));
+        assert!(span_wraps_u32(0xFFFF_FFF8, 16));
+        assert!(!span_wraps_u32(0xFFFF_FFF0, 16));
+        assert!(is_am34_lethal_mmio_address(0xDC0F_0000, 4));
+        assert!(!is_am34_lethal_mmio_address(0xDC0F_0080, 4));
+        assert!(is_nor_write_blocked_with_policy(
+            0xFFFF_FFF8,
+            16,
+            NorWritePolicy::UpperNorAppUnlocked
         ));
     }
 }

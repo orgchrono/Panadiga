@@ -1,3 +1,6 @@
+use super::checks::{
+    push_hdd_autoboot_check, push_main_bgo_geometry_check, push_sata_bridge_fix_check,
+};
 use super::*;
 
 #[test]

@@ -2,20 +2,14 @@
 
 use super::spansion_nor::is_ipl_readonly_va;
 use super::{MemSegment, Mn103Fault, Mn103Vm};
-use crate::constants::{
-    AM34_FORBIDDEN_LETHAL_REG, AM34_SC0_RXB_VA, AM34_SC0_STR_VA, AM34_SC0_TXB_VA,
-};
+use crate::constants::{AM34_SC0_RXB_VA, AM34_SC0_STR_VA, AM34_SC0_TXB_VA};
 
 const SC0_TXB_VA: u32 = AM34_SC0_TXB_VA;
 const SC0_RXB_VA: u32 = AM34_SC0_RXB_VA;
 const SC0_STR_VA: u32 = AM34_SC0_STR_VA;
 
 fn check_lethal_register(addr: u32, width: usize) -> Result<(), Mn103Fault> {
-    let start = addr as u64;
-    let end = start + width as u64;
-    let lethal_lo = AM34_FORBIDDEN_LETHAL_REG as u64;
-    let lethal_hi = lethal_lo + 4;
-    if start < lethal_hi && end > lethal_lo {
+    if crate::pico::rsp_codec::policy::is_am34_lethal_mmio_address(addr, width) {
         return Err(Mn103Fault::LethalRegisterRead(addr));
     }
     Ok(())
@@ -24,7 +18,10 @@ fn check_lethal_register(addr: u32, width: usize) -> Result<(), Mn103Fault> {
 impl Mn103Vm {
     fn locate_slice(&self, addr: u32, len: usize) -> Option<(&MemSegment, usize)> {
         let addr_u64 = addr as u64;
-        let end_u64 = addr_u64 + len as u64;
+        let end_u64 = addr_u64.checked_add(len as u64)?;
+        if end_u64 > 0x1_0000_0000 {
+            return None;
+        }
         for seg in &self.segments {
             let s = seg.base as u64;
             let e = s + seg.data.len() as u64;
@@ -41,7 +38,12 @@ impl Mn103Vm {
         len: usize,
     ) -> Result<(&mut [u8], usize), Mn103Fault> {
         let addr_u64 = addr as u64;
-        let end_u64 = addr_u64 + len as u64;
+        let Some(end_u64) = addr_u64.checked_add(len as u64) else {
+            return Err(Mn103Fault::UnmappedWrite(addr));
+        };
+        if end_u64 > 0x1_0000_0000 {
+            return Err(Mn103Fault::UnmappedWrite(addr));
+        }
         for seg in &mut self.segments {
             let s = seg.base as u64;
             let e = s + seg.data.len() as u64;
@@ -122,6 +124,7 @@ impl Mn103Vm {
     }
 
     pub(super) fn fetch_i16(&self, addr: u32) -> Result<i16, Mn103Fault> {
+        check_lethal_register(addr, 2)?;
         let (seg, off) = self
             .locate_slice(addr, 2)
             .ok_or(Mn103Fault::UnmappedRead(addr))?;
@@ -129,6 +132,7 @@ impl Mn103Vm {
     }
 
     pub(super) fn fetch_u24(&self, addr: u32) -> Result<u32, Mn103Fault> {
+        check_lethal_register(addr, 3)?;
         let (seg, off) = self
             .locate_slice(addr, 3)
             .ok_or(Mn103Fault::UnmappedRead(addr))?;
@@ -141,6 +145,7 @@ impl Mn103Vm {
     }
 
     pub fn write_u8(&mut self, addr: u32, val: u8) -> Result<(), Mn103Fault> {
+        check_lethal_register(addr, 1)?;
         if self.sc0_enabled && addr == SC0_TXB_VA {
             self.uart_tx.push(val);
             return Ok(());
@@ -157,6 +162,7 @@ impl Mn103Vm {
         if (addr & 1) != 0 {
             return Err(Mn103Fault::AlignError(addr));
         }
+        check_lethal_register(addr, 2)?;
         if let Some(res) = self.try_cfi_write(addr, val, 2) {
             return res;
         }
@@ -169,6 +175,7 @@ impl Mn103Vm {
         if (addr & 3) != 0 {
             return Err(Mn103Fault::AlignError(addr));
         }
+        check_lethal_register(addr, 4)?;
         if is_ipl_readonly_va(addr) || is_ipl_readonly_va(addr.wrapping_add(3)) {
             return Err(Mn103Fault::IplWriteProtected(addr));
         }

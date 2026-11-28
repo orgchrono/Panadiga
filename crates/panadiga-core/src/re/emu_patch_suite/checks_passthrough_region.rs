@@ -16,9 +16,9 @@ use super::types::PatchVerificationCheck;
 
 const TEST_RET_SENTINEL_VA: u32 = 0x577F_BEEF;
 
-pub(crate) fn verify_tbc_passthrough_routines(
+pub(crate) fn verify_tbc_passthrough_routines_with_steps(
     main_patched: &[u8],
-) -> Result<PatchVerificationCheck> {
+) -> Result<(PatchVerificationCheck, u64)> {
     let mut vm = new_spansion_nor_vm();
     vm.map_segment(MAIN_BASE_VA, main_patched.to_vec(), false);
 
@@ -43,12 +43,21 @@ pub(crate) fn verify_tbc_passthrough_routines(
         );
     }
 
-    Ok(PatchVerificationCheck {
-        id: "tbc_ee_passthrough_routines".to_string(),
-        passed: true,
-        detail: "FPC returns D0=1 and ODD branch skips drive init with D0=0 in MAIN SDRAM"
-            .to_string(),
-    })
+    Ok((
+        PatchVerificationCheck {
+            id: "tbc_ee_passthrough_routines".to_string(),
+            passed: true,
+            detail: "FPC returns D0=1 and ODD branch skips drive init with D0=0 in MAIN SDRAM"
+                .to_string(),
+        },
+        vm.steps,
+    ))
+}
+
+pub(crate) fn verify_tbc_passthrough_routines(
+    main_patched: &[u8],
+) -> Result<PatchVerificationCheck> {
+    verify_tbc_passthrough_routines_with_steps(main_patched).map(|(check, _steps)| check)
 }
 
 pub(super) fn run_full_21b_fmu_devinfo_window_probe(

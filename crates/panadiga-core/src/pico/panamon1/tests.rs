@@ -12,7 +12,7 @@ fn ping_uses_question_mark_cr_never_bare_cr_and_parses_read_hex() {
 
     let mut client = Panamon1Client::new(mock);
     client.ping().unwrap();
-    assert_eq!(client.transport().tx_target_log, vec!["?"]);
+    assert_eq!(client.transport().unwrap().tx_target_log, vec!["?"]);
     assert_eq!(client.mem_read_u32(0x847F_0010).unwrap(), 0xFFFF_55AA);
     assert!(parse_panamon1_read_bytes("R 847F0010,4\r\nAA55\r\n", 4).is_none());
 }
@@ -30,7 +30,7 @@ fn write_burst_retries_once_after_300us_on_syntax_err_and_settles_before_jump() 
         .unwrap();
     client.jump(0x9050_0000).unwrap();
 
-    let tr = client.transport();
+    let tr = client.transport().unwrap();
     assert_eq!(
         tr.tx_target_log,
         vec![
@@ -51,7 +51,13 @@ fn pincheck_failure_is_rejected_fail_closed() {
     let mut client = Panamon1Client::new(mock);
     let err = client.ensure_pico_cli().unwrap_err().to_string();
     assert!(err.contains("PINCHECK failed"), "err={err}");
-    assert!(client.transport().tx_cli_log.contains(&"~~~".to_string()));
+    assert!(
+        client
+            .transport()
+            .unwrap()
+            .tx_cli_log
+            .contains(&"~~~".to_string())
+    );
 }
 
 #[test]
@@ -70,6 +76,7 @@ fn upper_nor_guard_blocks_sa0_sa3_with_e05_and_drop_always_emits_u_lock() {
     assert!(
         !client
             .transport()
+            .unwrap()
             .tx_target_log
             .contains(&"U CONFIRM_UPPER_NOR".to_string())
     );
@@ -85,8 +92,9 @@ fn upper_nor_guard_blocks_sa0_sa3_with_e05_and_drop_always_emits_u_lock() {
         assert!(err_write.contains("E05"), "err={err_write}");
     }
 
-    let log = &client.transport().tx_target_log;
+    let tr_final = client.transport().unwrap();
+    let log = &tr_final.tx_target_log;
     assert_eq!(log.first().map(String::as_str), Some("U CONFIRM_UPPER_NOR"));
     assert_eq!(log.last().map(String::as_str), Some("U LOCK"));
-    assert!(!client.transport().nor_unlocked);
+    assert!(!tr_final.nor_unlocked);
 }

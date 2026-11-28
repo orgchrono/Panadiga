@@ -13,4 +13,4 @@ pub use dual_parity::{
     DualFamilyParityReport, DualFamilySlotResolution, SdKitAuditProfile,
     simulate_sd_find_firm_entry_dual,
 };
-pub(crate) use pana_sd::verify_pana_sd_buffer;
+pub(crate) use pana_sd::{PanaSdInspection, verify_pana_sd_buffer};

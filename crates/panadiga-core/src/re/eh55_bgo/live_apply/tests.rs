@@ -66,10 +66,11 @@ fn live_apply_verifies_pre_sha_saves_backup_locks_and_verifies_post_sha() {
     assert_eq!(report.written_bytes, 256);
     assert_eq!(report.boot_normal_ok, Some(true));
     assert!(Path::new(&report.backup_path).is_file());
-    assert!(!client.transport().nor_unlocked);
+    assert!(!client.transport().unwrap().nor_unlocked);
 
     let live_after = client
         .transport()
+        .unwrap()
         .read_memory_bytes(AM34_FLASH_UNCACHED_BASE, AM34_FLASH_SIZE as usize)
         .unwrap();
     assert!(audit_eh55_bgo_nor_8mb(&live_after).unwrap().healthy);

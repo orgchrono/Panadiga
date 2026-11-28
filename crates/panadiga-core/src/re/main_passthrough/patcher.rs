@@ -11,9 +11,11 @@ use super::super::bgo_unbrick::ensure_parent_dir;
 use super::super::patch_spec::{
     PatchApplyAction, PatchSpec, apply_patch_specs_in_place, classify_patch_site,
 };
+use super::super::ssot_patches::{find_main_build_by_id, find_main_build_by_size, parse_site_pair};
 use super::rsp_plan::format_rsp_write_mem_frame;
 use crate::constants::{AM34_MAIN_BASE_VA, EXPECTED_MAIN_3410PQ_SIZE_BYTES};
 use crate::nvram::resolve_input_path;
+use crate::ssot::registry::HardwareProfileRegistry;
 
 /// Virtual base address where `EH55_MAIN_3410PQ.bin` executes in SDRAM.
 pub const MAIN_BASE_VA: u32 = AM34_MAIN_BASE_VA;
@@ -109,25 +111,48 @@ fn extract_system_version_token(bin: &[u8]) -> Option<String> {
     if tok.is_empty() { None } else { Some(tok) }
 }
 
-/// Inspects an unpacked `MAIN` binary directly for true build string, model/chassis markers, & patch compatibility.
+/// Inspects an unpacked `MAIN` binary directly via SSOT markers for build string, model/chassis markers, & patch compatibility.
 pub fn inspect_main_firmware_identity(
     bin: &[u8],
     header_build: Option<&str>,
 ) -> MainFirmwareIdentity {
     let header_clean = header_build.unwrap_or("").trim().to_string();
+    let ssot_match = find_main_build_by_size(bin.len()).map(|(_, b)| b);
     let scanned_build = extract_system_version_token(bin);
     let build_id = scanned_build
         .or_else(|| (!header_clean.is_empty()).then(|| header_clean.clone()))
+        .or_else(|| ssot_match.map(|b| b.build_id.clone()))
         .unwrap_or_else(|| "UNKNOWN".to_string());
 
-    let model_name = ["DMR-EH55", "DMR-EH75V", "DMR-EH58"]
-        .into_iter()
-        .find(|m| find_ascii_marker(bin, m.as_bytes()).is_some())
-        .map(str::to_string);
+    let bundle = HardwareProfileRegistry::builtin().bundle();
+    let model_name = ssot_match
+        .and_then(|b| {
+            b.model_markers
+                .iter()
+                .find(|m| find_ascii_marker(bin, m.as_bytes()).is_some())
+                .cloned()
+        })
+        .or_else(|| {
+            bundle
+                .firmware_trains
+                .values()
+                .flat_map(|t| t.main_builds.iter())
+                .flat_map(|b| b.model_markers.iter())
+                .find(|m| find_ascii_marker(bin, m.as_bytes()).is_some())
+                .cloned()
+        })
+        .or_else(|| {
+            ["DMR-EH55", "DMR-EH75V", "DMR-EH58"]
+                .into_iter()
+                .find(|m| find_ascii_marker(bin, m.as_bytes()).is_some())
+                .map(str::to_string)
+        })
+        .or_else(|| ssot_match.and_then(|b| b.model_markers.first().cloned()));
     let chassis_family = ["M6930", "M6931", "M6740"]
         .into_iter()
         .find(|c| find_ascii_marker(bin, c.as_bytes()).is_some())
-        .map(str::to_string);
+        .map(str::to_string)
+        .or_else(|| ssot_match.and_then(|b| b.chassis_family.clone()));
 
     let supports_3410pq_tbc_patch =
         bin.len() == EXPECTED_MAIN_3410PQ_SIZE && (build_id == "3410PQ" || build_id == "UNKNOWN");
@@ -202,14 +227,57 @@ pub struct MainPassthroughReport {
     pub applied_mode: Option<String>,
 }
 
-/// Inspect the 3 AV TBC passthrough sites inside an unpacked `MAIN` (`3410PQ`, `13,003,052` B) buffer.
+struct SsotPassthroughSite {
+    site: &'static crate::ssot::registry::BinaryPatchSiteSpec,
+    expect: Vec<u8>,
+    replace: Vec<u8>,
+}
+
+struct SsotPassthroughBundle {
+    base_va: u32,
+    expected_len: usize,
+    sites: Vec<SsotPassthroughSite>,
+}
+
+fn resolve_ssot_passthrough_sites() -> Result<SsotPassthroughBundle> {
+    let (_, build) = find_main_build_by_id("3410PQ")
+        .ok_or_else(|| anyhow::anyhow!("SSOT MAIN3410PQ build missing for passthrough"))?;
+    let mut sites = Vec::with_capacity(build.av_passthrough_sites.len());
+    for site in &build.av_passthrough_sites {
+        let (expect, replace) = parse_site_pair(site)?;
+        sites.push(SsotPassthroughSite {
+            site,
+            expect,
+            replace,
+        });
+    }
+    Ok(SsotPassthroughBundle {
+        base_va: build.base_va,
+        expected_len: build.unpacked_size as usize,
+        sites,
+    })
+}
+
+/// Inspect the 3 AV TBC passthrough sites inside an unpacked `MAIN` (`3410PQ`, `13,003,052` B) buffer via SSOT.
 pub fn inspect_main_passthrough_sites(buf: &[u8]) -> Result<MainPassthroughReport> {
-    let mut sites = Vec::with_capacity(PASSTHROUGH_SPECS.len());
+    let bundle = resolve_ssot_passthrough_sites()?;
+    let mut sites = Vec::with_capacity(bundle.sites.len());
     let mut all_factory = true;
     let mut all_patched = true;
 
-    for spec in &PASSTHROUGH_SPECS {
-        let cls = classify_patch_site(buf, spec, "AV_PASSTHROUGH")?;
+    for entry in &bundle.sites {
+        let raw_site = entry.site;
+        let spec = PatchSpec {
+            name: &raw_site.name,
+            description: &raw_site.description,
+            va: raw_site.va,
+            base_va: bundle.base_va,
+            expect: &entry.expect,
+            replace: &entry.replace,
+            required_len: Some(bundle.expected_len),
+            input_sha256: None,
+        };
+        let cls = classify_patch_site(buf, &spec, "AV_PASSTHROUGH")?;
         if cls.state == "FACTORY" {
             all_patched = false;
         } else if cls.state == "AV_PASSTHROUGH" {
@@ -225,15 +293,15 @@ pub fn inspect_main_passthrough_sites(buf: &[u8]) -> Result<MainPassthroughRepor
         };
 
         sites.push(MainPassthroughSiteReport {
-            name: spec.name.to_string(),
-            description: spec.description.to_string(),
-            va_hex: format!("0x{:08X}", spec.va),
+            name: raw_site.name.clone(),
+            description: raw_site.description.clone(),
+            va_hex: format!("0x{:08X}", raw_site.va),
             file_offset_hex: format!("0x{:06X}", cls.file_offset),
             length: cls.actual_bytes.len(),
             state: state_label.to_string(),
             current_bytes_hex: hex::encode(&cls.actual_bytes),
-            rsp_passthrough_frame: format_rsp_write_mem_frame(spec.va, spec.replace),
-            rsp_factory_frame: format_rsp_write_mem_frame(spec.va, spec.expect),
+            rsp_passthrough_frame: format_rsp_write_mem_frame(raw_site.va, &entry.replace),
+            rsp_factory_frame: format_rsp_write_mem_frame(raw_site.va, &entry.expect),
         });
     }
 
@@ -247,7 +315,7 @@ pub fn inspect_main_passthrough_sites(buf: &[u8]) -> Result<MainPassthroughRepor
 
     Ok(MainPassthroughReport {
         file_size: buf.len(),
-        expected_size_match: buf.len() == EXPECTED_MAIN_3410PQ_SIZE,
+        expected_size_match: buf.len() == bundle.expected_len,
         detected_mode: detected_mode.to_string(),
         sites,
         output_path: None,
@@ -255,7 +323,7 @@ pub fn inspect_main_passthrough_sites(buf: &[u8]) -> Result<MainPassthroughRepor
     })
 }
 
-/// Apply the requested `MainPassthroughMode` atomically across all 3 verified `3410PQ` sites in `buf`.
+/// Apply the requested `MainPassthroughMode` atomically across all verified SSOT passthrough sites in `buf`.
 pub fn apply_main_passthrough_in_place(
     buf: &mut [u8],
     mode: MainPassthroughMode,
@@ -264,8 +332,23 @@ pub fn apply_main_passthrough_in_place(
         MainPassthroughMode::AvPassthrough => PatchApplyAction::ApplyReplace,
         MainPassthroughMode::FactoryOriginal => PatchApplyAction::RestoreExpect,
     };
+    let bundle = resolve_ssot_passthrough_sites()?;
+    let owned_specs: Vec<PatchSpec<'_>> = bundle
+        .sites
+        .iter()
+        .map(|entry| PatchSpec {
+            name: &entry.site.name,
+            description: &entry.site.description,
+            va: entry.site.va,
+            base_va: bundle.base_va,
+            expect: &entry.expect,
+            replace: &entry.replace,
+            required_len: Some(bundle.expected_len),
+            input_sha256: None,
+        })
+        .collect();
     let ops: Vec<(&PatchSpec<'_>, PatchApplyAction)> =
-        PASSTHROUGH_SPECS.iter().map(|s| (s, action)).collect();
+        owned_specs.iter().map(|s| (s, action)).collect();
     apply_patch_specs_in_place(buf, &ops)?;
 
     let mut report = inspect_main_passthrough_sites(buf)?;

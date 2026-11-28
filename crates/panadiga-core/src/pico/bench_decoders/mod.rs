@@ -1,17 +1,18 @@
 //! Pure Pico P7501 bench diagnostic decoders, command allowlist guard, and A/B harness analytics.
 
 mod ab_harness;
+mod report_parsers;
 mod telemetry;
 mod types;
 
 pub use ab_harness::{
     build_ab_boot_command, classify_ab_boot_log, format_ab_csv, summarize_ab_runs,
 };
-pub use telemetry::{
+pub use report_parsers::{
     evaluate_live_rail_gate, parse_busdiag_report, parse_panarsp_report, parse_pincheck_report,
-    parse_piologic_report, parse_status_output_report, validate_interactive_pico_command,
-    validate_safe_bench_command,
+    parse_piologic_report, parse_status_output_report,
 };
+pub use telemetry::{validate_interactive_pico_command, validate_safe_bench_command};
 pub use types::{
     AbBootRun, AbHarnessSummary, AbModeStats, BenchStatusReport, BusDiagBenchReport,
     FORBIDDEN_BENCH_TOKENS, PanarspBenchReport, PinCheckBenchRow, PiologicBenchReport,

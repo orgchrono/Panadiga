@@ -14,21 +14,23 @@ use super::protocol::{BridgeExitSummary, Panamon1Transport, parse_bridge_exit_su
 
 impl<T: Panamon1Transport> Panamon1Client<T> {
     fn send_isolate_best_effort(&mut self) {
-        let _ = self.transport_mut().pico_cli_exchange(
-            "ISOLATE",
-            &["ISOLATE: OK", "@P7501_RES cmd=ISOLATE"],
-            Duration::from_millis(1000),
-        );
+        if let Ok(tr) = self.transport_mut() {
+            let _ = tr.pico_cli_exchange(
+                "ISOLATE",
+                &["ISOLATE: OK", "@P7501_RES cmd=ISOLATE"],
+                Duration::from_millis(1000),
+            );
+        }
     }
 
     /// Escapes bridge (`~~~`), checks `PING`, `STATUS` (`NSW5V=1`, `fault_latch=0`, `VDD >= 2.50V`),
     /// and `PINCHECK: OK`. On any rail/standby/safety failure, immediately issues `ISOLATE`.
     pub fn ensure_pico_cli(&mut self) -> Result<BenchStatusReport> {
         let _ = self
-            .transport_mut()
+            .transport_mut()?
             .escape_bridge(Duration::from_millis(2000))?;
         self.bridge_entered = false;
-        let ping_reply = self.transport_mut().pico_cli_exchange(
+        let ping_reply = self.transport_mut()?.pico_cli_exchange(
             "PING",
             &["PONG"],
             Duration::from_millis(2000),
@@ -37,7 +39,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
             bail!("Pico CLI did not answer PING with PONG: {ping_reply:?}");
         }
 
-        let status_reply = self.transport_mut().pico_cli_exchange(
+        let status_reply = self.transport_mut()?.pico_cli_exchange(
             "STATUS",
             &["@P7501_RES cmd=STATUS", "VDD:"],
             Duration::from_millis(2000),
@@ -48,7 +50,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
             return Err(err);
         }
 
-        let pincheck = self.transport_mut().pico_cli_exchange(
+        let pincheck = self.transport_mut()?.pico_cli_exchange(
             "PINCHECK PASSIVE",
             &["PINCHECK: OK"],
             Duration::from_millis(2500),
@@ -64,7 +66,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
     }
 
     fn enter_bridge_and_ping(&mut self) -> Result<bool> {
-        let _ = self.transport_mut().pico_cli_exchange(
+        let _ = self.transport_mut()?.pico_cli_exchange(
             "BRIDGE 115200 PASSIVE",
             &["BRIDGE"],
             Duration::from_millis(2000),
@@ -95,7 +97,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
         let bt_cmd = format!("BOOTTRACE {timeout_ms} {mode}");
         let bt_wait = Duration::from_millis(u64::from(timeout_ms).saturating_add(4000));
         let bt_out =
-            self.transport_mut()
+            self.transport_mut()?
                 .pico_cli_exchange(&bt_cmd, &["BOOTTRACE: OK"], bt_wait)?;
         if !bt_out.contains("BOOTTRACE: OK") {
             self.send_isolate_best_effort();
@@ -120,7 +122,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
     /// Exits `BRIDGE` via `~~~` returning raw CLI reply.
     pub fn exit_bridge_raw(&mut self) -> Result<String> {
         self.bridge_entered = false;
-        self.transport_mut()
+        self.transport_mut()?
             .escape_bridge(Duration::from_millis(2500))
     }
 
@@ -131,7 +133,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
         } else {
             None
         };
-        let iso = self.transport_mut().pico_cli_exchange(
+        let iso = self.transport_mut()?.pico_cli_exchange(
             "ISOLATE",
             &["ISOLATE: OK", "@P7501_RES cmd=ISOLATE"],
             Duration::from_millis(1500),

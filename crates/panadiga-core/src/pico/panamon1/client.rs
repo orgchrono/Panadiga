@@ -28,23 +28,23 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
         }
     }
 
-    pub fn transport(&self) -> &T {
+    pub fn transport(&self) -> Result<&T> {
         self.transport
             .as_ref()
-            .expect("Panamon1Client transport unavailable")
+            .ok_or_else(|| anyhow::anyhow!("Panamon1Client transport unavailable"))
     }
 
-    pub fn transport_mut(&mut self) -> &mut T {
+    pub fn transport_mut(&mut self) -> Result<&mut T> {
         self.transport
             .as_mut()
-            .expect("Panamon1Client transport unavailable")
+            .ok_or_else(|| anyhow::anyhow!("Panamon1Client transport unavailable"))
     }
 
-    pub fn into_transport(mut self) -> T {
+    pub fn into_transport(mut self) -> Result<T> {
         self.close_bridge_best_effort();
         self.transport
             .take()
-            .expect("Panamon1Client transport unavailable")
+            .ok_or_else(|| anyhow::anyhow!("Panamon1Client transport unavailable"))
     }
 
     pub(super) fn close_bridge_best_effort(&mut self) {
@@ -63,12 +63,14 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
     }
 
     pub fn sleep(&mut self, duration: Duration) {
-        self.transport_mut().sleep(duration);
+        if let Ok(tr) = self.transport_mut() {
+            tr.sleep(duration);
+        }
     }
 
     /// Safe `PANAMON1>` liveness probe sending `?\r` (never bare `\r`).
     pub fn ping(&mut self) -> Result<()> {
-        let raw = self.transport_mut().target_exchange_bytes(
+        let raw = self.transport_mut()?.target_exchange_bytes(
             "?",
             Duration::ZERO,
             &[PANAMON1_FULL_PROMPT.as_bytes()],
@@ -96,10 +98,10 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
             let pace = if attempt == 0 {
                 Duration::ZERO
             } else {
-                self.transport_mut().sleep(retry_pace);
+                self.transport_mut()?.sleep(retry_pace);
                 retry_pace
             };
-            let raw = self.transport_mut().target_exchange_bytes(
+            let raw = self.transport_mut()?.target_exchange_bytes(
                 cmd,
                 pace,
                 &[PANAMON1_FULL_PROMPT.as_bytes()],
@@ -135,6 +137,16 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
     pub fn mem_read_bytes(&mut self, addr: u32, len: usize) -> Result<Vec<u8>> {
         if len == 0 {
             return Ok(Vec::new());
+        }
+        if crate::pico::rsp_codec::policy::span_wraps_u32(addr, len) {
+            bail!(
+                "Hardware Safety Lockout: PANAMON1 read 0x{addr:08X} (+{len} B) wraps 32-bit VA space"
+            );
+        }
+        if crate::pico::rsp_codec::policy::is_am34_lethal_mmio_address(addr, len) {
+            bail!(
+                "Hardware Safety Lockout (E05): refusing PANAMON1 read from lethal AM34 MMIO 0x{addr:08X} (+{len} B)"
+            );
         }
         let mut out = Vec::with_capacity(len);
         let mut offset = 0usize;
@@ -188,8 +200,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
 
     fn settle_before_jump(&mut self) {
         if self.needs_post_write_jump_settle {
-            self.transport_mut()
-                .sleep(Duration::from_millis(PANAMON1_POST_WRITE_JUMP_DELAY_MS));
+            self.sleep(Duration::from_millis(PANAMON1_POST_WRITE_JUMP_DELAY_MS));
             self.needs_post_write_jump_settle = false;
         }
     }
@@ -213,7 +224,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
         timeout: Duration,
     ) -> Result<Vec<u8>> {
         self.settle_before_jump();
-        self.transport_mut().target_exchange_bytes(
+        self.transport_mut()?.target_exchange_bytes(
             &format!("J {va:08X}"),
             Duration::from_millis(3),
             required_tokens,

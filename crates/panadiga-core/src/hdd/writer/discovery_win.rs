@@ -305,9 +305,11 @@ pub(crate) fn list_windows_drives() -> Vec<PhysicalDriveInfo> {
                 size_bytes: len,
                 size_gb: len as f64 / 1e9,
                 is_system_drive: is_system,
-                safe_to_write: !is_system,
-                lockout_reason: is_system.then(|| {
+                safe_to_write: false,
+                lockout_reason: Some(if is_system {
                     "LOCKED: Windows Host Operating System Boot Drive (PhysicalDrive0)".to_string()
+                } else {
+                    "LOCKED: Host OS/bus discovery unavailable (fail-closed fallback)".to_string()
                 }),
                 drive_role: classify_drive_role(&dev_path, "DISK", "", false, len, is_system),
                 bus_type: "DISK".to_string(),

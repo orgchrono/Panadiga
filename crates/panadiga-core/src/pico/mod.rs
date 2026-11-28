@@ -20,6 +20,9 @@ pub mod panamon1;
 pub mod platforms;
 pub mod prog_event;
 pub mod protocol;
+#[cfg(test)]
+mod protocol_tests;
+mod protocol_types;
 pub mod rsp_codec;
 
 pub use async_gdb_proxy::GdbBridgeTargetMode;

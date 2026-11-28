@@ -109,7 +109,7 @@ fn blocks_lethal_register_0xc000100c_before_touching_transport() {
         .unwrap_err()
         .to_string();
     assert!(err_overlap.contains("0xC000100C"), "err={err_overlap}");
-    assert!(client.transport().tx_target_log.is_empty());
+    assert!(client.transport().unwrap().tx_target_log.is_empty());
 }
 
 #[test]
@@ -169,6 +169,7 @@ fn runs_full_davis_probe_sequence_against_mock_transport() {
     assert!(
         !client
             .transport()
+            .unwrap()
             .tx_target_log
             .iter()
             .any(|c| c.contains("C000100C"))

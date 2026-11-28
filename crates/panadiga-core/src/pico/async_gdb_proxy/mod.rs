@@ -67,21 +67,24 @@ impl GdbBridgeTargetMode {
     }
 }
 
-/// Returns `true` when `[addr, addr + length)` touches the lethal AM34 watchdog/bus register `0xC000100C..0xC000100F`.
+/// Hard ceiling for single GDB RSP `$m` read allocations (`64 KiB`).
+pub const MAX_GDB_RSP_MEM_BYTES: usize = 65_536;
+
+/// Returns `true` when `[addr, addr + length)` touches a lethal AM34 register (`0xC000100C..+4`, `0xDC0F0000..+0x10`) or wraps 32-bit VA space.
 #[must_use]
 pub fn is_lethal_am34_register(addr: u32, length: usize) -> bool {
-    let start = u64::from(addr);
-    let end = start.saturating_add(length.max(1) as u64);
-    let lo = u64::from(crate::constants::AM34_FORBIDDEN_LETHAL_REG);
-    start < lo + 4 && end > lo
+    crate::pico::rsp_codec::policy::is_am34_lethal_mmio_address(addr, length)
 }
 
-/// Parses `addr,len` hexadecimal arguments used by GDB RSP `$m`, `$M`, and `$X`.
+/// Parses `addr,len` hexadecimal arguments used by GDB RSP `$m`, `$M`, and `$X` (rejecting 32-bit wraparound).
 #[must_use]
 pub fn parse_rsp_addr_len(arg: &str) -> Option<(u32, usize)> {
     let (lhs, rhs) = arg.split_once(',')?;
     let addr = u32::from_str_radix(lhs.trim().trim_start_matches("0x"), 16).ok()?;
     let len = usize::from_str_radix(rhs.trim().trim_start_matches("0x"), 16).ok()?;
+    if crate::pico::rsp_codec::policy::span_wraps_u32(addr, len) {
+        return None;
+    }
     Some((addr, len))
 }
 
@@ -153,6 +156,9 @@ fn handle_read_mem_cmd<T: Read + Write + ?Sized>(rest: &str, serial: Option<&mut
     };
     if len == 0 {
         return String::new();
+    }
+    if len > MAX_GDB_RSP_MEM_BYTES {
+        return "E01".to_string();
     }
     if is_lethal_am34_register(addr, len) {
         return "E05".to_string();

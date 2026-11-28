@@ -101,6 +101,11 @@ pub fn validate_ndb_access(addr: u32, len: usize, kind: NdbAccessKind) -> Result
     if len == 0 {
         bail!("Zero-length ndb> access at 0x{addr:08X} rejected");
     }
+    if crate::pico::rsp_codec::policy::span_wraps_u32(addr, len) {
+        bail!(
+            "BLOCKED [ADDR_WRAPAROUND]: {kind:?} at 0x{addr:08X} (+0x{len:X}) wraps 32-bit AM34 address space"
+        );
+    }
     if is_am34_lethal_mmio_address(addr, len) || spans_overlap(addr, len, 0xDC0F_0000, 0xDC0F_1000)
     {
         bail!(
@@ -261,8 +266,17 @@ pub fn diff_dd_snapshots(
     let mut changes = Vec::new();
     for i in 0..common {
         if before.bytes[i] != after.bytes[i] {
+            let Some(addr) = u32::try_from(i)
+                .ok()
+                .and_then(|off| before.base_va.checked_add(off))
+            else {
+                bail!(
+                    "Snapshot diff offset {i} wraps 32-bit VA space at base 0x{:08X}",
+                    before.base_va
+                );
+            };
             changes.push(VolatileDiffEntry {
-                addr: before.base_va + (i as u32),
+                addr,
                 before: before.bytes[i],
                 after: after.bytes[i],
             });
