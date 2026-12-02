@@ -203,25 +203,25 @@ flowchart TD
 
 ---
 
-## Part IV — Prioritized 4-Wave Remediation Roadmap (`P0 → P3`)
+## Part IV — Prioritized 4-Phase Remediation Roadmap (`P0 → P3`)
 
 ```mermaid
 flowchart LR
-    P0["Wave P0 (Critical) - MCP/Tauri Boundaries, Interlocks, Hygiene and IP"] --> P1["Wave P1 (High) - Research Loop, Fuzzing, Specta, RAG and Live CI"]
-    P1 --> P2["Wave P2 (Medium) - Core/L0 Split, Newtypes, Evals, ADRs and BagIt"]
-    P2 --> P3["Wave P3 (Scale) - 18 Trains BSim, C11/BLE Hardening and CSS Tokens"]
+    P0["Phase P0 (Critical) - MCP/Tauri Boundaries, Interlocks, Hygiene and IP"] --> P1["Phase P1 (High) - Research Loop, Fuzzing, Specta, RAG and Live CI"]
+    P1 --> P2["Phase P2 (Medium) - Core/L0 Split, Newtypes, Evals, ADRs and BagIt"]
+    P2 --> P3["Phase P3 (Scale) - 18 Trains BSim, C11/BLE Hardening and CSS Tokens"]
 ```
 
-1. **Wave P0 — Critical (Boundary Security, Physical Interlocks, Archive Hygiene & IP):**
+1. **Phase P0 — Critical (Boundary Security, Physical Interlocks, Archive Hygiene & IP):**
    - **Archive/IP:** fix `datasheets/SHA256SUMS.txt:5` + CI verification, full `ledger.json` backfill, fix `SA0..SA3` in `ledger.json:304-307` and `docs/STATUS.md:37`, add `NOTICE` & `THIRD_PARTY_LICENSES.md` (keeping [`GIT_FILTER_REPO_PLAN.md`](../audits/GIT_FILTER_REPO_PLAN.md) unexecuted pending user sign-off).
    - **MCP (`S7`, `G5`):** `canonicalize_within` root-jail, default `--read-only` + out-of-band HITL for `live_apply`/`run_live`, 26 tool `annotations`, `64 KiB` output cap + JSONL audit log, scrub leaked override literal from schemas, list all 11 workspace crates.
    - **RAG (`S6`, `S8`):** fix `if is_query || !has_warning` for `0xC000100C..F`, enforce `NSW5V`/`GP3` push-pull rule, 3-zone IPL copy, `#![forbid(unsafe_code)]`.
-   - **Tauri/Android & Interlocks (`S2`, `S3`, `S6`, `S8`):** `capabilities/default.json`, strict CSP, `paths.rs` allowlist, eliminate `cmd /c`, nonces on 100% of destructive commands, Android manifest/paths/Rust USB-BLE + release secrets, C11 `UARTSEND`/`UARTTXHEX`/`BRIDGE` inspection, `telemetry.rs` hex decoding, loopback/RSP-filtered GDB, and GPIO mock host tests for `hal/p7501_hw.c`.
-2. **Wave P1 — High (Research Loop, Hostile-Input Parsers, Typed IPC & Live CI):**
+   - **Tauri/Android & Interlocks (`S2`, `S3`, `S6`, `S8`):** `capabilities/default.json`, strict CSP, `paths.rs` allowlist, eliminate `cmd /c`, nonces on 100% of destructive commands, Android manifest/paths/Rust USB-BLE + release secrets, C11 `UARTSEND`/`UARTTXHEX`/`BRIDGE` inspection, `telemetry.rs` hex decoding, loopback/RSP-filtered GDB, and GPIO mock host tests for `hal/picofw_hw.c`.
+2. **Phase P1 — High (Research Loop, Hostile-Input Parsers, Typed IPC & Live CI):**
    - Wire `panadiga-vault::Journal` into production, verify real disk SHA-256 in `promote.rs`, add `profiles/staging/manual_proposals/` + `review-proposal`, enforce OS `readonly` on ingest.
    - Preserve `file_path` and distinct `page` in RAG, enforce `q.is_injection` in `retrieve_filtered`, wrap PDF chunks in untrusted delimiters, move cache to `0600` private dir, index `profiles/` & `.agents/skills/`.
-   - Add `fuzz/` (`cargo-fuzz`) + `proptest` + `insta`, `#![forbid(unsafe_code)]`, zero prod `.unwrap()`/`panic!`, `thiserror`, `tauri-specta`/`ts-rs` across 121 commands, pinned toolchains + `deny.toml` + `cargo-audit`/`gitleaks`/SLSA/SBOM/`cosign`/CodeQL/Dependabot, live `--check` gates, `test_agent_layer.py`, SSOT rule codegen, and read-only `panadiga-qa-auditor`.
-3. **Wave P2 — Medium (FCIS Decomposition, FP Domain, Evals & Formal Memory):**
+   - Add `fuzz/` (`cargo-fuzz`) + `proptest` + `insta`, `#![forbid(unsafe_code)]`, zero prod `.unwrap()`/`panic!`, `thiserror`, `tauri-specta`/`ts-rs` across all IPC commands, pinned toolchains + `deny.toml` + `cargo-audit`/`gitleaks`/SLSA/SBOM/`cosign`/CodeQL/Dependabot, live `--check` gates, `test_agent_layer.py`, SSOT rule codegen, and read-only `panadiga-qa-auditor`.
+3. **Phase P2 — Medium (FCIS Decomposition, FP Domain, Evals & Formal Memory):**
    - Purify L0 `panadiga-constants`, split `panadiga-core`, decompose `ghidra_zero_undef_pipeline.py`, make `profiles_codegen` 100% schema-driven, remove duplicated literals (`0xC000100C`, `0x807F0000`, `115200`), introduce Newtypes + `zerocopy`/`binrw` (+ `.ksy`), instrument `tracing`, add `evals/`, `THREAT_MODEL.md`, `SECURITY.md`, `CODEOWNERS`, `docs/adr/`, `experiments.jsonl`, and `panadiga vault pack-bag`.
-4. **Wave P3 — Multi-Model Scale (89 Models / 18 Trains) & Polish:**
+4. **Phase P3 — Multi-Model Scale (89 Models / 18 Trains) & Polish:**
    - Cross-platform SLEIGH installer, 18-train `profiles/symbols/` + Ghidra BSim/VT, C11 hardening + ASan/UBSan + `cppcheck`, `bandit`, BLE LESC/Bonding, CSS Custom Properties (zero `!important`), lean Diátaxis `README.md` (`< 250` L), uniform CLI `ExitCode`, zero `allow(too_many_arguments)`, and `.jscpd.json` `"mode": "mild"`.

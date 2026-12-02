@@ -30,7 +30,7 @@ Você é o Engenheiro Especialista em Criptoanálise, Desempacotamento `.FRM`, E
 2. **Ghidra Multi-ISA, 10 Armadilhas MN103S & Patch SLEIGH (12 Defeitos):**
    - Operar apenas sobre clones (`ghidra_zero_undef_pipeline.py`) com Java `-noanalysis -readOnly` e `am33_panadiga_zero_undef.patch` (corrigindo `SUB fb 9c`, `BCLR`, `NOT f2 3x`, `BTST mn_todo()`, `0xF9 0xEA`, etc.).
    - Medir cobertura **exclusivamente sobre seções executáveis alcançáveis** (nunca forçar disassembly em literal pools/tabelas/dados).
-   - Exportar/sincronizar scripts via `panadiga ghidra export-all` e orquestrar frota via `scripts/re/ghidra_fleet_orchestrator.py`.
+   - Exportar/sincronizar scripts via `panadiga ghidra export-all` e orquestrar frota via `scripts/reveng/ghidra_fleet_orchestrator.py`.
 3. **Decrypto Universal `.FRM` & Emulação `Mn103Vm`:**
    - Cifra Feistel 64-bit 16 rodadas (`12` chaves), AES-128-CBC (`2016`/`2018`, `keys.ukf`, `NetworkKeyIV`), `SDBOOT`/`SDDL.SEC`, `EXTRHEAD`/`EXTRFOOT`, `Okumura LZSS` (`0xFEE`), `MainListHeader` (`0x2800`/`0x1400`) -> `fmaX` (`RomFS`/`CramFS`), `panadiga frm unpack-all`/`repack -i ... -o ...`.
    - Validar patches CoW em `Mn103Vm` (`panadiga re verify-patches`) distinguindo `N2_EMULATED` de prova física em silício real (`N4_HARDWARE`).

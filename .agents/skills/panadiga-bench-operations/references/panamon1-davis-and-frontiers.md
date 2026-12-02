@@ -30,3 +30,5 @@
 4. Extrair chave `PANAEUSB.FRM` do `DMR-EX97` (`libfmupre.so` / ARMv7).
 5. Estender `profiles/schema/` v2.1 para SLC NAND / eMMC (`XW300`, `BS/XS`, `BW/BWT`).
 6. Reproduzir todo o fluxo end-to-end em uma 2ª unidade física (`N5_REPRODUCED`) e obter esquemáticos Vol. 2 faltantes.
+
+- **Checklist físico de retorno da fonte à bancada:** [`docs/BENCH_RETURN_PENDING_CHECKLIST.md`](../../../../docs/BENCH_RETURN_PENDING_CHECKLIST.md) (Bloco 0 elétrico + Pendências #1..#5 pós-auditoria Red-Team).

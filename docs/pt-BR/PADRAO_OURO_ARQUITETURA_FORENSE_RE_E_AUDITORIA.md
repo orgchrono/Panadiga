@@ -203,25 +203,25 @@ flowchart TD
 
 ---
 
-## Parte IV — Roadmap Priorizado de Execução (`P0 → P3`)
+## Parte IV — Roadmap Priorizado de Execução em 4 Fases (`P0 → P3`)
 
 ```mermaid
 flowchart LR
-    P0["Onda P0 (Critico) - Fronteiras MCP/Tauri, Interlocks, Higiene e IP"] --> P1["Onda P1 (Alto) - Loop Pesquisa, Fuzzing, Specta, RAG e CI Real"]
-    P1 --> P2["Onda P2 (Medio) - Fatiar Core/L0, Newtypes, Evals, ADRs e BagIt"]
-    P2 --> P3["Onda P3 (Escala) - 18 Trains BSim, Hardening C11/BLE e Tokens CSS"]
+    P0["Fase P0 (Critico) - Fronteiras MCP/Tauri, Interlocks, Higiene e IP"] --> P1["Fase P1 (Alto) - Loop Pesquisa, Fuzzing, Specta, RAG e CI Real"]
+    P1 --> P2["Fase P2 (Medio) - Fatiar Core/L0, Newtypes, Evals, ADRs e BagIt"]
+    P2 --> P3["Fase P3 (Escala) - 18 Trains BSim, Hardening C11/BLE e Tokens CSS"]
 ```
 
-1. **Onda P0 — Crítico (Segurança de Fronteira, Interlocks Físicos, Higiene & IP):**
+1. **Fase P0 — Crítico (Segurança de Fronteira, Interlocks Físicos, Higiene & IP):**
    - **Acervo/IP:** corrigir `datasheets/SHA256SUMS.txt:5` + checagem em CI, backfill completo no `ledger.json`, corrigir `SA0..SA3` em `ledger.json:304-307` e `docs/STATUS.md:37`, adicionar `NOTICE` e `THIRD_PARTY_LICENSES.md` (mantendo [`GIT_FILTER_REPO_PLAN.md`](../audits/GIT_FILTER_REPO_PLAN.md) somente-leitura para aprovação prévia do usuário).
    - **MCP (`S7`, `G5`):** root-jail `canonicalize_within`, `--read-only` padrão + HITL fora de banda para `live_apply`/`run_live`, `annotations` nas 26 tools, teto `64 KiB` + audit log JSONL, remover string estática de override do schema, corrigir lista dos 11 crates.
    - **RAG (`S6`, `S8`):** corrigir `if is_query || !has_warning` em `0xC000100C..F`, regra `NSW5V`/`GP3` push-pull, texto 3-zonas e `#![forbid(unsafe_code)]`.
-   - **Tauri/Android & Interlocks (`S2`, `S3`, `S6`, `S8`):** `capabilities/default.json`, CSP, allowlist `paths.rs`, eliminar `cmd /c`, nonces em 100% dos comandos destrutivos, Android manifest/paths/USB-BLE + secrets release, inspeção `UARTSEND`/`UARTTXHEX`/`BRIDGE`, decodificador hex `telemetry.rs`, loopback/filtro GDB e mock GPIO para `hal/p7501_hw.c`.
-2. **Onda P1 — Alto (Loop de Pesquisa, Parsers, IPC & CI Real):**
+   - **Tauri/Android & Interlocks (`S2`, `S3`, `S6`, `S8`):** `capabilities/default.json`, CSP, allowlist `paths.rs`, eliminar `cmd /c`, nonces em 100% dos comandos destrutivos, Android manifest/paths/USB-BLE + secrets release, inspeção `UARTSEND`/`UARTTXHEX`/`BRIDGE`, decodificador hex `telemetry.rs`, loopback/filtro GDB e mock GPIO para `hal/picofw_hw.c`.
+2. **Fase P1 — Alto (Loop de Pesquisa, Parsers, IPC & CI Real):**
    - Plugar `panadiga-vault::Journal` em produção, SHA-256 real no `promote.rs`, `profiles/staging/manual_proposals/` + `review-proposal`, bit `readonly` no `ingest`.
    - Preservar `file_path` e `page` no RAG, checar `q.is_injection` em `retrieve_filtered`, delimitadores untrusted em PDFs, cache privado `0600`, indexar `profiles/` e `.agents/skills/`.
-   - Criar `fuzz/` (`cargo-fuzz`) + `proptest` + `insta`, `#![forbid(unsafe_code)]`, zero `.unwrap()`/`panic!` em prod, `thiserror`, `tauri-specta`/`ts-rs` nos 121 comandos, pin de toolchains + `deny.toml` + `cargo-audit`/`gitleaks`/SLSA/SBOM/`cosign`/CodeQL/Dependabot, `--check` ao vivo no CI, `test_agent_layer.py`, unificar regras SSOT e restringir `panadiga-qa-auditor` a read-only.
-3. **Onda P2 — Médio (Decomposição FCIS, Domínio FP, Evals & Memória Formal):**
+   - Criar `fuzz/` (`cargo-fuzz`) + `proptest` + `insta`, `#![forbid(unsafe_code)]`, zero `.unwrap()`/`panic!` em prod, `thiserror`, `tauri-specta`/`ts-rs` nos comandos IPC, pin de toolchains + `deny.toml` + `cargo-audit`/`gitleaks`/SLSA/SBOM/`cosign`/CodeQL/Dependabot, `--check` ao vivo no CI, `test_agent_layer.py`, unificar regras SSOT e restringir `panadiga-qa-auditor` a read-only.
+3. **Fase P2 — Médio (Decomposição FCIS, Domínio FP, Evals & Memória Formal):**
    - Purificar L0 `panadiga-constants`, fatiar `panadiga-core`, decompor `ghidra_zero_undef_pipeline.py`, codegen SSOT 100% dinâmico via schemas, eliminar literais duplicados (`0xC000100C`, `0x807F0000`, `115200`), Newtypes + `zerocopy`/`binrw` (+ `.ksy`), `tracing`, `evals/`, `THREAT_MODEL.md`, `SECURITY.md`, `CODEOWNERS`, `docs/adr/`, `experiments.jsonl` e `panadiga vault pack-bag`.
-4. **Onda P3 — Escala Multi-Modelo (89 Modelos / 18 Trains) & Polimento:**
+4. **Fase P3 — Escala Multi-Modelo (89 Modelos / 18 Trains) & Polimento:**
    - Instalador SLEIGH cross-platform, símbolos de 18 trains + Ghidra BSim/VT, hardening C11 (`-fstack-protector-strong`, ASan/UBSan, `cppcheck`), `bandit`, BLE LESC/Bonding, CSS Custom Properties (zero `!important`), `README.md` enxuto (`< 250` L) Diátaxis, `ExitCode` CLI, zero `allow(too_many_arguments)` e `.jscpd.json` `"mode": "mild"`.

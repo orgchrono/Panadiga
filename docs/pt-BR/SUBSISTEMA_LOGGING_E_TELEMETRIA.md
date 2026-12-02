@@ -4,7 +4,7 @@
 # Especificação do Subsistema de Logging e Telemetria Unificada — Panadiga
 
 > **Classificação:** Documento Técnico de Arquitetura de Software e Padrões de Código  
-> **Módulo:** `crates/panadiga-core/src/logger.rs` (`panadiga_core::logger`)  
+> **Módulo:** `crates/panadiga-constants/src/logger.rs` (`panadiga_core::logger` reexportado de `panadiga_constants::logger`)  
 > **Escopo:** Padronização de saídas de console, telemetria estruturada, supressão de ruído em testes e captura para interface gráfica  
 
 ---
@@ -18,11 +18,11 @@ Historicamente, ferramentas de linha de comando e módulos forenses em Rust util
 3. **Incapacidade de Redirecionamento para a GUI (Tauri):** A interface gráfica em React/Tauri não conseguia capturar programaticamente saídas do motor Rust sem recorrer a pipes instáveis de processo.
 4. **Falta de Níveis Semânticos de Severidade:** Erros, avisos críticos e cabeçalhos visuais eram tratados de forma indistinta no `stdout`.
 
-Para solucionar definitivamente essas limitações, foi projetado e homologado o subsistema unificado [`crates/panadiga-core/src/logger.rs`](../../crates/panadiga-core/src/logger.rs).
+Para solucionar definitivamente essas limitações, foi projetado e homologado o subsistema unificado [`crates/panadiga-constants/src/logger.rs`](../../crates/panadiga-constants/src/logger.rs).
 
 ---
 
-## 2. Arquitetura do Módulo (`crates/panadiga-core/src/logger.rs`)
+## 2. Arquitetura do Módulo (`crates/panadiga-constants/src/logger.rs`)
 
 O subsistema foi construído com foco em **desempenho máximo**, **thread-safety estrita** e **zero overhead** quando logs estão desativados ou filtrados.
 
@@ -41,7 +41,7 @@ flowchart TD
 
 ### 2.1 Níveis de Severidade (`LogLevel`)
 
-O enum [`LogLevel`](../../crates/panadiga-core/src/logger.rs) define a hierarquia de controle:
+O enum [`LogLevel`](../../crates/panadiga-constants/src/logger.rs) define a hierarquia de controle:
 
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -149,7 +149,7 @@ Foram migradas **365 chamadas brutas** para o subsistema unificado:
 
 | Componente | Arquivo | Total de Chamadas |
 | :--- | :--- | :--- |
-| **Criptoanálise & CPRM** | `src/crypto.rs` *(pré-workspace -> [`crates/panadiga-crypto/src/`](../../crates/panadiga-crypto/src/mod.rs))* | 119 chamadas |
+| **Criptoanálise & CPRM** | `src/crypto.rs` *(pré-workspace -> [`crates/panadiga-crypto/src/`](../../crates/panadiga-crypto/src/lib.rs))* | 119 chamadas |
 | **Storage Forensics & MEIHFS** | `src/hdd.rs` *(pré-workspace -> [`crates/panadiga-core/src/hdd/`](../../crates/panadiga-core/src/hdd/mod.rs))* | 91 chamadas |
 | **CLI & Dispatcher** | `src/main.rs` *(pré-workspace -> [`crates/panadiga-cli/src/main.rs`](../../crates/panadiga-cli/src/main.rs))* | 56 chamadas |
 | **Cirurgia de NVRAM Spansion** | `src/nvram.rs` *(pré-workspace -> [`crates/panadiga-core/src/nvram.rs`](../../crates/panadiga-core/src/nvram.rs))* | 34 chamadas |

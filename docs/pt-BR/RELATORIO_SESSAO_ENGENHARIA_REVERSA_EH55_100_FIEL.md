@@ -98,6 +98,6 @@ Todas as capturas abaixo foram preservadas em `scratch/` e decodificadas integra
 
 ## 6. Ferramentas Criadas a Partir Desta Sessão
 
-- **Módulos Reutilizáveis Python:** [`scripts/re/mn10300.py`](../../scripts/re/mn10300.py) e [`scripts/re/pana_frm.py`](../../scripts/re/pana_frm.py)
+- **Módulos Reutilizáveis Python:** [`scripts/reveng/mn10300.py`](../../scripts/reveng/mn10300.py) e [`scripts/reveng/pana_frm.py`](../../scripts/reveng/pana_frm.py)
 - **Ecossistema de Bancada Não-Destrutivo:** [`scripts/bench/protocol.py`](../../scripts/bench/protocol.py), [`scripts/bench/decoders.py`](../../scripts/bench/decoders.py) e [`scripts/bench/runner.py`](../../scripts/bench/runner.py)
 - **Catálogo Visual & Compilado de Scripts:** [`CATALOGO_VISUAL_ESQUEMAS_E_PCB_EH55.md`](./CATALOGO_VISUAL_ESQUEMAS_E_PCB_EH55.md) e [`COMPILADO_SCRIPTS_RE_STEPS_01_50.md`](./COMPILADO_SCRIPTS_RE_STEPS_01_50.md)

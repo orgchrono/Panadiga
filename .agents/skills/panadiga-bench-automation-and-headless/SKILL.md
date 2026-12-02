@@ -50,7 +50,7 @@ python scripts/pico_heartbeat_ops.py --mode guided --profile passive_triage --dr
 3. **Frontend Playwright / Ghidra Fleet / Emulação Headless:**
    ```bash
    npm --prefix apps/desktop run test:e2e
-   python -m scripts.re.ghidra_fleet_orchestrator --catalog tmp/decrypted_fleet/fleet_decrypted_catalog.json --shard small --workers 6 --java-audit
+   python -m scripts.reveng.ghidra_fleet_orchestrator --catalog tmp/decrypted_fleet/fleet_decrypted_catalog.json --shard small --workers 6 --java-audit
    python scripts/validate.py --ghidra-smoke
    cargo run -q -p panadiga-cli -- re verify-patches --json
    cargo run -q -p panadiga-cli -- unbrick matshita-emu boot --scenario healthy_with_disc -j -

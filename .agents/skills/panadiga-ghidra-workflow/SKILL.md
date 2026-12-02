@@ -42,10 +42,10 @@ cargo run -q -p panadiga-cli -- re drv-errors -i <DRV_DECOMP> --json
 ### B. Orquestração Multi-ISA & Exportação de Pseudocódigo
 ```bash
 # 1. Checar deriva contra fleet_verify.json (< 1s, sem abrir JVM)
-python -m scripts.re.ghidra_fleet_orchestrator --catalog tmp/decrypted_fleet/fleet_decrypted_catalog.json --check-drift --json -
+python -m scripts.reveng.ghidra_fleet_orchestrator --catalog tmp/decrypted_fleet/fleet_decrypted_catalog.json --check-drift --json -
 
 # 2. Analisar frota (MN10300, SPARC V8, ARMv7, AArch64, MIPS) com preflight *.ldefs e Java TrapAudit
-python -m scripts.re.ghidra_fleet_orchestrator --catalog tmp/decrypted_fleet/fleet_decrypted_catalog.json --out-c-dir tmp/pseudocode_full --shard small --workers 6 --java-audit --assemble
+python -m scripts.reveng.ghidra_fleet_orchestrator --catalog tmp/decrypted_fleet/fleet_decrypted_catalog.json --out-c-dir tmp/pseudocode_full --shard small --workers 6 --java-audit --assemble
 
 # 3. Smoke test do patch SLEIGH (micro-fixture Traps #1..#8) e exportação de bundles de pseudocódigo
 python scripts/validate.py --ghidra-smoke
@@ -62,4 +62,4 @@ python -m tools.ghidra.ghidra_export_pseudocode_bundle --model DMR-EH55 --raw-ou
 - **Em novos SoCs/ISAs:** Cadastre `ghidra_language_id` na SSOT `profiles/soc_cores/`, aplique `ghidra_fleet_orchestrator.py` (preflight `*.ldefs` + fallback ELF `e_machine`) e versionamento de patches SLEIGH em `tools/ghidra/sleigh_patches/` testados contra micro-fixtures sintéticas.
 
 ## 6. Verificação
-- `cargo run -q -p panadiga-cli -- ghidra export-all --dir tools/ghidra` sem diffs sujos inesperados; `python -m scripts.re.ghidra_fleet_orchestrator --check-drift` limpo; quando `PANADIGA_GHIDRA_PATCHED` estiver presente, `python scripts/validate.py --ghidra-smoke` passando.
+- `cargo run -q -p panadiga-cli -- ghidra export-all --dir tools/ghidra` sem diffs sujos inesperados; `python -m scripts.reveng.ghidra_fleet_orchestrator --check-drift` limpo; quando `PANADIGA_GHIDRA_PATCHED` estiver presente, `python scripts/validate.py --ghidra-smoke` passando.

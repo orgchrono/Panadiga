@@ -1,7 +1,7 @@
 ---
 name: panadiga-typescript-frontend-dev
 description: >-
-  Desenvolvimento Frontend e UX/UI em Tauri 2 + React 18.3 + TypeScript 7 + Vite 8 +
+  Desenvolvimento Frontend e UX/UI em Tauri 2 + React 19.3 + TypeScript 7 + Vite 8 +
   Tailwind CSS + Radix UI + Redux Toolkit + Zod 4 + Pino 10 + i18next 27 + Vitest 5 +
   Playwright 1.65. Enforça as 7 regras @orgchrono/oxlint-plugin (MVVM DAG, FP imutável,
   zero-hardcode, no-unsafe-type-cast), layout responsivo h-dvh/enableEdgeToEdge, a11y,
@@ -9,7 +9,7 @@ description: >-
   Use ao editar apps/desktop/src/ ou projetar telas, a11y e bridges IPC/Android.
 ---
 
-# Frontend TypeScript, UX/UI Responsiva & Segurança WebView (`Tauri 2` / `React 18.3`)
+# Frontend TypeScript, UX/UI Responsiva & Segurança WebView (`Tauri 2` / `React 19.3`)
 
 Esta skill define as regras de engenharia, design de interface, acessibilidade (`ux-guard` + `jsx-a11y`) e segurança de renderização WebView do workbench Desktop e Android APK em `apps/desktop/src/` (100% livre de mocks em produção).
 

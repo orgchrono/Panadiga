@@ -43,7 +43,7 @@ O subsistema em [`firmware/picofw/`](../../firmware/picofw/) possui suporte nati
 
 ### Opção A: Builder Unificado do Repositório (Windows / Linux / macOS)
 ```bash
-# Compila RP2040 + RP2350, gera panasonic_p7501_uart_unified.uf2 e sincroniza crates/panadiga-core/src/pico/firmware_bins/
+# Compila RP2040 + RP2350, gera picofw_unified.uf2 e sincroniza crates/panadiga-core/src/pico/firmware_bins/
 npm run build:pico
 # Ou diretamente via Python:
 python scripts/build.py --pico
@@ -58,26 +58,24 @@ cmake -S firmware/picofw -B target/pico-build/pico2 -G Ninja -DCMAKE_BUILD_TYPE=
 cmake --build target/pico-build/pico2 --config Release
 
 cargo run -p panadiga-cli -- pico merge-uf2 \
-  --rp2040 target/pico-build/pico/panasonic_p7501_uart.uf2 \
-  --rp2350 target/pico-build/pico2/panasonic_p7501_uart.uf2 \
-  --out target/pico-build/out/panasonic_p7501_uart_unified.uf2
+  --rp2040 target/pico-build/pico/picofw.uf2 \
+  --rp2350 target/pico-build/pico2/picofw.uf2 \
+  --out target/pico-build/out/picofw_unified.uf2
 ```
 
 ### Artefatos Binários Gerados & Footprint Verificado
 A compilação sincroniza o contêiner unificado em `crates/panadiga-core/src/pico/firmware_bins/` (embutido no binário Rust) e separa fatias por família via `extract_uf2_family_slice`:
-* **`panasonic_p7501_uart_unified.uf2`** (**`891.904 bytes` / `1.742` blocos**, `SHA-256: da847750278f7857cd7904506a6d80ddbd7f09ee0e0f1a910936f8c6dbf85476`, **`SSOT_CONTRACT_HASH = C045CA85`**) $\leftarrow$ Imagem universal `RP2040` + `RP2350`:
-  * **RP2040 (`pico`):** `text = 224.208 B` (`slice = 224.256 B` / `876` blocos `448.512 B` UF2, `SHA-256: 88c3b2f176346f6df1d486e2944109bed19b49ea26ec2ba2165218a6c79559bd`, `P0_FW_RO = 256 KiB`, teto seguro `245.760 B`), `bss = 81.456 B`.
-  * **RP2350 (`pico2`):** `text = 221.352 B` (`slice = 221.440 B` + `256 B` / `865` blocos `0xe48bff59` + `1` bloco `0xe48bff57`, `P0_FW_RO = 256 KiB`), `bss = 81.076 B`.
-* Imagens auxiliares (`.elf`, `.bin`, `.hex`, `.map`) geradas por `pico_add_extra_outputs(panasonic_p7501_uart)` permanecem em `target/pico-build/`.
+* **`picofw_unified.uf2`** (**`916.992 bytes` / `1.791` blocos**, `SHA-256: 1da7d53798f339a13528a7476e589cbfa72c7648431711a53fa74e787ca6a76f`) $\leftarrow$ Imagem universal `RP2040` + `RP2350` (fatiada em runtime conforme `INFO_UF2.TXT`; na revisão anterior `SSOT_CONTRACT_HASH = C045CA85`, `da847750...` com `891.904 B`).
+* Imagens auxiliares (`.elf`, `.bin`, `.hex`, `.map`) geradas por `pico_add_extra_outputs(picofw)` permanecem em `target/pico-build/`.
 
 ### Integração Contínua (CI/CD)
-A esteira em [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) e a validação local (`python scripts/validate.py` / `npm run validate`) executam **38 suítes/funções de teste host C11 em 4 módulos** ([`test_gdb_rsp_host.c`](../../firmware/picofw/tests/test_gdb_rsp_host.c), [`test_pana_diag_drv.c`](../../firmware/picofw/tests/test_pana_diag_drv.c), [`test_pana_logic.c`](../../firmware/picofw/tests/test_pana_logic.c) e [`test_uart_codec.c`](../../firmware/picofw/tests/test_uart_codec.c)) com `-Wall -Wextra -Werror` + check ARM dual-target RP2040/RP2350, além dos demais Quality Gates (Rust `337` testes em `6` crates, Vitest `128`, E2E `27`, `uxlint` `386`, `jscpd` `0%`, Python `mypy`/`pytest`).
+A esteira em [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) e a validação local (`python scripts/validate.py` / `npm run validate`) executam as suítes host C11 (`test_gdb_rsp_host`, `test_picofw_hw_host` e `test_digaos_host`, cobrindo [`test_gdb_rsp_host.c`](../../firmware/picofw/tests/test_gdb_rsp_host.c), [`test_pana_diag_drv.c`](../../firmware/picofw/tests/test_pana_diag_drv.c), [`test_pana_logic.c`](../../firmware/picofw/tests/test_pana_logic.c), [`test_pico_autonomous.c`](../../firmware/picofw/tests/test_pico_autonomous.c) e [`test_uart_codec.c`](../../firmware/picofw/tests/test_uart_codec.c)) com `-Wall -Wextra -Werror` + check ARM dual-target RP2040/RP2350, além dos demais Quality Gates.
 
 ```mermaid
 flowchart TD
     IRQ["IRQ GP3 (NSW5V Borda de Queda / Ausência)"] --> HIZ["Força GP6/GP7 e Linha UART em Hi-Z Sem Pulls"]
-    CMD["Comando Host (UART / USB-CDC / BLE / GDB RSP)"] --> CLI["p7501_cli.c (67 cmds SSOT + 9 aliases incl. IR)"]
-    CLI --> GATE["p7501_bus_check_access()"]
+    CMD["Comando Host (UART / USB-CDC / BLE / GDB RSP)"] --> CLI["picofw_cli.c (80 cmds SSOT incl. IR)"]
+    CLI --> GATE["picofw_bus_check_access()"]
     GATE -- "0xC000100C ou IPL SA0..SA10 (256 KiB)" --> E05["BLOQUEIO E05 PERMANENTE"]
     GATE -- "Upper NOR sem F14 + CONFIRM_UPPER_NOR" --> E05
     GATE -- "NVRAM SA134..SA141 ou Upper NOR Desbloqueado" --> EXEC["PIO1 / PANARSP / DIAGWATCH / JEDEC"]
@@ -101,7 +99,7 @@ O microcontrolador RP2040 / RP2350 possui bootloader USB nativo em ROM (**UF2 Bo
   │  3. Conecte o cabo USB ao computador                      │
   │  4. Solte o botão BOOTSEL                                 │
   │  5. O volume "RPI-RP2" (ou "RP2350") aparecerá no sistema │
-  │  6. Copie "panasonic_p7501_uart_unified.uf2" para o drive │
+  │  6. Copie "picofw_unified.uf2" para o drive                 │
   │  7. O Pico reiniciará automaticamente no novo firmware!   │
   └───────────────────────────────────────────────────────────┘
 ```
@@ -116,7 +114,7 @@ Após a reinicialização, o Pico enumera uma porta serial USB CDC (`COMx` no Wi
 * **Baud Rate:** `115200` (USB CDC 12 Mbps nativo)
 * **Configuração:** 8 bits de dados, sem paridade, 1 stop bit (`8N1`), sem controle de fluxo
 
-Ao conectar ou pressionar `<ENTER>`, o console exibe o banner oficial de [`p7501_cli_help.c`](../../firmware/picofw/cli/picofw_cli_help.c):
+Ao conectar ou pressionar `<ENTER>`, o console exibe o banner oficial de [`picofw_cli_help.c`](../../firmware/picofw/cli/picofw_cli_help.c):
 
 ```text
 ====================================================================
@@ -162,7 +160,7 @@ O firmware atende tanto operadores humanos quanto automação em Rust (`panadiga
 | **`PANARSP`** | `PANARSP [ms] [boot] [WAIT:x] <act>` | Cliente `_dev_SERIAL` RSP (`REGS`, `MEM`, `WMEM`, `DUMPNOR`, `CALL`, `NORUNLOCK:CONFIRM_UPPER_NOR`, `NORLOCK`, `JEDEC_ERASE:<addr>`, `JEDEC_PROG:<addr>,<hex>`). |
 | **`DIAGWATCH`** | `DIAGWATCH [ms] [boot] [act] [WAKE]` | Watchdog autônomo em `SC0` e monitor residente `PANAMON1>` (`NORUNLOCK:CONFIRM_UPPER_NOR` / `NORLOCK` com sequência em duas etapas `'U'` → `'W'`/`'E'`). |
 | **`DRVPANA`** | `DRVPANA [ms] [boot] [NOPASS] <cmd>` | Interface CLI de fábrica do drive óptico Matshita `R6-MV4` com envio automático de desbloqueio `PASS 0x4d415453 0x48495441` (ou `NOPASS`). |
-| **`IR` / `IRTX` / `IRRX`** | `IR [TX\|RX\|VERIFY <12hex>]` \| `IRTX ...` | Emissor PWM 38 kHz Kaseikyo ([`p7501_ir_codec.c`](../../firmware/picofw/diag/picofw_ir_codec.c)) em `GP6..9`/`GP16..22`, captura e verificação estrita offline (`IR VERIFY <12hex>`: OEM `0x02,0x20`, vendor parity + XOR `dev ^ sub ^ cmd` $\rightarrow$ `parity=OK\|ERR`). |
+| **`IR` / `IRTX` / `IRRX`** | `IR [TX\|RX\|VERIFY <12hex>]` \| `IRTX ...` | Emissor PWM 38 kHz Kaseikyo ([`picofw_ir_codec.c`](../../firmware/picofw/diag/picofw_ir_codec.c)) em `GP6..9`/`GP16..22`, captura e verificação estrita offline (`IR VERIFY <12hex>`: OEM `0x02,0x20`, vendor parity + XOR `dev ^ sub ^ cmd` $\rightarrow$ `parity=OK\|ERR`). |
 | **`VAULT`** | `VAULT [STATUS\|VERIFY <1..3>\|DUMP\|ERASE]` | Cofre A/B na QSPI (`P6_NOR_MIRROR`, `P7501_VAULT_PAYLOAD_SLOTS=3`, slot `0` = manifesto). `VAULT VERIFY <1..3>` calcula `CRC32` IEEE nibble-LUT via XIP (`p7501_qspi_crc32_fast`) + contagem `non_ff` emitindo `sub=VERIFY` (`ENOENT`/`ECRC` se ausente/corrupto). |
 | **`DUMPNOR` (`ff_blocks`)** | `PANARSP DUMPNOR ...` \| `FAST_DUMPNOR` | Contagem inline de blocos `0xFF` (512 B) via `p7501_dumpnor_ff_tracker_t` emitindo `ff_blocks=<u32>` em `@P7501_RES` e resumo `PANARSP:`. |
 | **`FMUSCAN` / `FMUTEST` / `FMUBATCH`** | `FMUSCAN` \| `FMUTEST` \| `FMUBATCH` | Sondas de temporização e varredura de bytes na Bootrom/FMU via `P7501`. |
@@ -175,7 +173,7 @@ O firmware atende tanto operadores humanos quanto automação em Rust (`panadiga
 | **`SERVMACRO`** | `SERVMACRO <SERVICE_MODE\|SELF_CHECK\|OPTICAL_CAL\|ERR_HISTORY\|RELEASE> [GPn]` | Executa macros automatizadas de IR Kaseikyo para modos de serviço, autodiagnóstico e histórico de erros. |
 | **`HANDSHAKE` / `SCAN` / `BREAK_IN`** | `BREAK_IN [0..3]` \| `BOOT_PROFILE [0..3]` \| `SCAN` | Perfis discretos de sequência `SW_UART + XRESET` (`0..3`) e verificação de resposta no barramento. |
 | **`DUMP` / `AUTODETECT` / `CFI` / `FLASH_SIZE`** | `DUMP [addr] [words]` \| `PROBE` \| `FLASH_SIZE [2\|4\|8\|16]` \| `TARGET_PROFILE [id]` | Leitura de abertura no monitor, detecção fail-loud (`DCSR=0xFFFFFFFF` aborta), consulta CFI `QRY`, geometria `EEMUL` e seleção de perfil DIGA ativo. |
-| **`INJECT_LOADER`** | `INJECT_LOADER CONFIRM` | Injeta micro-driver AM34 (`ram_loader_am34_target.c`) em `0x00004000` (exige token `CONFIRM` e monitor síncrono ativo). |
+| **`INJECT_LOADER`** | `INJECT_LOADER CONFIRM` | Injeta micro-driver AM34 (`picofw_target_bus.c`) em `0x00004000` (exige token `CONFIRM` e monitor síncrono ativo). |
 | **`ERASE_NVRAM`** | `ERASE_NVRAM CONFIRM` | Dispara limpeza JEDEC nos micro-setores NVRAM/EEMUL (exige token `CONFIRM` e acesso ativo ao barramento alvo). |
 | **`NOR_MAP`** | `NOR_MAP` | Mapeia todos os **142 setores (`SA0..SA141`)** da Spansion `S29JL064H` diretamente no Pico (`IPL`, `NORFROM`, `EXTRHEADDRV`, 45 setores BGO, Upper `EEMUL`, NVRAM), emitindo frames push `@P7501_PROG phase=MAP` e resumo `[NOR_MAP] ... healthy=YES|NO`. |
 | **`BGO_INSPECT` (`NORFROM`)** | `BGO_INSPECT [DETAIL\|NORFROM\|NOR_AUTOBOOT\|FULL]` \| `EEMUL_INSPECT` | Audita integridade dos 45 setores BGO (`SA26..SA70`), cabeçalho `EEMUL` (`SA134` `"1284"`) e, em `NORFROM`/`NOR_AUTOBOOT`/`FULL`, inspeciona somente leitura os `256 B` iniciais de `SA11` (`0x84040000`, `ERASED_FF` / `NOR_AUTOBOOT` via `NAUT` em `+0xFC` / `EXTRHEAD`) + `p1_sa`, emitindo `[NORFROM] ...` e `@P7501_FRAME ... type=UNBRICK_READY`. |

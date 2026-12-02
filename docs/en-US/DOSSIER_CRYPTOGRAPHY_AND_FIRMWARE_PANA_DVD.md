@@ -455,4 +455,4 @@ panadiga frm unpack-all "firmware_and_images/dmr-xw_bd_series/bs850_bs750_xs350e
 panadiga frm repack --input tmp/orig.FRM --out tmp/patched.FRM --patch-partition fma5=tmp/rootfs.romfs --patch-force --drop-aes --json -
 ```
 
-For batch container/archive discovery and automated Ghidra Headless reverse engineering, see [`scripts/re/README.md`](../../scripts/re/README.md).
+For batch container/archive discovery and automated Ghidra Headless reverse engineering, see [`scripts/reveng/README.md`](../../scripts/reveng/README.md).

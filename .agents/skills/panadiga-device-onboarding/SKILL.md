@@ -32,10 +32,10 @@ Esta skill governa a criação, extensão e validação em tempo de compilação
 ```bash
 # Estágios 1-4: Triagem NOR -> .FRM Train Harvester -> Rebuild -> Quarentena PDF
 cargo run -q -p panadiga-cli -- profiles discover-nor -i tmp/novo_nor.bin --model-id DMR-NOVO --out-dir tmp/drafts -j -
-python -m scripts.re.nor_intake_analyzer --offline-only --input tmp/novo_nor.bin --model-id DMR-NOVO --out-dir tmp/drafts
-python -m scripts.re.frm_train_harvester --frm <PATH_FRM> --unpack-missing --apply --json -
+python -m scripts.reveng.nor_intake_analyzer --offline-only --input tmp/novo_nor.bin --model-id DMR-NOVO --out-dir tmp/drafts
+python -m scripts.reveng.frm_train_harvester --frm <PATH_FRM> --unpack-missing --apply --json -
 cargo run -q -p panadiga-cli -- unbrick rebuild-from-dump --model DMR-NOVO --nor-dump tmp/novo_nor.bin -o tmp/sd_kit --allow-unverified-profile -j -
-python -m scripts.re.manual_spec_extractor --apply
+python -m scripts.reveng.manual_spec_extractor --apply
 
 # Estágios 5-7: Ghidra alcançável -> Export Schemas & SSOT -> Promoção -> Validação & Sync Auxiliar
 cargo run -q -p panadiga-cli -- profiles export-schema --out-dir profiles/schema

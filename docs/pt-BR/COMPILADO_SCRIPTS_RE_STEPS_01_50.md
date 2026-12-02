@@ -4,14 +4,14 @@
 # Compilado de Consulta — Scripts Python RE (`Steps 1–50` e Utilitários CAD/Bancada)
 
 > Referência permanente de consulta rápida consolidando todos os **119 scripts Python** gerados durante a investigação (`54` scripts `step1..step50` + `65` utilitários CAD/PDF/bancada), evitando re-executar ou recriar análises.
-> As rotinas reutilizáveis e testadas em CI foram promovidas para os pacotes [`scripts/re/`](../../scripts/re/) e [`scripts/bench/`](../../scripts/bench/).
+> As rotinas reutilizáveis e testadas em CI foram promovidas para os pacotes [`scripts/reveng/`](../../scripts/reveng/) e [`scripts/bench/`](../../scripts/bench/).
 
 ## 1. Módulos de Produção Promovidos (CI + `mypy --strict` + `pytest`)
 
 | Módulo Permanente | Responsabilidade | Substitui / Consolida |
 | :--- | :--- | :--- |
-| [`scripts/re/mn10300.py`](../../scripts/re/mn10300.py) | Decodificador `PC=cur_insn+disp` (`0xCA/CC/CD/DC/DD`), scanner `0xFC <imm32>`, ponteiros `LE32` | Lógica repetida em `step10..step50` (`step15b`, `step41`, `step47`) |
-| [`scripts/re/pana_frm.py`](../../scripts/re/pana_frm.py) | Descompactação `DRV.BIN`, parser `EXTRHEAD`, CLI 62 cmds (`<8sIII`), 256 CDB ATAPI, Sense LUT `0x400de35c`, dicionário CP932 `0x34`-stride (`0x83A7`) | `step5`, `step8`, `step30..34`, `step44..46`, `step49` |
+| [`scripts/reveng/mn10300.py`](../../scripts/reveng/mn10300.py) | Decodificador `PC=cur_insn+disp` (`0xCA/CC/CD/DC/DD`), scanner `0xFC <imm32>`, ponteiros `LE32` | Lógica repetida em `step10..step50` (`step15b`, `step41`, `step47`) |
+| [`scripts/reveng/pana_frm.py`](../../scripts/reveng/pana_frm.py) | Descompactação `DRV.BIN`, parser `EXTRHEAD`, CLI 62 cmds (`<8sIII`), 256 CDB ATAPI, Sense LUT `0x400de35c`, dicionário CP932 `0x34`-stride (`0x83A7`) | `step5`, `step8`, `step30..34`, `step44..46`, `step49` |
 | [`scripts/bench/protocol.py`](../../scripts/bench/protocol.py) | Transporte seguro `SerialTransport` (`COM10`) / `MockBenchTransport`, allowlist não-destrutiva, `BenchSession` com `ISOLATE` garantido no `__exit__` | Scripts ad-hoc em `COM10` / `test_jigboot_cd.py` |
 | [`scripts/bench/decoders.py`](../../scripts/bench/decoders.py) | Parsers de `STATUS` (detecção bug `GP26 0.02V`), `PINCHECK`, `BUSDIAG` e logs UART AM34 (UTF-16LE/UTF-8, `[SDCD]`, `SENSE[.. 83 A7 ..]`) | Parsers avulsos e inspeção manual de `.log` |
 | [`scripts/bench/runner.py`](../../scripts/bench/runner.py) | CLI `python -m scripts.bench.runner` (`health`, `capture`, `decode-log`, `smoke-suite`) | Execução manual de sessões Pico |

@@ -12,10 +12,10 @@
 | Stage | Primary Objective | Canonical Tools / Scripts | Exit Gate |
 | :--- | :--- | :--- | :--- |
 | **1. SMPS & `P7501` Electrical Safety** | AC/USB galvanic isolation, capacitor discharge, verify `3.3V`/`1.8V`/`5V` logic rails, `GP3`/`NSW5V` `Hi-Z`, `XRESET` Open-Drain | Multimeter + Isolation Transformer / `ADuM3160` USB Isolator + `panadiga pico status` | Verified log in `docs/debug_logs/` with safe ground reference |
-| **2. NOR Capture (`2..16 MiB`) & Intake** | Read-only IC5001 dump, detect 16-bit byte-swapping, floating-address-pin mirroring, and `EEMUL` generations | `panadiga unbrick nor-stub`, `decode-nor-dump`, `panadiga profiles discover-nor`, `scripts/re/nor_intake_analyzer.py` | Integral SHA-256 dump (no swap/mirror) + draft `nor_layout` |
-| **3. `.FRM`, `panamon` & `rebuild-from-dump`** | Pin `Loader` / `trust_model`, unpack `DRV`/`PROG`/`MAIN`/Blu-ray `fmaX`, block unverified mixes, and compose `PANA__SD.FRM` | `scripts/re/fleet_decryptor.py`, `scripts/re/frm_train_harvester.py --frm`, `panadiga frm unpack-all`, `panadiga unbrick rebuild-from-dump` | Verified `EXTRHEAD`/`Adler32` checksums, `MAIN` build IDs & `trust_model` |
-| **4. PDF Quarantine Proposals (`T1`)** | Extract PCB (`VEP`/`REP`), SoC, Flash, and EEPROM tokens with page citations (**never mutate** `profiles/*.json` directly) | `scripts/re/manual_spec_extractor.py --apply` → `profiles/staging/manual_proposals/` | Human-reviewed proposal files with cited pages before `T1` merge |
-| **5. Ghidra Fleet & Reachable Coverage** | Resolve MN103S compiler traps / SPARC / ARM / AArch64 across decoded images while keeping data pools typed as data | `scripts/re/ghidra_fleet_orchestrator.py`, `tools/ghidra/ghidra_zero_undef_pipeline.py`, `panadiga ghidra export-all` | Plain-text bundles in `docs/pseudocode/` + `fleet_verify.json` |
+| **2. NOR Capture (`2..16 MiB`) & Intake** | Read-only IC5001 dump, detect 16-bit byte-swapping, floating-address-pin mirroring, and `EEMUL` generations | `panadiga unbrick nor-stub`, `decode-nor-dump`, `panadiga profiles discover-nor`, `scripts/reveng/nor_intake_analyzer.py` | Integral SHA-256 dump (no swap/mirror) + draft `nor_layout` |
+| **3. `.FRM`, `panamon` & `rebuild-from-dump`** | Pin `Loader` / `trust_model`, unpack `DRV`/`PROG`/`MAIN`/Blu-ray `fmaX`, block unverified mixes, and compose `PANA__SD.FRM` | `scripts/reveng/fleet_decryptor.py`, `scripts/reveng/frm_train_harvester.py --frm`, `panadiga frm unpack-all`, `panadiga unbrick rebuild-from-dump` | Verified `EXTRHEAD`/`Adler32` checksums, `MAIN` build IDs & `trust_model` |
+| **4. PDF Quarantine Proposals (`T1`)** | Extract PCB (`VEP`/`REP`), SoC, Flash, and EEPROM tokens with page citations (**never mutate** `profiles/*.json` directly) | `scripts/reveng/manual_spec_extractor.py --apply` → `profiles/staging/manual_proposals/` | Human-reviewed proposal files with cited pages before `T1` merge |
+| **5. Ghidra Fleet & Reachable Coverage** | Resolve MN103S compiler traps / SPARC / ARM / AArch64 across decoded images while keeping data pools typed as data | `scripts/reveng/ghidra_fleet_orchestrator.py`, `tools/ghidra/ghidra_zero_undef_pipeline.py`, `panadiga ghidra export-all` | Plain-text bundles in `docs/pseudocode/` + `fleet_verify.json` |
 | **6. Declarative SSOT, Allowlist & `< T3` Gate** | Model `(model, region, board_rev, flash_jedec_id)` tuple and positive BGO allowlist; block `< T3` profiles at runtime | `profiles/*.json`, `panadiga ssot export-all`, `panadiga profiles promote-evidence`, `panadiga profiles completeness` | `panadiga profiles validate` clean + mathematical BGO allowlist proof |
 | **7. `Mn103Vm` Scope, Tests & Pull Request** | Validate ISA control flow in `Mn103Vm` (never mistaking it for silicon IRQ/WDT/CFI proof), Playwright E2E, IPC contracts & `0%` `jscpd` | `python scripts/validate.py` (`9/9` gates) | All 9 Quality Gates green + [`CONTRIBUTING.md`](../../CONTRIBUTING.md) Section 8 checklist |
 
@@ -51,7 +51,7 @@ panadiga unbrick decode-nor-dump -i docs/debug_logs/new_capture.log -o tmp/dmr_n
 # 3. Auto-discover layout and verify dump integrity (flags 16-bit byte-swap, pin mirroring, all-0xFF):
 panadiga profiles discover-nor --input tmp/dmr_new_8mb.bin --model-id DMR-NEW --out-dir tmp/draft_profiles --json tmp/nor_report.json
 # Offline Python triage with stale-EXTRHEAD filtering and multi-generation EEMUL tracking:
-python -m scripts.re.nor_intake_analyzer --offline-only --input tmp/dmr_new_8mb.bin --model-id DMR-NEW --out-dir tmp/draft_profiles
+python -m scripts.reveng.nor_intake_analyzer --offline-only --input tmp/dmr_new_8mb.bin --model-id DMR-NEW --out-dir tmp/draft_profiles
 ```
 
 > **Forensic & Hardware-Identity Invariant:** Never mutate original dumps in-place. Always read the physical CFI/autoselect JEDEC ID and record the full **`(model, region, board_rev, flash_jedec_id)`** hardware identity tuple rather than assuming a bare `--model` name maps 1:1 to physical flash sector geometry.
@@ -80,7 +80,7 @@ panadiga unbrick rebuild-from-dump \
 Archive service PDFs under `manuals_and_schematics/` and run:
 
 ```bash
-python -m scripts.re.manual_spec_extractor --apply
+python -m scripts.reveng.manual_spec_extractor --apply
 ```
 
 To prevent OCR typos and multi-region alternate BOM lists from poisoning SSOT JSONs, `manual_spec_extractor.py` **NEVER writes directly to `profiles/boards/` or `profiles/eeprom_chips/`**. Instead it writes review-required proposal files to **`profiles/staging/manual_proposals/*.proposal.json`** with exact 1-based **`page_citations`** for human verification before merging into `profiles/`.
@@ -89,7 +89,7 @@ To prevent OCR typos and multi-region alternate BOM lists from poisoning SSOT JS
 
 1. Follow [`MN103S_SEVEN_TRAPS_AND_GHIDRA_RESOLUTION.md`](MN103S_SEVEN_TRAPS_AND_GHIDRA_RESOLUTION.md) to resolve Matsushita compiler traps (`cur_insn`, `setlb/lene`, jump tables, 64-bit math helpers).
 2. Measure disassembly coverage strictly across **bounded executable code regions and reachable functions** from known reset/ISR vectors — **never chase blind `0 ??` (*Zero-Undef*) metrics** across literal pools, jump tables, video TBC coefficient tables, or `0xFF` flash padding, which turns data tables into hallucinated MMIO xrefs.
-3. Batch-decrypt and deduplicate new `.FRM`/`.zip`/`.7z`/`.exe` packages via [`scripts/re/fleet_decryptor.py`](../../scripts/re/fleet_decryptor.py), triage train metadata with `python -m scripts.re.frm_train_harvester --frm <PATH> --unpack-missing`, orchestrate SSOT-aware Ghidra analysis via [`scripts/re/ghidra_fleet_orchestrator.py`](../../scripts/re/ghidra_fleet_orchestrator.py), export bundles with [`tools/ghidra/ghidra_export_pseudocode_bundle.py`](../../tools/ghidra/ghidra_export_pseudocode_bundle.py), and regenerate Rust helpers via `panadiga ghidra export-all --dir tools/ghidra` (see [`scripts/re/README.md`](../../scripts/re/README.md)).
+3. Batch-decrypt and deduplicate new `.FRM`/`.zip`/`.7z`/`.exe` packages via [`scripts/reveng/fleet_decryptor.py`](../../scripts/reveng/fleet_decryptor.py), triage train metadata with `python -m scripts.reveng.frm_train_harvester --frm <PATH> --unpack-missing`, orchestrate SSOT-aware Ghidra analysis via [`scripts/reveng/ghidra_fleet_orchestrator.py`](../../scripts/reveng/ghidra_fleet_orchestrator.py), export bundles with [`tools/ghidra/ghidra_export_pseudocode_bundle.py`](../../tools/ghidra/ghidra_export_pseudocode_bundle.py), and regenerate Rust helpers via `panadiga ghidra export-all --dir tools/ghidra` (see [`scripts/reveng/README.md`](../../scripts/reveng/README.md)).
 
 ### Stage 6 — Declarative SSOT Tuple, Positive BGO Allowlist & `< T3` Runtime Gate
 

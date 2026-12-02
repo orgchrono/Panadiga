@@ -1,13 +1,13 @@
-# Referência: Ondas de Commit Atômico & Regras de Higiene
+# Referência: Etapas de Commit Atômico & Regras de Higiene
 
-## 1. Precedência das 6 Ondas (`--commit-plan`)
+## 1. Precedência das 6 Etapas (`--commit-plan`)
 
-1. **Wave 1 (`chore(contracts)`):** `Cargo.toml`, `Cargo.lock`, `.jscpd.json`, `.gitignore`, `package.json`, `package-lock.json`, `crates/panadiga-constants/**`, `crates/panadiga-profiles/**`, `profiles/**`, `crates/panadiga-core/src/ssot/**`.
-2. **Wave 2 (`refactor(core)`):** `crates/panadiga-bench/**`, `crates/panadiga-vault/**`, `crates/panadiga-crypto/**`, `crates/panadiga-ir/**`, `crates/panadiga-core/**`.
-3. **Wave 3 (`feat(cli-mcp-rag)`):** `crates/panadiga-cli/**`, `crates/panadiga-mcp/**`, `crates/panadiga-rag/**`.
-4. **Wave 4 (`fix(desktop-fw)`):** `apps/desktop/**`, `firmware/**`, `tools/**`, `packages/**`.
-5. **Wave 5 (`feat(scripts)`):** `scripts/**`.
-6. **Wave 6 (`docs(agents)`):** `.agents/**`, `docs/**`, `.github/**` e arquivos Markdown raiz (`README*.md`, `AGENTS.md`, `GEMINI.md`, auditorias raiz).
+1. **Etapa 1 (`chore(contracts)`):** `Cargo.toml`, `Cargo.lock`, `.jscpd.json`, `.gitignore`, `package.json`, `package-lock.json`, `crates/panadiga-constants/**`, `crates/panadiga-profiles/**`, `profiles/**`, `crates/panadiga-core/src/ssot/**`.
+2. **Etapa 2 (`refactor(core)`):** `crates/panadiga-bench/**`, `crates/panadiga-vault/**`, `crates/panadiga-crypto/**`, `crates/panadiga-ir/**`, `crates/panadiga-core/**`.
+3. **Etapa 3 (`feat(cli-mcp-rag)`):** `crates/panadiga-cli/**`, `crates/panadiga-mcp/**`, `crates/panadiga-rag/**`.
+4. **Etapa 4 (`fix(desktop-fw)`):** `apps/desktop/**`, `firmware/**`, `tools/**`, `packages/**`.
+5. **Etapa 5 (`feat(scripts)`):** `scripts/**`.
+6. **Etapa 6 (`docs(agents)`):** `.agents/**`, `docs/**`, `.github/**` e arquivos Markdown raiz (`README*.md`, `AGENTS.md`, `GEMINI.md`, auditorias raiz).
 
 - Qualquer caminho passado via `--exclude <PATH>` (arquivo exato ou prefixo de diretório) vai estritamente para `excluded_concurrent` e fica fora de todas as ondas.
 

@@ -69,7 +69,7 @@ flowchart TD
 
 ### 2.2 NSA Ghidra Integration (Single Source of Truth)
 * **Processor Module:** Matsushita AM34 / MN103S SLEIGH processor specification (`mn10300:LE:32:default`).
-* **Rust SSOT Generator:** All memory-map definitions and symbol names originate in Rust ([`crates/panadiga-core/src/ghidra/`](../../crates/panadiga-core/src/ghidra/mod.rs), [`specs/regions.rs`](../../crates/panadiga-core/src/ghidra/specs/regions.rs), [`specs/symbols.rs`](../../crates/panadiga-core/src/ghidra/specs/symbols.rs)) and export deterministically:
+* **Rust SSOT Generator:** All memory-map definitions and symbol names originate in Rust ([`crates/panadiga-core/src/ghidra/`](../../crates/panadiga-core/src/ghidra/mod.rs), [`specs/regions.rs`](../../crates/panadiga-core/src/ghidra/specs/regions.rs), [`specs/symbols/mod.rs`](../../crates/panadiga-core/src/ghidra/specs/symbols/mod.rs)) and export deterministically:
   ```bash
   panadiga ghidra export-all --dir tools/ghidra/
   ```
@@ -80,7 +80,7 @@ flowchart TD
   - [`ghidra_auto_unbrick_audit.py`](../../tools/ghidra/ghidra_auto_unbrick_audit.py) & [`ghidra_mn103_fix_decompilation.py`](../../tools/ghidra/ghidra_mn103_fix_decompilation.py): Automated Trap 1–7 auditing, `??` code island recovery, and unbrick cross-referencing.
 
 ### 2.3 Native Rust Asynchronous GDB RSP Bridge (`panadiga pico gdb-bridge`)
-* **Why `P7501` Requires Asynchronous Bridging:** Connector `P7501` carries asynchronous `115200 8N1` UART (`UARTP2M_T` Pin 6 / `UARTM2P_T` Pin 3) with **no synchronous DWire32A hardware clock**. When using legacy `GDB` (`--target-mode ocd`), [`p7501_bus_protocol.c`](../../firmware/picofw/protocol/picofw_bus_protocol.c) returns `0xFFFFFFFF` fail-safely unless a monitor is alive in AM34 RAM/ROM.
+* **Why `P7501` Requires Asynchronous Bridging:** Connector `P7501` carries asynchronous `115200 8N1` UART (`UARTP2M_T` Pin 6 / `UARTM2P_T` Pin 3) with **no synchronous DWire32A hardware clock**. When using legacy `GDB` (`--target-mode ocd`), [`picofw_bus_policy.c`](../../firmware/picofw/flash/picofw_bus_policy.c) returns `0xFFFFFFFF` fail-safely unless a monitor is alive in AM34 RAM/ROM.
 * **Three Selectable Bridge Target Modes (`--target-mode`):**
   - **`panamon1`** (`panadiga pico gdb-bridge --port COM10 --target-mode panamon1`): enters Pico `BRIDGE 115200 PASSIVE` and translates Ghidra synchronous RSP requests (`$qSupported`, `$qXfer:memory-map:read`, `$g`, `$m`, IPL-guarded `$M`) into asynchronous `PANAMON1>` (`R`/`W`) UART commands (`DIGADIAG.FRM` Stage-1.5).
   - **`panarsp`** (`--target-mode panarsp`): forwards RSP `$` packets through `BRIDGE` to `MAIN` `_dev_SERIAL` (`FUN_574f0590`) when normal firmware reaches Ready state.
@@ -88,7 +88,7 @@ flowchart TD
 * **Pre-Flight Guided Triage:** Run `panadiga pico bench-wizard` first when diagnosing `U99` / Standby drops; Ghidra attaches live only after `PANAMON1>` or `_dev_SERIAL` answers over `UARTP2M_T`.
 
 ### 2.4 HxD Hex Editor Portable Integration
-* Automated binary inspection via [`tools/Abrir_HxD.cmd`](../../tools/Abrir_HxD.cmd) launching [`tools/HxD/app/HxD64.exe`](../../tools/HxD/app/HxD64.exe) pre-loaded with the first available lab artifact (`eh55_nor_8mb_ic5001_dump.bin`, `panasonic_dmr-eh55_flash_dump.bin`, `panasonic_dmr_ez485v_flash_dump_4mb.bin`, `panasonic DMR EH-55 Firmware hdd_100.bin`, or `PANA_DVD.FRM`).
+* Automated binary inspection via [`tools/Abrir_HxD.cmd`](../../tools/Abrir_HxD.cmd) launching `tools/HxD/app/HxD64.exe` pre-loaded with the first available lab artifact (`eh55_nor_8mb_ic5001_dump.bin`, `panasonic_dmr-eh55_flash_dump.bin`, `panasonic_dmr_ez485v_flash_dump_4mb.bin`, `panasonic DMR EH-55 Firmware hdd_100.bin`, or `PANA_DVD.FRM`).
 
 ---
 

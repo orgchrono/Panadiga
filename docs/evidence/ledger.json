@@ -848,8 +848,8 @@
     {
       "id": "EV-20261122-022",
       "level": "N4_HARDWARE",
-      "claim_pt": "Backfill de telemetria CH1/DAVIS/PATA em bancada (2026-11-22, DMR-EH55PL-S COM10): capturas live com flat HDMI (IDENTIFY 0xEC 512 B SAMSUNG HM251JI LBA48=488397168, mirror_main_lba=488266096) e 8 snapshots baseline davis_probe_ch1 preservados com SHA-256.",
-      "claim_en": "Bench CH1/DAVIS/PATA telemetry backfill (2026-11-22, DMR-EH55PL-S COM10): live HDMI flat-cable captures (512 B IDENTIFY 0xEC SAMSUNG HM251JI LBA48=488397168, mirror_main_lba=488266096) and 8 baseline davis_probe_ch1 snapshots archived with SHA-256.",
+      "claim_pt": "Backfill de telemetria CH1/DAVIS/PATA em bancada (2026-11-22, DMR-EH55PL-S COM10): capturas live com flat HDMI (IDENTIFY 0xEC 512 B SAMSUNG HM251JI LBA48=488397168, mirror_main_lba=488266096) e 8 snapshots baseline pre-fix davis_probe_ch1_*_20261122.json (todos compartilhando exatamente o payload/SHA-256 05D261D5... de barramento flutuante antes do flat HDMI 3424CB36...) preservados com SHA-256.",
+      "claim_en": "Bench CH1/DAVIS/PATA telemetry backfill (2026-11-22, DMR-EH55PL-S COM10): live HDMI flat-cable captures (512 B IDENTIFY 0xEC SAMSUNG HM251JI LBA48=488397168, mirror_main_lba=488266096) and 8 pre-fix baseline davis_probe_ch1_*_20261122.json snapshots (all sharing identical pre-fix floating-bus JSON/SHA-256 05D261D5... prior to the HDMI flat-cable fix 3424CB36...) archived with SHA-256.",
       "sites": [
         "CH1 IDENTIFY 0xEC: SAMSUNG HM251JI (LBA48=488397168, mirror_main_lba=488266096)",
         "C0001008_before=127 -> after=32895, fe_released=true, classification=ata_ready"
@@ -1158,13 +1158,10 @@
     {
       "id": "EV-20261125-001",
       "level": "N4_HARDWARE",
-      "claim_pt": "Sessao ao vivo COM10 (DMR-EH55LB-S M6930LB / VEP79138) + promocao SSOT 3410PQ + turnkey 1-SD-card autoboot em 2026-11-25: (1) Ao vivo na COM10 em MAIN3410PQ, apos forcar TV_NTSC (0x515CD08C=0, AIOF 0x88000000=0x8020 480i 60Hz) e DACOUT1 unmute (0x89800404=0x0D00), test_avout_init1_on_com10.py provou que 0x89800404=0x0D00 e 0x515CD08C=0 permanecem estaveis mesmo com avout_v_initialized=1 (0x515A2444=1), encerrando em ISOLATE+STATUS (VDD=3.24V, NSW5V=1, fault_latch=0); (2) Promovidos 3 novos sitios SSOT em loader_ver061_toc48_main57.json (MAIN3410PQ de 5 para 8 sitios): m6930lb_3410pq_fpc_p50_gate15_skip @ 0x574F4BF5 (dd5339b7ff0000->00cbcbcbcbcbcb), m6930lb_3410pq_tv_system_60hz_ntsc @ 0x5750BD6A (f1e2->8a00 em SYS_CNTL_PAL_NTSC_Change) e m6930lb_3410pq_avout_vmute_unmute @ 0x571309CF (f1e2->8a00 em AVOUT_V_Mute), provados em Mn103Vm; (3) Implementada sincronizacao turnkey 1-SD-card em [HDD_AUTOBOOT] (0x504395FC carimba EXTRHEAD+0x28 esperado=0x86F2435C em PROG061): Boot 1 rejeita MAIN antigo no HDD e cai no FVU automaticamente; Boot 2+ sobe direto do HDD SATA sem trocar cartao SD ou apertar 'F' via UART, validado no Mn103Vm e em sd_unbrick_kit_m6930lb_br/PANA__SD.FRM (7.181.488 B, SHA-256 03a47de8c0c32401c03806bbc27333a722c4bdd777bc6f57b6fcd80322d2fb76, verify-sd --audit-profile hardened PASS).",
-      "claim_en": "Live COM10 session (DMR-EH55LB-S M6930LB / VEP79138) + MAIN3410PQ SSOT promotion + turnkey 1-SD-card autoboot on 2026-11-25: (1) Live on COM10 in MAIN3410PQ, after forcing TV_NTSC (0x515CD08C=0, AIOF 0x88000000=0x8020 480i 60Hz) and DACOUT1 unmute (0x89800404=0x0D00), test_avout_init1_on_com10.py proved 0x89800404=0x0D00 and 0x515CD08C=0 remain held with avout_v_initialized=1 (0x515A2444=1), closing safely in ISOLATE+STATUS (VDD=3.24V, NSW5V=1, fault_latch=0); (2) Promoted 3 new SSOT sites in loader_ver061_toc48_main57.json (MAIN3410PQ 5 -> 8 sites): m6930lb_3410pq_fpc_p50_gate15_skip @ 0x574F4BF5 (dd5339b7ff0000->00cbcbcbcbcbcb), m6930lb_3410pq_tv_system_60hz_ntsc @ 0x5750BD6A (f1e2->8a00 in SYS_CNTL_PAL_NTSC_Change), and m6930lb_3410pq_avout_vmute_unmute @ 0x571309CF (f1e2->8a00 in AVOUT_V_Mute), proven in Mn103Vm; (3) Implemented turnkey 1-SD-card [HDD_AUTOBOOT] EXTRHEAD+0x28 checksum sync (0x504395FC stamped with expected=0x86F2435C in PROG061): Boot 1 rejects stale HDD MAIN and falls through to FVU automatically; Boot 2+ boots straight from SATA HDD without swapping SD cards or pressing UART 'F', proven in Mn103Vm and rebuilt sd_unbrick_kit_m6930lb_br/PANA__SD.FRM (7,181,488 B, SHA-256 03a47de8c0c32401c03806bbc27333a722c4bdd777bc6f57b6fcd80322d2fb76, verify-sd --audit-profile hardened PASS).",
+      "claim_pt": "Sessao ao vivo COM10 (DMR-EH55LB-S M6930LB / VEP79138) em 2026-11-25 (hardware real): em MAIN3410PQ, apos forcar TV_NTSC (0x515CD08C=0, AIOF 0x88000000=0x8020 480i 60Hz) e DACOUT1 unmute (0x89800404=0x0D00), test_avout_init1_on_com10.py provou em silicio que 0x89800404=0x0D00 e 0x515CD08C=0 permanecem estaveis mesmo com avout_v_initialized=1 (0x515A2444=1), encerrando em ISOLATE+STATUS (VDD=3.24V, NSW5V=1, fault_latch=0).",
+      "claim_en": "Live COM10 session (DMR-EH55LB-S M6930LB / VEP79138) on 2026-11-25 (real hardware): in MAIN3410PQ, after forcing TV_NTSC (0x515CD08C=0, AIOF 0x88000000=0x8020 480i 60Hz) and DACOUT1 unmute (0x89800404=0x0D00), test_avout_init1_on_com10.py proved on real silicon that 0x89800404=0x0D00 and 0x515CD08C=0 remain held with avout_v_initialized=1 (0x515A2444=1), closing safely in ISOLATE+STATUS (VDD=3.24V, NSW5V=1, fault_latch=0).",
       "sites": [
-        "COM10 LIVE VIDEO: 0x515A2444=1, 0x515CD08C=0, 0x88000000=0x8020 (480i 60Hz), 0x89800404=0x0D00 (DACOUT1 unmuted)",
-        "SSOT 3410PQ (8 sites): +0x574F4BF5 (GATE=15 skip), +0x5750BD6A (TV_NTSC 60Hz), +0x571309CF (AVOUT_V_Mute d2=0)",
-        "TURNKEY 1-SD [HDD_AUTOBOOT]: PROG061 0x504395FC stamped 0x86F2435C vs *(hdd_dma_buf_va+0x28)",
-        "REBUILT PANA__SD.FRM: 7181488 B, SHA-256 03a47de8c0c32401c03806bbc27333a722c4bdd777bc6f57b6fcd80322d2fb76"
+        "COM10 LIVE VIDEO: 0x515A2444=1, 0x515CD08C=0, 0x88000000=0x8020 (480i 60Hz), 0x89800404=0x0D00 (DACOUT1 unmuted)"
       ],
       "evidence_files": [
         "docs/evidence/com10_m6930lb_3410pq_live_video_fix_20261125.log"
@@ -1176,6 +1173,27 @@
           "required": true
         }
       ],
+      "docs": [
+        "docs/pt-BR/HISTORICO_UNBRICK_EH55_BGO_CH1_DAVIS_E_REGIAO.md",
+        "docs/en-US/EH55_UNBRICK_BREAKTHROUGH_BGO_CH1_DAVIS_AND_REGION.md",
+        "docs/pt-BR/PESQUISA_PORTOES_VALIDACAO_SATA_STAGE2_E_RETARGET_BGO_8MB.md",
+        "docs/en-US/RESEARCH_VALIDATION_GATES_SATA_STAGE2_AND_8MB_BGO_RETARGET.md"
+      ]
+    },
+    {
+      "id": "EV-20261125-001B",
+      "level": "N2_EMULATED",
+      "claim_pt": "Promocao SSOT 3410PQ + turnkey 1-SD-card [HDD_AUTOBOOT] provados em emulador Mn103Vm (2026-11-25): (a) promovidos 3 sitios em loader_ver061_toc48_main57.json (MAIN3410PQ 5->8 sitios: 0x574F4BF5, 0x5750BD6A, 0x571309CF) — nota: o opcode 8A 00 em 0x5750BD6A/0x571309CF foi posteriormente superseded por 9A 00 em EV-20261125-008 apos teste em hardware; (b) carimbo turnkey [HDD_AUTOBOOT] EXTRHEAD+0x28 (0x504395FC=0x86F2435C) validado no Mn103Vm.",
+      "claim_en": "MAIN3410PQ SSOT promotion + turnkey 1-SD-card [HDD_AUTOBOOT] proven in Mn103Vm emulator (2026-11-25): (a) promoted 3 sites in loader_ver061_toc48_main57.json (MAIN3410PQ 5->8 sites: 0x574F4BF5, 0x5750BD6A, 0x571309CF) — note: the 8A 00 opcode at 0x5750BD6A/0x571309CF was subsequently superseded by 9A 00 in EV-20261125-008 after hardware testing; (b) turnkey [HDD_AUTOBOOT] EXTRHEAD+0x28 stamp (0x504395FC=0x86F2435C) verified in Mn103Vm.",
+      "sites": [
+        "SSOT 3410PQ (8 sites, Mn103Vm N2): +0x574F4BF5 (GATE=15 skip), +0x5750BD6A (8A 00 superseded by EV-20261125-008 9A 00), +0x571309CF (8A 00 superseded by EV-20261125-008 9A 00)",
+        "TURNKEY 1-SD [HDD_AUTOBOOT] (Mn103Vm N2): PROG061 0x504395FC stamped 0x86F2435C vs *(hdd_dma_buf_va+0x28)"
+      ],
+      "evidence_files": [
+        "profiles/firmware_trains/loader_ver061_toc48_main57.json",
+        "crates/panadiga-core/src/re/region_compat/tests.rs"
+      ],
+      "sha256_assertions": [],
       "docs": [
         "docs/pt-BR/HISTORICO_UNBRICK_EH55_BGO_CH1_DAVIS_E_REGIAO.md",
         "docs/en-US/EH55_UNBRICK_BREAKTHROUGH_BGO_CH1_DAVIS_AND_REGION.md",
@@ -1284,17 +1302,13 @@
     {
       "id": "EV-20261125-006",
       "level": "N4_HARDWARE",
-      "claim_pt": "Diagnostico ao vivo COM10 em SETUP (SYS_CNTL_POW=9) + fix permanente Sitios 14-15 em MAIN3410PQ: ndb> provou que [nfrom] da NOR BGO sobrescreve 0x53185E30=0x00 (TV_PAL) apos o boot, levando AIOF (0x88000000=0x8027) e PAL_4BB1_fn (0x89800400=4BB10000, 0x89800404=0x8D00 DACOUT1 mudo, 0x28000642) a cortar o video no SETUP. Unmute volátil zero-reset aplicado (0x8020/7.5 IRE/0x53185E30=0x01) + promovidos Sitio 14 (0x57AEE214 -> 0x57AEFBAC + 0x5750C377) e Sitio 15 (0x574F6920 % 16 == 0 -> 8x NOP), provados no Mn103Vm e gerando 4 kits distintos (br 4C37C2E0..., carimbo 0xEF7A4404 != 0x04A44434).",
-      "claim_en": "Live COM10 diagnosis in SETUP (SYS_CNTL_POW=9) + permanent MAIN3410PQ Sites 14-15 fix: ndb> proved BGO NOR [nfrom] overwrites 0x53185E30=0x00 (TV_PAL) over ROM defaults, forcing AIOF (0x88000000=0x8027) and PAL_4BB1_fn (0x89800400=4BB10000, 0x89800404=0x8D00 DACOUT1 muted, 0x28000642) in SETUP. Applied zero-reset live unmute (0x8020/7.5 IRE/0x53185E30=0x01) + promoted Site 14 (0x57AEE214 -> 0x57AEFBAC + 0x5750C377) and Site 15 (0x574F6920 % 16 == 0 -> 8x NOP), proven in Mn103Vm and yielding 4 distinct hardened kits (br 4C37C2E0..., stamp 0xEF7A4404 != 0x04A44434).",
+      "claim_pt": "Diagnostico ao vivo COM10 em SETUP (SYS_CNTL_POW=9) em hardware real: ndb> provou que [nfrom] da NOR BGO sobrescreve 0x53185E30=0x00 (TV_PAL) apos o boot, levando AIOF (0x88000000=0x8027) e PAL_4BB1_fn (0x89800400=4BB10000, 0x89800404=0x8D00 DACOUT1 mudo, 0x28000642) a cortar o video no SETUP; unmute volátil zero-reset aplicado em silicio (0x8020/7.5 IRE/0x53185E30=0x01).",
+      "claim_en": "Live COM10 diagnosis in SETUP (SYS_CNTL_POW=9) on real silicon: ndb> proved BGO NOR [nfrom] overwrites 0x53185E30=0x00 (TV_PAL) over ROM defaults, forcing AIOF (0x88000000=0x8027) and PAL_4BB1_fn (0x89800400=4BB10000, 0x89800404=0x8D00 DACOUT1 muted, 0x28000642) in SETUP; zero-reset live unmute applied on bench hardware (0x8020/7.5 IRE/0x53185E30=0x01).",
       "sites": [
-        "0x53185E30 = 0x00 live [nfrom] override in SETUP -> AIOF 0x8027 / AVDD 0x4BB1 / DACOUT1 0x8D00",
-        "0x57AEE214 (305e18534d6c5157 -> acfbae5777c35057: descriptor[0x0117] lock to 0x57AEFBAC + 0x5750C377)",
-        "0x574F6920 (fbd80000c9048a01 -> cbcbcbcbcbcbcbcb: sys_boot AVOUT NTSC + EXTRHEAD+0x28 0xEF7A4404)"
+        "0x53185E30 = 0x00 live [nfrom] override in SETUP -> AIOF 0x8027 / AVDD 0x4BB1 / DACOUT1 0x8D00"
       ],
       "evidence_files": [
-        "docs/evidence/com10_m6930lb_setup_nfrom_pal_rootcause_20261125.log",
-        "profiles/firmware_trains/loader_ver061_toc48_main57.json",
-        "crates/panadiga-core/src/re/region_compat/tests.rs"
+        "docs/evidence/com10_m6930lb_setup_nfrom_pal_rootcause_20261125.log"
       ],
       "sha256_assertions": [
         {
@@ -1303,6 +1317,27 @@
           "required": true
         }
       ],
+      "docs": [
+        "docs/pt-BR/HISTORICO_UNBRICK_EH55_BGO_CH1_DAVIS_E_REGIAO.md",
+        "docs/en-US/EH55_UNBRICK_BREAKTHROUGH_BGO_CH1_DAVIS_AND_REGION.md",
+        "docs/pt-BR/PESQUISA_PORTOES_VALIDACAO_SATA_STAGE2_E_RETARGET_BGO_8MB.md",
+        "docs/en-US/RESEARCH_VALIDATION_GATES_SATA_STAGE2_AND_8MB_BGO_RETARGET.md"
+      ]
+    },
+    {
+      "id": "EV-20261125-006B",
+      "level": "N2_EMULATED",
+      "claim_pt": "Prova em emulador Mn103Vm dos Sitios 14-15 em MAIN3410PQ (carimbo pre-hardware): promovidos Sitio 14 (0x57AEE214 -> 0x57AEFBAC + 0x5750C377) e Sitio 15 (0x574F6920 % 16 == 0 -> 8x NOP), provados no Mn103Vm e gerando 4 kits distintos (br 4C37C2E0..., EXTRHEAD+0x28=0xEF7A4404 != 0x04A44434); posteriormente reproduzidos em silicio real em EV-20261125-007.",
+      "claim_en": "Mn103Vm emulator verification of permanent MAIN3410PQ Sites 14-15 (pre-hardware stamp): promoted Site 14 (0x57AEE214 -> 0x57AEFBAC + 0x5750C377) and Site 15 (0x574F6920 % 16 == 0 -> 8x NOP), proven in Mn103Vm and yielding 4 distinct hardened kits (br 4C37C2E0..., EXTRHEAD+0x28=0xEF7A4404 != 0x04A44434); later reproduced on live silicon in EV-20261125-007.",
+      "sites": [
+        "0x57AEE214 (305e18534d6c5157 -> acfbae5777c35057: descriptor[0x0117] lock to 0x57AEFBAC + 0x5750C377, Mn103Vm N2)",
+        "0x574F6920 (fbd80000c9048a01 -> cbcbcbcbcbcbcbcb: sys_boot AVOUT NTSC + EXTRHEAD+0x28 0xEF7A4404, Mn103Vm N2)"
+      ],
+      "evidence_files": [
+        "profiles/firmware_trains/loader_ver061_toc48_main57.json",
+        "crates/panadiga-core/src/re/region_compat/tests.rs"
+      ],
+      "sha256_assertions": [],
       "docs": [
         "docs/pt-BR/HISTORICO_UNBRICK_EH55_BGO_CH1_DAVIS_E_REGIAO.md",
         "docs/en-US/EH55_UNBRICK_BREAKTHROUGH_BGO_CH1_DAVIS_AND_REGION.md",

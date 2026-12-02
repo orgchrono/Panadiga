@@ -6,7 +6,7 @@
 
 **Document:** `LOGGING_AND_TELEMETRY_SUBSYSTEM.md`  
 **Classification:** Systems Architecture & Code Standards Technical Reference  
-**Module:** `crates/panadiga-core/src/logger.rs` (`panadiga_core::logger`)  
+**Module:** `crates/panadiga-constants/src/logger.rs` (`panadiga_core::logger` re-exported from `panadiga_constants::logger`)  
 
 ---
 
@@ -19,11 +19,11 @@ Historically, command-line utilities and forensic modules in Rust relied on ad-h
 3. **Inability to Redirect to GUI (Tauri):** The React/Tauri desktop frontend could not programmatically capture Rust engine output without brittle process pipe manipulation.
 4. **Absence of Semantic Severity Levels:** Errors, critical hardware alerts, and informational banners were indistinguishably written to `stdout`.
 
-To permanently solve these limitations, the unified logging subsystem [`crates/panadiga-core/src/logger.rs`](../../crates/panadiga-core/src/logger.rs) was designed, tested, and certified.
+To permanently solve these limitations, the unified logging subsystem [`crates/panadiga-constants/src/logger.rs`](../../crates/panadiga-constants/src/logger.rs) was designed, tested, and certified.
 
 ---
 
-## 2. Module Architecture (`crates/panadiga-core/src/logger.rs`)
+## 2. Module Architecture (`crates/panadiga-constants/src/logger.rs`)
 
 The subsystem was engineered for **maximum throughput**, **strict thread-safety**, and **zero heap allocation overhead** when log levels are filtered out.
 
@@ -42,7 +42,7 @@ flowchart TD
 
 ### 2.1 Severity Hierarchy (`LogLevel`)
 
-The [`LogLevel`](../../crates/panadiga-core/src/logger.rs) enum defines semantic ordering:
+The [`LogLevel`](../../crates/panadiga-constants/src/logger.rs) enum defines semantic ordering:
 
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -78,7 +78,7 @@ where
 
 pub fn reset_sink()
 ```
-This enables the Tauri desktop frontend and automated unit tests (`crates/panadiga-core/src/logger.rs`) to capture real-time serial and forensic logs and restore standard `stdout`/`stderr` output when finished.
+This enables the Tauri desktop frontend and automated unit tests (`crates/panadiga-constants/src/logger.rs`) to capture real-time serial and forensic logs and restore standard `stdout`/`stderr` output when finished.
 
 ---
 
@@ -97,7 +97,7 @@ pub fn inspect_partition(id: usize) {
 }
 ```
 
-### Supported Macros ([`crates/panadiga-core/src/logger.rs`](../../crates/panadiga-core/src/logger.rs))
+### Supported Macros ([`crates/panadiga-constants/src/logger.rs`](../../crates/panadiga-constants/src/logger.rs))
 * **`log_println!` / `log_raw!`:** Emits structured unprefixed ASCII output (CLI banners, dump tables, and hex views) controlled by `LogLevel::Info` while still routing through active custom sinks.
 * **`log_error!`:** Routes to `stderr` (`[ERROR]`) or the active custom sink when `level >= LogLevel::Error`.
 * **`log_warn!`:** Routes to `stderr` (`[WARN]`) or the active custom sink when `level >= LogLevel::Warn`.
@@ -132,7 +132,7 @@ A total of **365 legacy `println!`/`eprintln!` calls** were audited and migrated
 
 | Domain | Legacy File (Pre-Workspace -> Current Crate) | Migrated Calls |
 | :--- | :--- | :---: |
-| **Cryptanalysis & CPRM** | `src/crypto.rs` *(pre-workspace -> [`crates/panadiga-crypto/src/`](../../crates/panadiga-crypto/src/mod.rs))* | 119 calls |
+| **Cryptanalysis & CPRM** | `src/crypto.rs` *(pre-workspace -> [`crates/panadiga-crypto/src/`](../../crates/panadiga-crypto/src/lib.rs))* | 119 calls |
 | **Storage Forensics & MEIHFS** | `src/hdd.rs` *(pre-workspace -> [`crates/panadiga-core/src/hdd/`](../../crates/panadiga-core/src/hdd/mod.rs))* | 91 calls |
 | **CLI & Dispatcher** | `src/main.rs` *(pre-workspace -> [`crates/panadiga-cli/src/main.rs`](../../crates/panadiga-cli/src/main.rs))* | 56 calls |
 | **Spansion NVRAM Surgery** | `src/nvram.rs` *(pre-workspace -> [`crates/panadiga-core/src/nvram.rs`](../../crates/panadiga-core/src/nvram.rs))* | 34 calls |

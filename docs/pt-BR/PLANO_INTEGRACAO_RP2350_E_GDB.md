@@ -52,9 +52,7 @@
   * Atualização do `CMakeLists.txt` com target configurável (`-DPICO_BOARD=pico` ou `-DPICO_BOARD=pico2`).
   * Orquestração out-of-tree via `scripts/build.py --pico` (`npm run build:pico`) e fusão binária nativa via `panadiga pico merge-uf2`.
   * Geração dos artefatos UF2:
-    * `panasonic_p7501_uart_rp2040.uf2`
-    * `panasonic_p7501_uart_rp2350.uf2`
-    * `panasonic_p7501_uart_unified.uf2`
+    * `picofw_unified.uf2` (contêiner dual-family `RP2040` + `RP2350`, fatiado automaticamente por `INFO_UF2.TXT`)
 
 ### Fase 2: Implementação do Servidor GDB Remote Serial Protocol (RSP) no Pico
 * **Objetivo:** Conectar ferramentas de depuração de alto nível do PC (como o GNU Debugger `mn10300-elf-gdb`) diretamente à ponte serial do Pico através da porta USB CDC.

@@ -33,7 +33,7 @@ Esta skill orienta a criação e evolução do próprio ecossistema `.agents/ski
 2. **Veracidade Literal de Ferramentas:** Cada comando `panadiga ...`, script `python -m ...`, script `npm run ...` e tool MCP citado deve ser verificado antes na fonte (`crates/panadiga-cli/src/cli/args/`, `crates/panadiga-mcp/src/tools/`, `package.json`, `scripts/`).
 3. **Higiene de Tokens & Segurança (`test_profiles_ssot.py` / `test_docs_parity.py`):**
    - Use sempre `SA0..SA10` (256 KiB IPL RO), `SA11..SA133` (Upper NOR/BGO) e `SA134..SA141` (64 KiB NVRAM).
-   - Nunca propague os ranges incorretos antigos, hashes revogados de `PANA__SD.FRM`, ou versões erradas de stack (`11 crates` Rust; `React 18.3` + `TypeScript 7` + `Tauri 2`).
+   - Nunca propague os ranges incorretos antigos, hashes revogados de `PANA__SD.FRM`, ou versões erradas de stack (`11 crates` Rust; `React 19.3` + `TypeScript 7` + `Tauri 2`).
 4. **Handoffs Sem Duplicação:** Referencie outras skills pelo nome em vez de copiar blocos extensos entre skills.
 
 ## 4. Workflow Canônico para Nova Skill

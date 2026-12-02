@@ -254,7 +254,7 @@ Abaixo está o mapeamento exato de todos os novos módulos e estruturas incorpor
 | **Rust Storage** | `crates/panadiga-core/src/hdd/inspect.rs` | Inspeção de LBA 0, espelho de 28MB e journal de 8MB |
 | **Rust Storage** | `crates/panadiga-core/src/hdd/meihdfs.rs` | Parser dos 256 registros do sistema de arquivos MEIHFS |
 | **Rust Storage** | `crates/panadiga-core/src/hdd/partitions.rs` | Extrator e validador SHA-256 das partições de 32MB e 64MB |
-| **Rust Crypto** | `crates/panadiga-crypto/src/mod.rs` | Fachada pública e interface de criptoanálise do firmware |
+| **Rust Crypto** | `crates/panadiga-crypto/src/lib.rs` | Fachada pública e interface de criptoanálise do firmware |
 | **Rust Crypto** | `crates/panadiga-crypto/src/types.rs` | Estruturas de entrada da TOC de 48B e relatórios de entropia |
 | **Rust Crypto** | `crates/panadiga-crypto/src/entropy.rs` | Algoritmo de entropia de Shannon e janela deslizante |
 | **Rust Crypto** | `crates/panadiga-crypto/src/toc/mod.rs` | Parser da tabela de conteúdos de 48 bytes do contêiner FRM |
@@ -263,8 +263,8 @@ Abaixo está o mapeamento exato de todos os novos módulos e estruturas incorpor
 | **Rust Pico** | `crates/panadiga-core/src/pico/platforms.rs` | Definição de pinagem verificada do conector `P7501` e telemetria real |
 | **Rust Pico** | `crates/panadiga-core/src/pico/diagnostics.rs` | Interpretador de erros e códigos de diagnóstico Matsushita |
 | **Rust Pico** | `crates/panadiga-core/src/pico/bridge.rs` | Ponte serial USB CDC com o firmware C11 do RP2040/RP2350 |
-| **Frontend i18n** | `apps/desktop/src/locales/en-US.json` | Tabela canônica de traduções em Inglês (i18next) |
-| **Frontend i18n** | `apps/desktop/src/locales/pt-BR.json` | Tabela canônica de traduções em Português (i18next) |
+| **Frontend i18n** | `apps/desktop/src/locales/en-US/` | Pacote canônico de traduções modulares em Inglês (`i18next`) |
+| **Frontend i18n** | `apps/desktop/src/locales/pt-BR/` | Pacote canônico de traduções modulares em Português (`i18next`) |
 | **Frontend i18n** | `apps/desktop/src/i18n/i18n.ts` | Inicializador e configurador do ecossistema i18next |
 | **Frontend Mocks** | `apps/desktop/src/test/mocks/` | Coleção isolada de mocks tipados para testes Vitest/Playwright |
 | **Frontend HDD** | `apps/desktop/src/components/hdd/` | 8 subcomponentes declarativos para visualização do MEIHFS |
@@ -272,14 +272,14 @@ Abaixo está o mapeamento exato de todos os novos módulos e estruturas incorpor
 | **Frontend Dash** | `apps/desktop/src/components/dashboard/` | 5 subcomponentes declarativos para o painel principal |
 | **Frontend Manuals** | `apps/desktop/src/components/manuals/` | 3 subcomponentes para catálogo e visualização de esquemáticos |
 | **Frontend RAG** | `apps/desktop/src/components/rag/` | Painel desacoplado do assistente de inteligência artificial |
-| **Perfis SSOT v2** | `crates/panadiga-profiles/` & `profiles/` | **89 modelos**, **12 JSON Schemas** e Portão Determinístico `T0..T4` para codegen TS/C11 |
+| **Perfis SSOT v2** | `crates/panadiga-profiles/` & `profiles/` | **89 modelos**, **17 JSON Schemas** e Portão Determinístico `T0..T4` para codegen TS/C11 |
 | **Vault & Express** | `crates/panadiga-core/src/{vault,ingest,re/prewrite_gate}/` | Segregação `raw`/`frm`/`recompiled`, portão `Mn103Vm` e `ExpressView.tsx` (`components/express/`) |
 | **Firmware Zero-Gadget** | `firmware/picofw/{cli,common,diag,flash,gdb,generated,hal,tests,uart}/` | Sem OLED/buzzer externos (`P0_FW_RO 256 KiB`): `VAULT VERIFY`, `IR VERIFY`, `DUMPNOR ff_blocks`, CRC32 LUT |
 | **Frontend MVVM** | `apps/desktop/src/viewmodels/useRagViewModel.ts` | ViewModel do assistente RAG com isolamento estrito de estado |
 
 ```mermaid
 flowchart LR
-    PROFILES["panadiga-profiles (89 modelos / 12 Schemas / T0..T4)"] --> TSGEN["apps/desktop/src/models/generated/ (TypeScript SSOT)"]
+    PROFILES["panadiga-profiles (89 modelos / 17 Schemas / T0..T4)"] --> TSGEN["apps/desktop/src/models/generated/ (TypeScript SSOT)"]
     PROFILES --> CGEN["firmware/picofw/generated/picofw_ssot.h (C11 SSOT)"]
     PROFILES --> CORE["panadiga-core (100% Determinístico: Vault + Mn103Vm + Logger Thread-Local)"]
     CORE --> HOST["Desktop Tauri 2 (ExpressView) & Android APK (OTG/BLE/IR)"]

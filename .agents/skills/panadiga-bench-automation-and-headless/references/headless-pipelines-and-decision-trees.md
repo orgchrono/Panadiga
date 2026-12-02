@@ -8,7 +8,7 @@
 | **Wizard & Protocolo Pico** | `cargo run -q -p panadiga-cli -- pico bench-wizard -p COM10 --profile all --non-interactive --out-dir tmp/wiz` | Coleta determinística Standby/Wake/JIG gerando `.md`/`.json` |
 | **CLI Nativa JSON** | `cargo run -q -p panadiga-cli -- <subcomando> --json -` | Suprime telemetry logs em stdout para automação pura |
 | **Desktop/Web E2E** | `npm --prefix apps/desktop run test:e2e` | Chromium headless (`12` specs, sobe Vite `:1420`) |
-| **Ghidra Multi-ISA** | `python -m scripts.re.ghidra_fleet_orchestrator --catalog <JSON> --shard small --java-audit` | Análise sem GUI + `python scripts/validate.py --ghidra-smoke` |
+| **Ghidra Multi-ISA** | `python -m scripts.reveng.ghidra_fleet_orchestrator --catalog <JSON> --shard small --java-audit` | Análise sem GUI + `python scripts/validate.py --ghidra-smoke` |
 | **Emulação `Mn103Vm` & ODD** | `panadiga re verify-patches --json` · `panadiga unbrick matshita-emu boot --json` | Regressão de opcodes, `E05`, ATAPI `0x3B`/`0xED` sem hardware |
 
 ---

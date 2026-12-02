@@ -3,7 +3,7 @@
 
 # Dossiê de Engenharia Reversa: Cifra Feistel (`FUN_4400a666`), Contêineres `.FRM` (`EXTRHEAD`) e Gates UART0/Debug (`DMR-EH55`)
 
-> **Escopo & Integridade:** Este documento consolida, de forma persistente no repositório, as descobertas empíricas obtidas no disassembly MN103S de `BOOT.BIN` (**Trilha A**) e `EH55_MAIN_3410PQ.bin` (**Trilha B**), bem como sua materialização modular em Rust (`panadiga-core` / `panadiga-cli`) e Python (`scripts/re/pana_frm.py`). Todos os endereços, chaves, tabelas e invariantes aqui descritos foram validados diretamente sobre `firmware_and_images/PANA_DVD.FRM` e nos testes automatizados do workspace.
+> **Escopo & Integridade:** Este documento consolida, de forma persistente no repositório, as descobertas empíricas obtidas no disassembly MN103S de `BOOT.BIN` (**Trilha A**) e `EH55_MAIN_3410PQ.bin` (**Trilha B**), bem como sua materialização modular em Rust (`panadiga-core` / `panadiga-cli`) e Python (`scripts/reveng/pana_frm.py`). Todos os endereços, chaves, tabelas e invariantes aqui descritos foram validados diretamente sobre `firmware_and_images/PANA_DVD.FRM` e nos testes automatizados do workspace.
 
 ---
 
@@ -82,8 +82,8 @@ Os protótipos iniciais em Python foram portados para módulos focados em Rust n
 
 - `crates/panadiga-crypto/src/feistel.rs` — chave mestra, `feistel_f_round`, `derive_round_key_32b`, cifra/decifra ECB de bloco/buffer e `adler32_panasonic_strided`.
 - `crates/panadiga-crypto/src/codec.rs` — utilitários binários (`pad_to_block`, leituras/escritas LE e strings ASCII).
-- `crates/panadiga-crypto/src/extrhead.rs` — parser, `pack_extrhead` e `unpack_extrhead` com `ExtrheadCryptMode::{Auto, Main, Drv, Plain}`.
-- `crates/panadiga-crypto/src/frm_pack.rs` — `build_digadiag_frm` e `pack_frm` (`FrmContainerMode::{Dvd, Sd}`).
+- `crates/panadiga-crypto/src/extrhead/mod.rs` — parser, `pack_extrhead` e `unpack_extrhead` com `ExtrheadCryptMode::{Auto, Main, Drv, Plain}`.
+- `crates/panadiga-crypto/src/frm_pack/mod.rs` — `build_digadiag_frm` e `pack_frm` (`FrmContainerMode::{Dvd, Sd}`).
 - `crates/panadiga-crypto/src/toc/mod.rs` — análise estrutural, `decrypt_and_parse_frm_toc`, `parse_sd_frm_toc` e `dump_toc`.
 - `crates/panadiga-cli/src/cli/handlers/frm_pack.rs` e `args/crypto.rs` — subcomandos `panadiga frm pack` (`--mode sd|dvd|digadiag`, `--out`, `--module NAME:PATH`, `--input`, `--dst-addr`, `--tag`, `--build`, `--hw`, `--model`, `--version-u16`, `--target-flag`, `--json`) e `panadiga frm unpack` (`<EXTRHEAD_FILE>`, `--out`, `--mode auto|main|drv|plain`, `--json`).
 

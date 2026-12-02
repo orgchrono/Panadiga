@@ -456,7 +456,7 @@ panadiga frm unpack-all "firmware_and_images/dmr-xw_bd_series/bs850_bs750_xs350e
 panadiga frm repack --input tmp/orig.FRM --out tmp/patched.FRM --patch-partition fma5=tmp/rootfs.romfs --patch-force --drop-aes --json -
 ```
 
-Para pipelines em lote e orquestração no Ghidra Headless, consulte [`scripts/re/README.md`](../../scripts/re/README.md).
+Para pipelines em lote e orquestração no Ghidra Headless, consulte [`scripts/reveng/README.md`](../../scripts/reveng/README.md).
 
 ---
 *Fim do Relatório Técnico Forense.*

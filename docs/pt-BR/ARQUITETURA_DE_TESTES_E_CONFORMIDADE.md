@@ -5,7 +5,7 @@
 
 ## Validação Multicamadas: FP Pure Domain, MVVM Rigoroso, GDB Introspectivo & SSOT
 
-> **Versão:** 2.2.0 | **Referência Atual dos 9 Quality Gates:** `337` Testes Rust Workspace (`6` crates), `128` Testes Vitest (`39` arquivos), `38` Testes C11 Host em `4` módulos (+ check ARM), `27` E2E Playwright (`9` specs), `32` Pytest (`6` arquivos) + `46` `mypy --strict`, `0%` Clones `jscpd`, `100/100` `uxlint` (`0` issues / `386` arquivos)  
+> **Versão:** 2.3.0 | **Referência Atual dos 9 Quality Gates:** `533` Testes Rust Workspace (`11` crates), `172` Testes Vitest (`51` arquivos), `3` Alvos Host C11 (PicoFW + DigaOS, `-Wall -Wextra -Werror` + check ARM), `38` E2E Playwright (`13` specs), `109` Pytest (`18` arquivos) + `91` `mypy --strict`, `0%` Clones `jscpd` (`1.408` arquivos), `100/100` `uxlint` (`0` issues / `393` arquivos)  
 > **Autores:** Equipe de Engenharia Reversa e Arquitetura de Sistemas Panadiga
 
 ---
@@ -19,27 +19,27 @@ A evolução arquitetural do **Panadiga** exigiu uma reestruturação profunda d
                                        ▲
                                       / \
                                      /   \
-                                    / E2E \   (27 testes Playwright Chromium / 9 specs + CI/CD)
+                                    / E2E \   (38 testes Playwright Chromium / 13 specs + CI/CD)
                                    /───────\
-                                  /  MVVM   \  (128 Vitest / 39 arquivos + ExpressView + Logger + i18n)
+                                  /  MVVM   \  (172 Vitest / 51 arquivos + ExpressView + Logger + i18n)
                                  /───────────\
-                                /  GDB & HAL  \ (38 testes C11 Host em 4 módulos + Check ARM RP2040/RP2350)
+                                /  GDB & HAL  \ (3 Alvos Host C11 PicoFW + DigaOS + Check ARM RP2040/RP2350)
                                /───────────────\
-                              /  FP Pure Domain \ (337 testes Rust em 6 crates: profiles/core/cli/desktop/mcp/rag)
+                              /  FP Pure Domain \ (533 testes Rust em 11 crates: workspace completo)
                              /───────────────────\
 ```
 
 ```mermaid
 flowchart LR
-    DEV["Alteração em Código ou Docs"] --> P1["Gate 1: Rust 6 crates (337 testes + clippy -D warnings)"]
-    DEV --> P2["Gate 2: Oxlint --deny-warnings + tsc --noEmit"]
-    DEV --> P3["Gate 3: Vitest Frontend (128 testes / 39 arquivos)"]
-    DEV --> P4["Gate 4: jscpd (0.00% duplicação / 0 clones)"]
-    DEV --> P5["Gate 5: uxlint (100/100 em 386 arquivos React)"]
-    DEV --> P6["Gate 6: Playwright E2E (27 testes / 9 specs Chromium)"]
-    DEV --> P7["Gate 7: Ghidra SSOT Export (panadiga ghidra export-all)"]
-    DEV --> P8["Gate 8: Pico C11 Host (38 testes / 4 módulos + ARM Check)"]
-    DEV --> P9["Gate 9: Python mypy --strict (46 arquivos) + pytest (32 testes / 6 arquivos)"]
+    DEV["Alteração em Código ou Docs"] --> P1["Gate 1: Rust 11 crates (533 testes + clippy -D warnings)"]
+    DEV --> P2["Gate 2: Oxlint 475 arquivos + tsc --noEmit"]
+    DEV --> P3["Gate 3: Vitest Frontend (172 testes / 51 arquivos)"]
+    DEV --> P4["Gate 4: jscpd (0.00% duplicação / 0 clones em 1.408 arquivos)"]
+    DEV --> P5["Gate 5: uxlint (100/100 em 393 arquivos React)"]
+    DEV --> P6["Gate 6: Playwright E2E (38 testes / 13 specs Chromium)"]
+    DEV --> P7["Gate 7: Ghidra SSOT Export (panadiga ssot / ghidra export-all)"]
+    DEV --> P8["Gate 8: C11 PicoFW & DigaOS Host (3 alvos + ARM Check)"]
+    DEV --> P9["Gate 9: Python mypy --strict (91 arquivos) + pytest (109 testes / 18 arquivos)"]
     P1 --> PASS["ALL 9 QUALITY GATES PASSED"]
     P2 --> PASS
     P3 --> PASS
@@ -142,12 +142,12 @@ Garantir que argumentos de linha de comando sejam fortemente validados via Clap,
 
 Todos os 9 Quality Gates são executados via `python scripts/validate.py`:
 
-- **Android APK Build (Tauri 2.0 / ARM64)**: Compilação de binário Android com `cargo-ndk`.
-- **Rust Workspace (`6` crates)**: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --no-deps -- -D warnings` e `cargo test --workspace` (**337 testes**, cobrindo `panadiga-profiles` com **89 modelos** e **12 JSON Schemas**, além de `logger.rs` isolado por thread).
-- **Ghidra Generator & Python Tools**: `panadiga ghidra export-all` (scripts `.py` + suíte Java `tools/ghidra/java/`), `py_compile`, `mypy --strict scripts` (**46 arquivos**) e `pytest scripts/tests` (**32 testes em 6 arquivos**, incluindo `test_docs_parity.py` para paridade 1:1 de **39** pares em `translation_pairs.json` ↔ `docs/INDEX.md`, **22** capturas em `docs/debug_logs/`, guarda anti-hash obsoleto e validação de links internos).
-- **Desktop UI**: `oxlint --deny-warnings && tsc --noEmit`, Vitest (**128 testes em 39 arquivos** em `apps/desktop/src/**/*.test.*`), `uxlint` (`100/100` com `--fail-on info`, `0` issues em **`386` arquivos**) e Playwright E2E (**27 testes em 9 specs**).
-- **Code Quality & Duplication**: Detector de clones `jscpd` (**limite estrito 0% / 0 clones**).
-- **Pico Firmware Dual Target**: Suíte C11 Host (`4` módulos, **38 suítes/funções de teste**, `-Wall -Wextra -Werror` / `/W4 /WX`) e checagem de compilação UF2 ARM Release para `RP2040` e `RP2350` dentro de `P0_FW_RO` (`256 KiB`).
+- **Android APK Build (Tauri 2.0 / ARM64 + ARMv7)**: Compilação de binário Android universal com `cargo-ndk`.
+- **Rust Workspace (`11` crates)**: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --no-deps -- -D warnings` e `cargo test --workspace` (**533 testes**, cobrindo `panadiga-profiles` com **89 modelos** e **17 JSON Schemas**, além de `logger.rs` isolado em `panadiga-constants`).
+- **Ghidra Generator & Python Tools**: `panadiga ssot / ghidra export-all` (scripts `.py` + suíte Java `tools/ghidra/java/`), `py_compile`, `mypy --strict scripts` (**91 arquivos**) e `pytest scripts/tests` (**109 testes em 18 arquivos**, incluindo `test_docs_parity.py` para paridade 1:1 de **44** pares em `translation_pairs.json` ↔ `docs/INDEX.md`, **28** capturas em `docs/debug_logs/`, guarda anti-hash/label obsoleto e validação de links internos).
+- **Desktop UI**: `oxlint --deny-warnings && tsc --noEmit` (**475 arquivos**), Vitest (**172 testes em 51 arquivos** em `apps/desktop/src/**/*.test.*`), `uxlint` (`100/100` com `--fail-on info`, `0` issues em **`393` arquivos**) e Playwright E2E (**38 testes em 13 specs**).
+- **Code Quality & Duplication**: Detector de clones `jscpd` (**limite estrito 0% / 0 clones em 1.408 arquivos**).
+- **Pico Firmware Dual Target**: Suíte C11 Host (`3` alvos host: `test_gdb_rsp_host`, `test_picofw_hw_host`, `test_digaos_host`, `-Wall -Wextra -Werror` / `/W4 /WX`) e checagem de compilação UF2 ARM Release para `RP2040` e `RP2350` dentro de `P0_FW_RO` (`256 KiB`).
 
 ---
 

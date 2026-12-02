@@ -17,7 +17,7 @@ The recovery and reverse engineering ecosystem for the **Panasonic DMR-EH55** di
 
 ### QA Audit Outcomes:
 1. **Firmware & Disk Image Repository:** All raw binary artifacts (`panasonic DMR EH-55 Firmware hdd_100.bin`, `PANA_DVD.FRM`, and `UPDATE_EH55.zip`) have been cataloged, entropy-profiled, and anchored with immutable cryptographic SHA-256 digests.
-2. **Migration to Native Rust Platform (`panadiga` CLI & Workspace):** Legacy standalone Python analysis utilities (`clean_spansion_nvram.py`, `inspect_hdd_image.py`, `analyze_deep.py`, `inspect_firmware_headers.py`, `search_manuals.py`) were completely superseded by the cross-platform Rust binary (`panadiga nvram clean`, `panadiga hdd inspect`/`extract`/`decode-descriptors`, `panadiga frm`, `panadiga headers`, `panadiga scan`, `panadiga manuals`, `panadiga rag`, `panadiga mcp`). Python remains strictly focused on typed (`mypy --strict`) orchestrators in `scripts/build.py`, `scripts/validate.py`, `scripts/panadiga_ops.py`, and specialized suites under `scripts/bench/` and `scripts/re/`.
+2. **Migration to Native Rust Platform (`panadiga` CLI & Workspace):** Legacy standalone Python analysis utilities (`clean_spansion_nvram.py`, `inspect_hdd_image.py`, `analyze_deep.py`, `inspect_firmware_headers.py`, `search_manuals.py`) were completely superseded by the cross-platform Rust binary (`panadiga nvram clean`, `panadiga hdd inspect`/`extract`/`decode-descriptors`, `panadiga frm`, `panadiga headers`, `panadiga scan`, `panadiga manuals`, `panadiga rag`, `panadiga mcp`). Python remains strictly focused on typed (`mypy --strict`) orchestrators in `scripts/build.py`, `scripts/validate.py`, `scripts/panadiga_ops.py`, and specialized suites under `scripts/bench/` and `scripts/reveng/`.
 3. **Auxiliary Workbench Tooling:** Portable Windows hex-editor launcher [`tools/Abrir_HxD.cmd`](../../tools/Abrir_HxD.cmd) and companion scripts in `tools/` were standardized with portable relative paths alongside Rust-SSOT-generated Ghidra Python scripts (`tools/ghidra/`).
 4. **Technical Manuals & Schematics Archive:** All **30 PDFs** (service manuals, operating instructions, and silicon datasheets in `manuals_and_schematics/`) are cataloged in [`manuals_and_schematics/README.md`](../../manuals_and_schematics/README.md) and indexed by the native Rust RAG engine (`crates/panadiga-rag`).
 5. **`P7501` Async UART Subsystem (`firmware/picofw/`):** Electrically verified against `VEP79138` schematics and live `COM10` bench measurements. Confirmed that `P7501` (`B6B-ZR-3R4`, `TO JIGU`) runs **Asynchronous `115200 8N1` UART** with discrete control (`SW_UART`, Open-Drain `XRESET`, and strict `Hi-Z Input` without pulls on Pin 5 **`NSW5V` / `GP3`**).
@@ -47,13 +47,11 @@ Below is the verified inventory of immutable binary artifacts, support tools, an
 | `firmware_and_images/` | `eh55_nvram_64k_raw.bin` | 65,536 | `803d1465f48fb32e17d3e478e02b2a9a7e707bbb675bb424b02c5c1df92f3643` | Trailing 64 KiB `IC5001` slice (`0x847F0000..0x847FFFFF`, `SA134..SA141`: `"1284"` header + virgin `0xFF`). | Approved |
 | `firmware_and_images/` | `PANA_DVD.FRM` | 7,531,744 | `a596d52a8220a9113777c9caf271ac4d518202d0639d6118a4d0bc03b9a6367f` | Official Matsushita optical disc firmware update container. | Approved |
 | `firmware_and_images/` | `UPDATE_EH55.zip` | 7,474,766 | `07589e79722409413c5da25c700227a9a04cef39f0178ffa08df3d8d3f7debd4` | Official Matsushita ZIP archive containing `PANA_DVD.FRM`. | Approved |
-| `firmware/picofw/` | `p7501_uart.pio` | 1,861 | `2d08a2621bb116bde5b23c06ee9879deddb85229d74ce5a0ffa82bc056412528` | PIO RX `115200 8N1` state machine for RP2040/RP2350 on `GP2` (`P7501` Pin 6 `UARTP2M_T`). | Approved |
-| `firmware/picofw/` | `p7501_pico_main.c` | 2,154 | `4c5335e053dd0461ad72082d4db54ed98c5ecbf0d6fd44cd7365f3f9c76fa4e6` | C11 RP2040/RP2350 entrypoint orchestrating `P7501` HAL, USB CDC/BLE CLI, and GDB RSP bridge. | Approved |
-| `firmware/picofw/flash/` | `ram_loader_am34_target.c` | 7,071 | `9013ffd3bbd12d1a4a41019a8838f65f90ebe6da3f97d4185df040582c634bf8` | Position-independent native AM34/MN103S C payload for JEDEC Spansion erase. | Approved |
-| `firmware/picofw/` | `CMakeLists.txt` | Dynamic | Approved | Modular dual-target CMake build (`RP2040` / `RP2350` + BLE on `pico_w`/`pico2_w`). | Approved |
-| `crates/panadiga-core/src/pico/firmware_bins/` | `panasonic_p7501_uart_unified.uf2` | 522,752 | `2d568f7f4c1d3b12c83721eef4a5666a59666ead5fe8ee7359915e45962aa405` | Universal UF2 merging `RP2040` + `RP2350` images (ARM GNU Toolchain `14.2 rel1`). | Approved |
-| `crates/panadiga-core/src/pico/firmware_bins/` | `panasonic_p7501_uart_rp2040.uf2` | 268,288 | `0f216f39a5eb863eee4a93b7a957bea872f467cc0c050c7d897a33a73d50e0d2` | Dedicated UF2 image for Raspberry Pi Pico (`RP2040`). | Approved |
-| `crates/panadiga-core/src/pico/firmware_bins/` | `panasonic_p7501_uart_rp2350.uf2` | 254,464 | `c0cd3f9bd90401ea2699cfeeb2e8c067608c0db489ec4d724cf550ac74dab99d` | Dedicated UF2 image for Raspberry Pi Pico 2 (`RP2350`). | Approved |
+| `firmware/picofw/` | `picofw_uart_duplex.pio` | Current (`PIO0`/`PIO1`) | Active | PIO UART `115200 8N1` state machines for `RP2040`/`RP2350` without touching `GP3` (`NSW5V`). | Approved |
+| `firmware/picofw/` | `picofw_pico_main.c` | Current | Active | C11 RP2040/RP2350 entrypoint orchestrating `P7501` HAL, USB CDC/BLE CLI (`PICO>`), and GDB RSP bridge. | Approved |
+| `firmware/picofw/flash/` | `picofw_target_bus.c` | Current *(succeeds `ram_loader_am34_target.c`)* | Active | AM34/MN103S target bus dispatch and JEDEC handling over `P7501`. | Approved |
+| `firmware/picofw/` | `CMakeLists.txt` | Dynamic | Active | Modular dual-target CMake build (`RP2040` / `RP2350` + BLE on `pico_w`/`pico2_w`). | Approved |
+| `crates/panadiga-core/src/pico/firmware_bins/` | `picofw_unified.uf2` | 916,992 | `1da7d53798f339a13528a7476e589cbfa72c7648431711a53fa74e787ca6a76f` | Universal dual-family UF2 container (`RP2040` + `RP2350`), sliced at flash time via `INFO_UF2.TXT` *(supersedes earlier `522,752 B` split `panasonic_p7501_uart_*.uf2` builds)*. | Approved |
 | `tools/` | `Abrir_HxD.cmd` | 815 | `fe7d792ee29ab7380b40dd078b12540111794a1acc06438e76c4e890fbc9c4f3` | Portable launcher for 64-bit HxD Hex Editor on Windows. | Approved |
 | `tools/HxD/app/` | `HxD64.exe` | 6,917,120 | `03e101d5d65377d559680848648ffa4c111d32d128b6e89dde8b441de7b6bf8e` | HxD Hex Editor binary (64-bit). | Approved |
 | `tools/HxD/app/` | `HxD32.exe` | 4,704,256 | `ae742195737cd0a7038b9e02d7163a334aeaae7ac983e387701d257dda9b950d` | HxD Hex Editor binary (32-bit). | Approved |
@@ -125,7 +123,7 @@ Below is the verified inventory of immutable binary artifacts, support tools, an
    * **Purpose:** Cryptographic container inspection of `PANA_DVD.FRM` and header/string extraction across binary images.
 4. **`panadiga manuals` / `panadiga rag` / `panadiga mcp`**:
    * **Purpose:** Native indexing across all **30 PDFs** (service manuals, operating guides, and silicon datasheets) plus deterministic safety-guarded RAG search (`crates/panadiga-rag`, `crates/panadiga-mcp`).
-5. **Python Orchestrators (`scripts/`):** `scripts/build.py` (Desktop, Android APK, Pico UF2), `scripts/validate.py` (9 Quality Gates), `scripts/panadiga_ops.py`, and modular bench/RE packages under `scripts/bench/` and `scripts/re/`.
+5. **Python Orchestrators (`scripts/`):** `scripts/build.py` (Desktop, Android APK, Pico UF2), `scripts/validate.py` (9 Quality Gates), `scripts/panadiga_ops.py`, and modular bench/RE packages under `scripts/bench/` and `scripts/reveng/`.
 
 ---
 
@@ -145,9 +143,9 @@ The 6-pin **`P7501` (`B6B-ZR-3R4`, `"TO JIGU"`)** connector on board `VEP79138` 
                       └─────────────────────────────────────────────┘
 ```
 
-* **`p7501_uart.pio` / `p7501_uart_duplex.pio`:** PIO0/PIO1 UART `115200 8N1` state machines for RP2040/RP2350 on `GP2`/`GP4`, using 8x bit oversampling and FP16 fractional dividers without touching `GP3` (`NSW5V`).
-* **`p7501_pico_main.c` & `hal/p7501_hw.c`:** Initialize `P7501` with `NSW5V` (`GP3`) strictly as pull-disabled `Hi-Z Input`, Open-Drain `XRESET` (`GP5`), and capture/diagnostic routines (`UARTSTREAM 12000 JIG:2500`, `BOOTTRACE 15000 NOJIG`, `HEXCAP`, `BAUDSCAN`, `DIAGWATCH`, `PANARSP`, `PINCHECK`, `FMUSCAN`, `ISOLATE`, `ENGAGE`, GDB RSP bridge).
-* **`flash/ram_loader_am34_target.c` & `uart/p7501_pana_jedec.c`:** Position-independent native AM34/MN103S payloads enforcing permanent `E05` on Layer 1 IPL (`SA0..SA10`) and explicit `CONFIRM_UPPER_NOR` opt-in across Layer 2 (`SA11..SA133`).
+* **`picofw_uart_duplex.pio`:** PIO0/PIO1 UART `115200 8N1` state machines for RP2040/RP2350 on `GP2`/`GP4`, using 8x bit oversampling and FP16 fractional dividers without touching `GP3` (`NSW5V`).
+* **`picofw_pico_main.c` & `hal/picofw_hw.c`:** Initialize `P7501` with `NSW5V` (`GP3`) strictly as pull-disabled `Hi-Z Input`, Open-Drain `XRESET` (`GP5`), and capture/diagnostic routines (`UARTSTREAM 12000 JIG:2500`, `BOOTTRACE 15000 NOJIG`, `HEXCAP`, `BAUDSCAN`, `DIAGWATCH`, `PANARSP`, `PINCHECK`, `FMUSCAN`, `ISOLATE`, `ENGAGE`, GDB RSP bridge).
+* **`flash/picofw_target_bus.c` & `uart/picofw_pana_jedec_*.c`:** Position-independent native AM34/MN103S payloads enforcing permanent `E05` on Layer 1 IPL (`SA0..SA10`) and explicit `CONFIRM_UPPER_NOR` opt-in across Layer 2 (`SA11..SA133`).
 
 ---
 

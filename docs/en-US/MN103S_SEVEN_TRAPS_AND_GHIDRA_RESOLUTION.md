@@ -3,7 +3,7 @@
 
 # MN103S / AM34 Seven Ghidra Traps & Automated Resolution (+ Trap #8 SLEIGH)
 
-This reference documents the **seven recurring Matsushita MN10300 / MN103S (`AM34`) disassembly and decompilation traps** plus **Trap #8 (SLEIGH `SUB` operand reversal)** encountered across `BOOT.BIN`, `PROG061`, `DRV`, and `MAIN_3410PQ`, together with the automated Rust analyzers (`crates/panadiga-core/src/re/mn10300_traps/mod.rs`), Python helpers (`scripts/re/mn103_traps.py`), bounded MN103S VM (`crates/panadiga-core/src/re/mn10300_emu/mod.rs`), and exportable Ghidra Jython scripts (`tools/ghidra/ghidra_mn103_fix_decompilation.py`).
+This reference documents the **seven recurring Matsushita MN10300 / MN103S (`AM34`) disassembly and decompilation traps** plus **Trap #8 (SLEIGH `SUB` operand reversal)** encountered across `BOOT.BIN`, `PROG061`, `DRV`, and `MAIN_3410PQ`, together with the automated Rust analyzers (`crates/panadiga-core/src/re/mn10300_traps/mod.rs`), Python helpers (`scripts/reveng/mn103_traps.py`), bounded MN103S VM (`crates/panadiga-core/src/re/mn10300_emu/mod.rs`), and exportable Ghidra Jython scripts (`tools/ghidra/ghidra_mn103_fix_decompilation.py`).
 
 > [!NOTE]
 > All static analyzers and Jython scripts operate purely in memory or generate portable Python scripts via `panadiga ghidra export-all`. Live Ghidra binary project databases (`C:\ghidra\projects\Panadiga_MN103S`) are never mutated directly by automated tests or generators.

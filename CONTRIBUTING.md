@@ -128,11 +128,11 @@ When integrating a newly dumped or serviced Panasonic DIGA model into Panadiga, 
    - Always identify targets via the 4-tuple **`(model, region, board_rev, flash_jedec_id)`** (never rely on a bare marketing model string alone) and keep zero product-hardcoded logic in `crates/panadiga-core`, `apps/desktop/src`, `firmware/picofw`, or `firmware/digaos`.
 2. **Physical Capture Integrity & Runtime `< T3` Gating**:
    - Archive raw UART bench logs in `docs/debug_logs/` and update `docs/debug_logs/README.md` (`SHA256SUMS`).
-   - Screen NOR dumps via `panadiga profiles discover-nor` or `python -m scripts.re.nor_intake_analyzer --offline-only` to catch 16-bit byte-swapping, floating-address-pin mirroring, `all-0xFF` reads, and stale `EXTRHEAD` magic in erased FTL blocks before claiming `T3`.
+   - Screen NOR dumps via `panadiga profiles discover-nor` or `python -m scripts.reveng.nor_intake_analyzer --offline-only` to catch 16-bit byte-swapping, floating-address-pin mirroring, `all-0xFF` reads, and stale `EXTRHEAD` magic in erased FTL blocks before claiming `T3`.
    - Runtime kit builders (`prepare-sd`, `rebuild-from-dump`, `retarget`) fail closed on `< T3` profiles unless `--allow-unverified-profile` (and `--allow-unverified-mix` for mismatched rebuilds) is explicitly supplied.
 3. **Quarantined `.FRM` / Service Manual Hydration (No Direct PDF-to-SSOT Writes)**:
-   - Run `python -m scripts.re.frm_train_harvester --unpack-missing --apply` for `T2` `.FRM` metadata (`T3`/`T4` verified entries are never downgraded).
-   - Run `python -m scripts.re.manual_spec_extractor --apply`, which emits quarantined JSON proposals with `page_citations` into `profiles/staging/manual_proposals/` for human verification — never auto-mutating `profiles/boards/` or `profiles/eeprom_chips/`.
+   - Run `python -m scripts.reveng.frm_train_harvester --unpack-missing --apply` for `T2` `.FRM` metadata (`T3`/`T4` verified entries are never downgraded).
+   - Run `python -m scripts.reveng.manual_spec_extractor --apply`, which emits quarantined JSON proposals with `page_citations` into `profiles/staging/manual_proposals/` for human verification — never auto-mutating `profiles/boards/` or `profiles/eeprom_chips/`.
 4. **Ghidra Reachable-Code Coverage, Honest Firmware Framing & SSOT Sync**:
    - Analyze reachable executable functions (never blind `0 ??` across literal pools/jump tables), export plain-text bundles via `tools/ghidra/ghidra_export_pseudocode_bundle.py`, and run `panadiga ssot export-all`, `panadiga profiles export-schema --out-dir profiles/schema`, and `panadiga ghidra export-all`.
    - Keep `firmware/digaos` (`NOT LEGALLY CLEAN-ROOM`) honestly documented as an open-source hardware-interoperability operating system prototype (not clean-room) and treat `Mn103Vm` strictly as an ISA/bounds check rather than real-silicon CFI/IRQ/WDT proof.

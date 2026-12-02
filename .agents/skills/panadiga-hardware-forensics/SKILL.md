@@ -31,7 +31,7 @@ cargo run -q -p panadiga-cli -- session ingest --session-dir tmp/vault_s1 --file
 
 # 2. Triagem automatizada NOR (rejeita byte-swap, espelhamento e all-0xFF)
 cargo run -q -p panadiga-cli -- profiles discover-nor -i tmp/dump_8mb.bin --model-id DMR-NOVO --out-dir tmp/draft_profiles -j -
-python -m scripts.re.nor_intake_analyzer --input tmp/dump_8mb.bin --model-id DMR-NOVO --out-dir tmp/draft_profiles --offline-only
+python -m scripts.reveng.nor_intake_analyzer --input tmp/dump_8mb.bin --model-id DMR-NOVO --out-dir tmp/draft_profiles --offline-only
 
 # 3. Auditoria de 142 setores Spansion, FTL BGO (45 setores) e mídia SD bruta
 cargo run -q -p panadiga-cli -- nvram audit-nor-sectors --image tmp/dump_8mb.bin -j -

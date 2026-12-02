@@ -17,7 +17,7 @@ O ecossistema de recuperação e engenharia reversa do gravador digital **Panaso
 
 ### Resultados da Auditoria de QA:
 1. **Acervo de Firmware e Imagens:** Todos os artefatos binários brutos (`panasonic DMR EH-55 Firmware hdd_100.bin`, `PANA_DVD.FRM` e `UPDATE_EH55.zip`) foram catalogados, periciados com análise de entropia e tiveram seus hashes criptográficos (SHA-256) fixados de forma imutável.
-2. **Migração para Plataforma Nativa em Rust (`panadiga` CLI & Workspace):** Antigos utilitários Python avulsos de análise (`clean_spansion_nvram.py`, `inspect_hdd_image.py`, `analyze_deep.py`, `inspect_firmware_headers.py`, `search_manuals.py`) foram integralmente substituídos pelo binário nativo Rust multiplataforma (`panadiga nvram clean`, `panadiga hdd inspect`/`extract`/`decode-descriptors`, `panadiga frm`, `panadiga headers`, `panadiga scan`, `panadiga manuals`, `panadiga rag`, `panadiga mcp`). A automação em Python ficou restrita aos orquestradores tipados (`mypy --strict`) em `scripts/build.py`, `scripts/validate.py`, `scripts/panadiga_ops.py` e suítes em `scripts/bench/` e `scripts/re/`.
+2. **Migração para Plataforma Nativa em Rust (`panadiga` CLI & Workspace):** Antigos utilitários Python avulsos de análise (`clean_spansion_nvram.py`, `inspect_hdd_image.py`, `analyze_deep.py`, `inspect_firmware_headers.py`, `search_manuals.py`) foram integralmente substituídos pelo binário nativo Rust multiplataforma (`panadiga nvram clean`, `panadiga hdd inspect`/`extract`/`decode-descriptors`, `panadiga frm`, `panadiga headers`, `panadiga scan`, `panadiga manuals`, `panadiga rag`, `panadiga mcp`). A automação em Python ficou restrita aos orquestradores tipados (`mypy --strict`) em `scripts/build.py`, `scripts/validate.py`, `scripts/panadiga_ops.py` e suítes em `scripts/bench/` e `scripts/reveng/`.
 3. **Ferramentas Auxiliares:** O lançador [`tools/Abrir_HxD.cmd`](../../tools/Abrir_HxD.cmd) e os scripts `.cmd` em `tools/` foram padronizados para resolução relativa portátil no Windows, ao lado dos geradores nativos Ghidra gerados a partir da SSOT em Rust (`tools/ghidra/`).
 4. **Acervo de Manuais Técnicos:** Todos os **30 PDFs** (manuais de serviço, guias de operação e datasheets em `manuals_and_schematics/`) foram catalogados em [`manuals_and_schematics/README.md`](../../manuals_and_schematics/README.md) e indexados pelo motor RAG nativo em Rust (`crates/panadiga-rag`).
 5. **Subsistema `P7501` Async UART (`firmware/picofw/`):** Verificado eletricamente contra os esquemáticos da placa `VEP79138` e medições de bancada em `COM10`. Confirmou-se que `P7501` (`B6B-ZR-3R4`, `TO JIGU`) opera em **UART Assíncrona `115200 8N1`** + controle discreto (`SW_UART`, `XRESET` Open-Drain e guarda estrita `Hi-Z Input` sem pulls no pino 5 **`NSW5V` / `GP3`**).
@@ -47,13 +47,11 @@ Abaixo encontra-se o inventário dos artefatos binários imutáveis, executávei
 | `firmware_and_images/` | `eh55_nvram_64k_raw.bin` | 65,536 | `803d1465f48fb32e17d3e478e02b2a9a7e707bbb675bb424b02c5c1df92f3643` | Recorte dos 64 KiB finais da `IC5001` (`0x847F0000..0x847FFFFF`, `SA134..SA141`: cabeçalho `"1284"` + `0xFF`). | Homologado |
 | `firmware_and_images/` | `PANA_DVD.FRM` | 7,531,744 | `a596d52a8220a9113777c9caf271ac4d518202d0639d6118a4d0bc03b9a6367f` | Imagem binária oficial de atualização de firmware via disco óptico. | Homologado |
 | `firmware_and_images/` | `UPDATE_EH55.zip` | 7,474,766 | `07589e79722409413c5da25c700227a9a04cef39f0178ffa08df3d8d3f7debd4` | Arquivo compactado oficial Matsushita contendo `PANA_DVD.FRM`. | Homologado |
-| `firmware/picofw/` | `p7501_uart.pio` | 1,861 | `2d08a2621bb116bde5b23c06ee9879deddb85229d74ce5a0ffa82bc056412528` | Máquina de estados PIO RX `115200 8N1` para `GP2` (`P7501` Pino 6 `UARTP2M_T`). | Homologado |
-| `firmware/picofw/` | `p7501_pico_main.c` | 2,154 | `4c5335e053dd0461ad72082d4db54ed98c5ecbf0d6fd44cd7365f3f9c76fa4e6` | Entrypoint C11 RP2040/RP2350 orquestrando HAL `P7501`, USB CDC/BLE CLI e ponte GDB RSP. | Homologado |
-| `firmware/picofw/flash/` | `ram_loader_am34_target.c` | 7,071 | `9013ffd3bbd12d1a4a41019a8838f65f90ebe6da3f97d4185df040582c634bf8` | Micro-driver C nativo AM34/MN103S de posição independente para erase JEDEC na Spansion. | Homologado |
-| `firmware/picofw/` | `CMakeLists.txt` | Dinâmico | Homologado | Build CMake modular dual-target (`RP2040` / `RP2350` + BLE em `pico_w`/`pico2_w`). | Homologado |
-| `crates/panadiga-core/src/pico/firmware_bins/` | `panasonic_p7501_uart_unified.uf2` | 522,752 | `2d568f7f4c1d3b12c83721eef4a5666a59666ead5fe8ee7359915e45962aa405` | Imagem UF2 universal concatenando targets `RP2040` + `RP2350` (ARM GNU Toolchain `14.2 rel1`). | Homologado |
-| `crates/panadiga-core/src/pico/firmware_bins/` | `panasonic_p7501_uart_rp2040.uf2` | 268,288 | `0f216f39a5eb863eee4a93b7a957bea872f467cc0c050c7d897a33a73d50e0d2` | Imagem UF2 dedicada ao Raspberry Pi Pico (`RP2040`). | Homologado |
-| `crates/panadiga-core/src/pico/firmware_bins/` | `panasonic_p7501_uart_rp2350.uf2` | 254,464 | `c0cd3f9bd90401ea2699cfeeb2e8c067608c0db489ec4d724cf550ac74dab99d` | Imagem UF2 dedicada ao Raspberry Pi Pico 2 (`RP2350`). | Homologado |
+| `firmware/picofw/` | `picofw_uart_duplex.pio` | Atual (`PIO0`/`PIO1`) | Em vigor | Máquina de estados PIO UART `115200 8N1` para `RP2040`/`RP2350` sem tocar em `GP3` (`NSW5V`). | Homologado |
+| `firmware/picofw/` | `picofw_pico_main.c` | Atual | Em vigor | Entrypoint C11 RP2040/RP2350 orquestrando HAL `P7501`, USB CDC/BLE CLI (`PICO>`) e ponte GDB RSP. | Homologado |
+| `firmware/picofw/flash/` | `picofw_target_bus.c` | Atual *(sucede `ram_loader_am34_target.c`)* | Em vigor | Injeção e execução target AM34/MN103S sobre barramento `P7501` (`PANAMON1>` / JEDEC). | Homologado |
+| `firmware/picofw/` | `CMakeLists.txt` | Dinâmico | Em vigor | Build CMake modular dual-target (`RP2040` / `RP2350` + BLE em `pico_w`/`pico2_w`). | Homologado |
+| `crates/panadiga-core/src/pico/firmware_bins/` | `picofw_unified.uf2` | 916,992 | `1da7d53798f339a13528a7476e589cbfa72c7648431711a53fa74e787ca6a76f` | Contêiner UF2 universal dual-family (`RP2040` + `RP2350`), fatiado em runtime por `INFO_UF2.TXT` *(evoluído dos antigos UF2s split `panasonic_p7501_uart_*.uf2` de 522.752 B)*. | Homologado |
 | `tools/` | `Abrir_HxD.cmd` | 815 | `fe7d792ee29ab7380b40dd078b12540111794a1acc06438e76c4e890fbc9c4f3` | Lançador portátil do editor hexadecimal HxD 64-bit no Windows. | Homologado |
 | `tools/HxD/app/` | `HxD64.exe` | 6,917,120 | `03e101d5d65377d559680848648ffa4c111d32d128b6e89dde8b441de7b6bf8e` | Executável do HxD Hex Editor (64 bits). | Homologado |
 | `tools/HxD/app/` | `HxD32.exe` | 4,704,256 | `ae742195737cd0a7038b9e02d7163a334aeaae7ac983e387701d257dda9b950d` | Executável do HxD Hex Editor (32 bits). | Homologado |
@@ -125,7 +123,7 @@ Abaixo encontra-se o inventário dos artefatos binários imutáveis, executávei
    * **Objetivo:** Auditoria criptográfica de containers `PANA_DVD.FRM` e extração de strings/cabeçalhos em imagens binárias.
 4. **`panadiga manuals` / `panadiga rag` / `panadiga mcp`**:
    * **Objetivo:** Indexação nativa dos **30 PDFs** (manuais de serviço, guias e datasheets) e pesquisa semântica com guardrails determinísticos de segurança de hardware (`crates/panadiga-rag`, `crates/panadiga-mcp`).
-5. **Orquestradores Python (`scripts/`):** `scripts/build.py` (Desktop, Android APK, Pico UF2), `scripts/validate.py` (9 Quality Gates), `scripts/panadiga_ops.py` e pacotes modulares de análise/bancada em `scripts/bench/` e `scripts/re/`.
+5. **Orquestradores Python (`scripts/`):** `scripts/build.py` (Desktop, Android APK, Pico UF2), `scripts/validate.py` (9 Quality Gates), `scripts/panadiga_ops.py` e pacotes modulares de análise/bancada em `scripts/bench/` e `scripts/reveng/`.
 
 ---
 
@@ -145,9 +143,9 @@ O conector de 6 pinos **`P7501` (`B6B-ZR-3R4`, legenda `TO JIGU`)** na placa do 
                       └─────────────────────────────────────────────┘
 ```
 
-* **`p7501_uart.pio` / `p7501_uart_duplex.pio`:** Máquinas de estados PIO0/PIO1 UART `115200 8N1` para RP2040/RP2350 em `GP2`/`GP4`, com oversampling de 8 ciclos/bit e divisor fracionário FP16 sem tocar em `GP3` (`NSW5V`).
-* **`p7501_pico_main.c` & `hal/p7501_hw.c`:** Inicializam `P7501` com `NSW5V` (`GP3`) estritamente em `Hi-Z Input` sem pulls, `XRESET` (`GP5`) em Open-Drain, e rotinas de captura/diagnóstico (`UARTSTREAM 12000 JIG:2500`, `BOOTTRACE 15000 NOJIG`, `HEXCAP`, `BAUDSCAN`, `DIAGWATCH`, `PANARSP`, `PINCHECK`, `FMUSCAN`, `ISOLATE`, `ENGAGE`, ponte `GDB` RSP).
-* **`flash/ram_loader_am34_target.c` & `uart/p7501_pana_jedec.c`:** Payloads AM34/MN103S de posição independente para sequência JEDEC com guarda `E05` na Camada 1 IPL (`SA0..SA10`) e opt-in `CONFIRM_UPPER_NOR` na Camada 2 (`SA11..SA133`).
+* **`picofw_uart_duplex.pio`:** Máquinas de estados PIO0/PIO1 UART `115200 8N1` para RP2040/RP2350 em `GP2`/`GP4`, com oversampling de 8 ciclos/bit e divisor fracionário FP16 sem tocar em `GP3` (`NSW5V`).
+* **`picofw_pico_main.c` & `hal/picofw_hw.c`:** Inicializam `P7501` com `NSW5V` (`GP3`) estritamente em `Hi-Z Input` sem pulls, `XRESET` (`GP5`) em Open-Drain, e rotinas de captura/diagnóstico (`UARTSTREAM 12000 JIG:2500`, `BOOTTRACE 15000 NOJIG`, `HEXCAP`, `BAUDSCAN`, `DIAGWATCH`, `PANARSP`, `PINCHECK`, `FMUSCAN`, `ISOLATE`, `ENGAGE`, ponte `GDB` RSP).
+* **`flash/picofw_target_bus.c` & `uart/picofw_pana_jedec_*.c`:** Payloads AM34/MN103S de posição independente para sequência JEDEC com guarda `E05` na Camada 1 IPL (`SA0..SA10`) e opt-in `CONFIRM_UPPER_NOR` na Camada 2 (`SA11..SA133`).
 
 ---
 

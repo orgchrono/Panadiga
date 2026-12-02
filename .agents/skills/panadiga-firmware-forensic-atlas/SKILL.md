@@ -2,7 +2,7 @@
 name: panadiga-firmware-forensic-atlas
 description: >-
   Atlas forense auto-atualizável para binários 100% disassemblados pelo Ghidra MN103S
-  (53 programas zero-undef, dicionários de funções e callers, constantes hexadecimais
+  (55 programas zero-undef, dicionários de funções e callers, constantes hexadecimais
   Flash/SDRAM/MMIO, cabeçalhos e footers EXTRHEAD/TOC/MEIHFS/EEMUL/BGO, máscaras bitwise
   e side-effects BGO). Use em engenharia reversa e validação de endereços/estruturas.
 ---

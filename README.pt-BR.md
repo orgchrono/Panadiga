@@ -118,7 +118,7 @@ Panadiga/
 ├── package.json                                      <-- Ponto de Entrada Unificado (`npm start`, `npm run build:desktop`, `npm run validate`)
 ├── Cargo.toml                                        <-- Especificação Mestre do Workspace Rust (Edição 2024, 11 crates)
 ├── AUDITORIA_COMPLETA.md / COMPLETE_AUDIT.md         <-- Auditoria Técnica Viva na Raiz (PT-BR / EN)
-├── profiles/                                         <-- SSOT Hardware Data-Driven (89 modelos DIGA, 12 JSON Schemas Draft 2020-12)
+├── profiles/                                         <-- SSOT Hardware Data-Driven (89 modelos DIGA, 17 JSON Schemas Draft 2020-12)
 ├── crates/                                           <-- Arquitetura Modular Multi-Crate em Rust (camadas acíclicas)
 │   ├── panadiga-constants/                           <-- Constantes SSOT Flash/MMIO/BGO & Regras Anti-Armadilha
 │   ├── panadiga-ir/                                  <-- IR Compilada de Hardware & Hashes de Contrato (`SSOT_CONTRACT_HASH`)
@@ -129,11 +129,11 @@ Panadiga/
 │   ├── panadiga-core/                                <-- Núcleo Determinístico: NVRAM, MEIHDFS + `hdd/capacity_patch/`, RE (`prewrite_gate/`, `sig_locator/`, `verify_loop/`, `mn10300_emu/`, `eh55_bgo/`, `davis_probe/`, `region_compat/`, `tbc_appliance/`, `bgo_unbrick/`, `unbrick_sd_kit/`, `prog061_uart_monitor/`, `symbol_index/`), `pico/panamon1/`, Hardware SSOT
 │   ├── panadiga-cli/                                 <-- Binário `panadiga` & Workbench TUI Interativo
 │   ├── panadiga-rag/                                 <-- Motor RAG Zero-Error 6 Camadas + `HardwareSafetyValidator` + `FactCritic`
-│   └── panadiga-mcp/                                 <-- Servidor MCP JSON-RPC 2.0 `stdio` Expondo 27 Ferramentas Nativas (18 Core + 9 Módulos Wave 3/Símbolos/Atlas)
+│   └── panadiga-mcp/                                 <-- Servidor MCP JSON-RPC 2.0 `stdio` Expondo 27 Ferramentas Nativas (18 Core + 9 Módulos Expandidos/Símbolos/Atlas)
 ├── apps/desktop/                                     <-- GUI Desktop & Android Tauri 2.0 (`panadiga-desktop` + React 19 + Vite MVVM)
 │   ├── src-tauri/                                    <-- Comandos Nativos Rust, Shims Android HAL, IPC Docs/Logs & Ponte GDB RSP
 │   ├── src/                                          <-- MVVM Estrito (`views/ExpressView.tsx`, `views/IrCommanderView.tsx`, `components/express/`, `models/generated/`)
-│   ├── e2e/                                          <-- 9 Specs Playwright E2E em Chromium Headless (27 testes)
+│   ├── e2e/                                          <-- 13 Specs Playwright E2E em Chromium Headless
 │   ├── package.json                                  <-- Dependências Node.js, Vitest, uxlint & Playwright
 │   └── playwright.config.ts                          <-- Configuração de Testes End-to-End em Navegador
 ├── docs/                                             <-- Acervo Oficial de Documentação Técnica
@@ -143,7 +143,7 @@ Panadiga/
 │   ├── pt-BR/                                        <-- Dossiês Técnicos de Bancada em Português (44 pares)
 │   ├── audits/                                       <-- Snapshots Históricos Pré-Refatoração (`2026-11-11`)
 │   ├── pseudocode/                                   <-- Pseudocódigo Integral MN103S, Auditoria `??` & Dumps Brutos (`raw/*.txt`)
-│   ├── debug_logs/                                   <-- 22 Capturas Únicas `COM10` / `P7501` / `PhysicalDrive1` & `DOSSIE_COMPLETO_...txt`
+│   ├── debug_logs/                                   <-- 28 Capturas Únicas `COM10` / `P7501` / `PhysicalDrive1` & `DOSSIE_COMPLETO_...txt`
 │   └── assets/ / images/                             <-- Esquemáticos em Alta Resolução, 241 PNGs do Catálogo Visual & Pinouts
 ├── manuals_and_schematics/                           <-- Acervo Técnico (32 Manuais PDF, Esquemas & Datasheets)
 │   ├── README.md                                     <-- Catálogo Mestre Indexado por Modelo e Disciplina
@@ -372,7 +372,7 @@ Na placa digital/principal `VEP79138` do DMR-EH55 (legenda *"TO JIGU"* no esquem
 </p>
 
 > [!NOTE]
-> **Compatibilidade de Hardware RP2040 / RP2350:** Qualquer placa equipada com **RP2040** (Pico, Pico W) ou **RP2350** (Pico 2) é 100% suportada. O enquadramento padrão `115200 8N1` (`p7501_uart_duplex.pio`) e a temporização open-drain determinística de `XRESET`/`SW_UART` rodam diretamente no hardware do RP2040/RP2350.
+> **Compatibilidade de Hardware RP2040 / RP2350:** Qualquer placa equipada com **RP2040** (Pico, Pico W) ou **RP2350** (Pico 2) é 100% suportada. O enquadramento padrão `115200 8N1` (`picofw_uart_duplex.pio`) e a temporização open-drain determinística de `XRESET`/`SW_UART` rodam diretamente no hardware do RP2040/RP2350.
 
 | Pino P7501 (Canônico) |      Sinal Matsushita      |     Pino RP2040 / Pico     |                  Condicionamento / Rede na PCB                  |          Tipo de Sinal          | Veredito de Bancada & Função Técnica                                                                                                                    |
 | :--------------------: | :-------------------------: | :-------------------------: | :--------------------------------------------------------------: | :------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -545,7 +545,7 @@ A tabela a seguir especifica detalhadamente a arquitetura de silício, capacidad
 ### 9.1 Por Que Funciona em Todos os Modelos DIGA ("Invariantes de Silício")
 
 1. **Invariante Matemática de Dimensionamento de Flash (`len - 64 KB`):** Os engenheiros de firmware da Matsushita alocaram consistentemente o anel de emulação de EEPROM (`EEMUL`) no último setor de 64 KB da Flash NOR principal em todas as gerações. O comando `panadiga nvram clean` avalia dinamicamente `offset = len - 65536`. Portanto, seja em dumps de 2 MB (`0x1F0000`), 4 MB (`0x3F0000`), 8 MB (`0x7F0000`) ou 16 MB (`0xFF0000`), a limpeza cirúrgica atua com 100% de precisão sem risco ao IPL.
-2. **Invariância da Telemetria UART & Controle Discreto (`115200 8N1`):** Nos conectores de serviço `VEP79xxx` (`P7501`), o console opera por UART assíncrona `115200 8N1` combinada a reset open-drain (`XRESET`) e sensoriamento em alta impedância (`NSW5V`). A máquina `p7501_uart_duplex.pio` + HAL C11 interage deterministicamente com esses sinais prevenindo qualquer contenda push-pull.
+2. **Invariância da Telemetria UART & Controle Discreto (`115200 8N1`):** Nos conectores de serviço `VEP79xxx` (`P7501`), o console opera por UART assíncrona `115200 8N1` combinada a reset open-drain (`XRESET`) e sensoriamento em alta impedância (`NSW5V`). A máquina `picofw_uart_duplex.pio` + HAL C11 interage deterministicamente com esses sinais prevenindo qualquer contenda push-pull.
 3. **Invariância do Superbloco MEIHDFS:**
    A assinatura mágica ASCII `"SH"` e a geometria com espelho de segurança em 28 MB são idênticas desde a série E85H até as séries digitais EH e EX.
 
@@ -670,24 +670,24 @@ O acervo oficial reúne **44 dossiês técnicos bilíngues sincronizados (`pt-BR
 O ecossistema Panadiga impõe uma rigorosa pipeline anti-regressão composta por **9 Quality Gates** ([`scripts/validate.py`](scripts/validate.py)):
 
 ```text
-       Camada 5: Testes de Navegador End-to-End (Playwright Chromium — 27 testes / 9 specs)
-       Camada 4: Testes Unitários e de Componente da UI Desktop (Vitest + React Testing Library — 128 testes / 39 arquivos)
-       Camada 3: Testes de Host C11 do Firmware Pico (Harness GCC/MSVC + Check ARM — 38 testes / 4 módulos)
-       Camada 2: Scripts Python & Verificação Pytest (32 testes Pytest / 6 arquivos + Mypy Strict em 46 fontes)
-       Camada 1: Testes Nativos do Workspace Rust (Cargo Test em 11 crates: constants/ir/crypto/bench/vault/profiles/core/cli/desktop/mcp/rag)
+       Camada 5: Testes de Navegador End-to-End (Playwright Chromium — 38 testes / 13 specs)
+       Camada 4: Testes Unitários e de Componente da UI Desktop (Vitest + React Testing Library — 172 testes / 51 arquivos)
+       Camada 3: Testes de Host C11 PicoFW & DigaOS (Harness GCC/MSVC — 3 alvos host + Check ARM)
+       Camada 2: Scripts Python & Verificação Pytest (109 testes Pytest + Mypy Strict em 91 fontes)
+       Camada 1: Testes Nativos do Workspace Rust (Cargo Test: 533 testes em 11 crates)
 ```
 
 ### 13.1. Os 9 Quality Gates Integrados e Ativos
 
-1. **Rust Cargo Check & Test Gate:** Formatação (`cargo fmt`), clippy estrito (`-D warnings`) e suíte de testes unitários/integração em todo o workspace (`panadiga-constants`, `panadiga-ir`, `panadiga-crypto`, `panadiga-bench`, `panadiga-vault`, `panadiga-profiles`, `panadiga-core`, `panadiga-cli`, `panadiga-desktop`, `panadiga-mcp` e `panadiga-rag`).
-2. **TypeScript Strict Type-Check Gate:** `oxlint --deny-warnings` + `tsc --noEmit` valida tipagem estrita com zero escapes `any`.
-3. **Frontend Vitest Unit Suite:** Cobre ViewModels, pipeline Express Rescue, resolvedores de links/binários, componentes React e transições de estado algébricas com **128** testes em **39** arquivos em `apps/desktop/src/**/*.test.{ts,tsx}`.
-4. **Copy/Paste Detector (`jscpd`):** Limite estrito de 0.00% de duplicação de código.
-5. **UI/UX Completeness Linter (`uxlint`):** Auditoria de **386** arquivos React com nota `100/100` (`0` issues) em estados loading, empty, error, acessibilidade e validação de formulário.
-6. **Playwright E2E Suite:** **27** testes funcionais completos em **9** specs (`calibration-and-tbc`, `express-mode`, `frm-packager`, `hdd-safe-flash`, `ir-commander`, `navigation`, `nvram`, `pico-bench`, `pico-bgo-davis`) em navegador Chromium headless.
+1. **Rust Cargo Check & Test Gate:** Formatação (`cargo fmt`), clippy estrito (`-D warnings`) e suíte de **533** testes unitários/integração em todo o workspace (`panadiga-constants`, `panadiga-ir`, `panadiga-crypto`, `panadiga-bench`, `panadiga-vault`, `panadiga-profiles`, `panadiga-core`, `panadiga-cli`, `panadiga-desktop`, `panadiga-mcp` e `panadiga-rag`).
+2. **TypeScript Strict Type-Check Gate:** `oxlint --deny-warnings` + `tsc --noEmit` valida tipagem estrita em **475** arquivos com zero escapes `any`.
+3. **Frontend Vitest Unit Suite:** Cobre ViewModels, pipeline Express Rescue, resolvedores de links/binários, componentes React e transições de estado algébricas com **172** testes em **51** arquivos em `apps/desktop/src/**/*.test.{ts,tsx}`.
+4. **Copy/Paste Detector (`jscpd`):** Limite estrito de 0.00% de duplicação de código em **1.408** arquivos do workspace.
+5. **UI/UX Completeness Linter (`uxlint`):** Auditoria de **393** arquivos React com nota `100/100` (`0` issues) em estados loading, empty, error, acessibilidade e validação de formulário.
+6. **Playwright E2E Suite:** Testes funcionais ponta a ponta com **38** testes em **13** specs (`calibration-and-tbc`, `express-mode`, `frm-packager`, `hdd-safe-flash`, `ir-commander`, `navigation`, `nvram`, `pico-bench`, `pico-bgo-davis`, além das specs de Studio/Silicon/Telemetria) em navegador Chromium headless.
 7. **Ghidra Script Generator Gate:** Exportação automática de mapas de memória e símbolos do SSOT em Rust (`tools/ghidra/*.py`, acompanhada de `tools/ghidra/java/`).
-8. **C11 Firmware Host Test Gate:** Compilação e execução com `-Wall -Wextra -Werror` / `/W4 /WX` de **38** funções/suítes C11 do firmware do Pico em **4** módulos (`test_gdb_rsp_host.c`, `test_pana_diag_drv.c`, `test_pana_logic.c`, `test_uart_codec.c`), além da checagem ARM RP2040/RP2350.
-9. **Python & Pytest Gate:** Tipagem estrita (`mypy --strict` em **46** fontes Python) e **32** testes automatizados em **6** arquivos sob `scripts/tests/`.
+8. **C11 Firmware Host Test Gate:** Compilação e execução com `-Wall -Wextra -Werror` / `/W4 /WX` dos **3 alvos host C11** (`test_gdb_rsp_host` cobrindo `test_uart_codec.c`, `test_pana_logic.c`, `test_pana_diag_drv.c`, `test_pico_autonomous.c`, `test_gdb_rsp_host.c`; `test_picofw_hw_host`; além de `test_digaos_host` do `DigaOS`) e checagem ARM RP2040/RP2350.
+9. **Python & Pytest Gate:** Tipagem estrita (`mypy --strict` em **91** fontes Python) e **109** testes automatizados sob `scripts/tests/`.
 
 ### 13.2. Execução da Validação Completa Local
 
@@ -704,18 +704,19 @@ python scripts/validate.py
 
 ### 14.1. Matriz de Subagentes Especialistas (`.agents/agents/`)
 
-O repositório define 6 subagentes de engenharia especializados para suporte autônomo:
+O repositório define 7 subagentes de engenharia especializados para suporte autônomo:
 
 * **`panadiga-architect`:** Orquestração cross-stack entre Rust, C11, TypeScript, Python e ferramentas de bancada.
 * **`panadiga-hardware-embedded`:** Esquemáticos, topografia de PCB, tensões, firmware PIO C11 RP2040/RP2350, UART Assíncrona `P7501` (`115200 8N1`) e integridade `NSW5V` Hi-Z.
 * **`panadiga-firmware-re`:** Engenharia reversa de firmware Matsushita AM34/MN103S, scripts Ghidra, criptoanálise CPRM/C2 e entropia.
 * **`panadiga-storage-forensics`:** Geometria MEIHFS, reparo de MBR `"SH"` e análise forense de sistemas de arquivos.
-* **`panadiga-desktop-ui`:** Interface Tauri 2.0 Desktop/Android, React 18, TypeScript, Tailwind CSS, Vitest e Playwright E2E.
+* **`panadiga-desktop-ui`:** Interface Tauri 2.0 Desktop/Android, React 19, TypeScript 7, Tailwind CSS, Vitest e Playwright E2E.
+* **`panadiga-functional-math`:** Programação funcional embarcada zero-heap (C11 `DigaOS`/`PicoFW` e Rust), blindagem de tabelas, matemática sem ponto flutuante e provas algébricas.
 * **`panadiga-qa-auditor`:** Auditoria dos 9 Quality Gates, verificação de invariantes, tolerância zero a clones (`jscpd`) e segurança FMEA.
 
 ### 14.2. Servidor Nativo Model Context Protocol (`panadiga mcp`)
 
-Um servidor MCP padronizado em JSON-RPC 2.0 via `stdio` (`panadiga mcp`) expõe **27 ferramentas nativas** em Rust para agentes de IA (18 ferramentas core + 9 módulos Wave 3/Símbolos/Atlas de `panamon1`/`eh55_bgo`/`davis_probe`/`tv_standard`/`tbc_appliance`/`eh55_flash`/`profiles`/`panadiga_symbol_lookup`/`panadiga_ghidra_atlas`):
+Um servidor MCP padronizado em JSON-RPC 2.0 via `stdio` (`panadiga mcp`) expõe **27 ferramentas nativas** em Rust para agentes de IA (18 ferramentas core + 9 módulos expandidos de diagnóstico/Símbolos/Atlas de `panamon1`/`eh55_bgo`/`davis_probe`/`tv_standard`/`tbc_appliance`/`eh55_flash`/`profiles`/`panadiga_symbol_lookup`/`panadiga_ghidra_atlas`):
 
 * `panadiga_memory_map`: Retorna o mapa de memória físico oficial da arquitetura Matsushita AM34 / MN103S (`VEP79138`).
 * `panadiga_safety_check`: Valida tensões de bancada (`<= 3.3V` LVTTL / teto `3.35V`) e fronteiras de gravação em Flash.
@@ -727,7 +728,7 @@ Um servidor MCP padronizado em JSON-RPC 2.0 via `stdio` (`panadiga mcp`) expõe 
 * `panadiga_sd_unbrick_kit`: Diagnóstico unificado de unbrick, extração Feistel `.FRM`, geração completa de Kit SD (`DIGADIAG.FRM` + `PANA__SD.FRM`) e validação pós-gravação.
 * `panadiga_symbol_lookup` & `panadiga_ghidra_atlas`: Consulta dicionários de símbolos MN103S por firmware train (`profiles/symbols/`) e os `82` mapas binários Ghidra / Atlas Forense (`profiles/forensic_atlas/`, resolução `u64 AddrSpan` por VA e portão de efeitos colaterais).
 
-### 14.3. Subsistema de Logging e Telemetria Unificada (`crates/panadiga-core/src/logger.rs`)
+### 14.3. Subsistema de Logging e Telemetria Unificada (`crates/panadiga-constants/src/logger.rs`)
 
 Todos os componentes operam através de sinks estruturados:
 

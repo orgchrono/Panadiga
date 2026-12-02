@@ -286,11 +286,11 @@ PICO> ISOLATE
 ## 7. Arquitetura da Sonda e Matriz de Compatibilidade Universal
 
 ### 7.1. Sonda `P7501` (`115200 8N1`) vs. Ponte USB-Serial Comum
-* O **Raspberry Pi Pico (`RP2040` / `RP2350`)** une transceptores PIO UART (`p7501_uart.pio` / `p7501_uart_duplex.pio`) com controle coordenado de **`SW_UART`** (`GP26` em corte/Hi-Z para `Q7510`/`Q7514`), **`XRESET`** Open-Drain (`GP5`), guarda passiva **`NSW5V`** (`GP3` sempre `Hi-Z`) e bridge **`GDB` RSP**.
+* O **Raspberry Pi Pico (`RP2040` / `RP2350`)** une transceptores PIO UART (`picofw_uart_duplex.pio`) com controle coordenado de **`SW_UART`** (`GP26` em corte/Hi-Z para `Q7510`/`Q7514`), **`XRESET`** Open-Drain (`GP5`), guarda passiva **`NSW5V`** (`GP3` sempre `Hi-Z`) e bridge **`GDB` RSP**.
 * **Alerta Elétrico:** Não ligue conversores USB-Serial genéricos diretamente ao `P7501` sem garantir nível `3.3V` estrito, Open-Drain real em `XRESET` e isolamento completo do Pino 5 (`NSW5V`).
 
 ### 7.2. Compatibilidade com Outros Fabricantes de NOR Flash (Padrão JEDEC CFI)
-O payload alvo [`ram_loader_am34_target.c`](../../firmware/picofw/flash/ram_loader_am34_target.c) e o motor `panadiga nvram clean` suportam geometrias Top-Boot padrão JEDEC/CFI de **Spansion** (`S29JL064H`, `S29GL064N`, `S29AL016D`), **ST/Numonyx** (`M29W640FB`/`FT`), **Macronix** (`MX29LV640DT`), **Fujitsu** (`MBM29LV640`) e **Toshiba/Winbond**.
+O payload alvo [`picofw_target_bus.c`](../../firmware/picofw/flash/picofw_target_bus.c) e o motor `panadiga nvram clean` suportam geometrias Top-Boot padrão JEDEC/CFI de **Spansion** (`S29JL064H`, `S29GL064N`, `S29AL016D`), **ST/Numonyx** (`M29W640FB`/`FT`), **Macronix** (`MX29LV640DT`), **Fujitsu** (`MBM29LV640`) e **Toshiba/Winbond**.
 
 ### 7.3. Compatibilidade com Outros Gravadores da Família Panasonic DIGA
 Referência de partições NVRAM Top-Boot (`EEMUL`) em gerações DIGA:

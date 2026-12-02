@@ -11,7 +11,7 @@ description: >-
 
 # Criptoanálise, Descriptografia Universal & Repack (`.FRM` / `EXTRHEAD`)
 
-Esta skill unifica o motor Rust `panadiga-core::crypto` (compatível com `unixtract`, `pana-fw` e `sddl_dec`) com os fluxos de lote `scripts/re/` para analisar, extrair, patchear e reempacotar imagens de firmware.
+Esta skill unifica o motor Rust `panadiga-core::crypto` (compatível com `unixtract`, `pana-fw` e `sddl_dec`) com os fluxos de lote `scripts/reveng/` para analisar, extrair, patchear e reempacotar imagens de firmware.
 
 ## 1. Quando Usar & Handoffs
 - Ative ao lidar com `.FRM`, `.exe` SFX de atualização, `EXTRHEAD`/`EXTRFOOT`, `MainListHeader`, partições Linux `fmaX` (`RomFS`/`CramFS`) ou ataques ECB/key-schedule.
@@ -45,13 +45,13 @@ cargo run -q -p panadiga-cli -- frm extract-fs <FRM_OU_FMAX> -o tmp/fs_out --elf
 ### B. Orquestração em Lote (`fleet_decryptor.py`), Retentativa & Repack
 ```bash
 # Decriptar árvore inteira com deduplicação SHA-256 e extração de ELFs UniPhier
-python -m scripts.re.fleet_decryptor --input firmware_and_images --out-dir tmp/decrypted_fleet --split-main --extract-rootfs-elfs --json tmp/fleet_report.json
+python -m scripts.reveng.fleet_decryptor --input firmware_and_images --out-dir tmp/decrypted_fleet --split-main --extract-rootfs-elfs --json tmp/fleet_report.json
 
 # Após adicionar chave descoberta em keys.local.ukf, reprocessar apenas locked_containers:
-python -m scripts.re.fleet_decryptor --retry-locked tmp/decrypted_fleet/fleet_decrypted_catalog.json --out-dir tmp/decrypted_fleet --json -
+python -m scripts.reveng.fleet_decryptor --retry-locked tmp/decrypted_fleet/fleet_decrypted_catalog.json --out-dir tmp/decrypted_fleet --json -
 
 # Catalogar metadados T2 em profiles/firmware_trains/ e inspecionar plano runtime de bancada:
-python -m scripts.re.frm_train_harvester --frm <PATH_FRM> --unpack-missing --json -
+python -m scripts.reveng.frm_train_harvester --frm <PATH_FRM> --unpack-missing --json -
 cargo run -q -p panadiga-cli -- re bench-runtime -i <FRM> -o tmp/bench_plan -m DMR-EH55 --json
 
 # Repack seguro (ATENÇÃO: a flag de entrada é -i / --in)

@@ -10,7 +10,7 @@
 | Nova camada/indexador ou regra RAG | `crates/panadiga-rag/src/{indexer,safety}/` | Enfraquecer `HardwareSafetyValidator` ou misturar logs em `stdout` |
 | Driver/diagnóstico da sonda RP2040/RP2350 (`PicoFW`) | `firmware/picofw/{cli,common,diag,flash,gdb,hal,uart,tests}/` | Inchar `cli/`, editar `generated/` à mão ou exceder `256 KiB` `P0_FW_RO` |
 | Nova feature no Workbench Desktop/Android | `apps/desktop/src/{models,constants,locales,utils,services,store,hooks,viewmodels,components,views}/` | Saltar camadas do DAG MVVM ou colocar mocks fora de `src/test/mocks/` |
-| Pipeline batch RE/Ghidra/bancada/PDF | `scripts/re/`, `scripts/bench/` com `mypy --strict` + testes em `scripts/tests/` | Escrever direto em `profiles/boards/` sem quarentena |
+| Pipeline batch RE/Ghidra/bancada/PDF | `scripts/reveng/`, `scripts/bench/` com `mypy --strict` + testes em `scripts/tests/` | Escrever direto em `profiles/boards/` sem quarentena |
 
 ## 2. Anti-God-Modules, SRP & Limites Estruturais
 - **Fatie arquivos grandes por responsabilidade única (como feito em `vault/`, `extrhead/`, `bgo_unbrick/`, `pico/`):** um módulo de parser separado de validação, de codec binário e de IO/orchestration.

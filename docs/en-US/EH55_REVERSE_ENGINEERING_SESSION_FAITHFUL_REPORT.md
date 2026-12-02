@@ -98,6 +98,6 @@ All captures below were preserved in session capture archives (with key bench lo
 
 ## 6. Tools Created From This Session
 
-- **Reusable Python Modules:** [`scripts/re/mn10300.py`](../../scripts/re/mn10300.py) and [`scripts/re/pana_frm.py`](../../scripts/re/pana_frm.py)
+- **Reusable Python Modules:** [`scripts/reveng/mn10300.py`](../../scripts/reveng/mn10300.py) and [`scripts/reveng/pana_frm.py`](../../scripts/reveng/pana_frm.py)
 - **Non-Destructive Bench Ecosystem:** [`scripts/bench/protocol.py`](../../scripts/bench/protocol.py), [`scripts/bench/decoders.py`](../../scripts/bench/decoders.py), and [`scripts/bench/runner.py`](../../scripts/bench/runner.py)
 - **Visual Catalog & Script Compendium:** [`VISUAL_CATALOG_EH55_SCHEMATICS_AND_PCB.md`](./VISUAL_CATALOG_EH55_SCHEMATICS_AND_PCB.md) and [`RE_SCRIPTS_COMPENDIUM_STEPS_01_50.md`](./RE_SCRIPTS_COMPENDIUM_STEPS_01_50.md)

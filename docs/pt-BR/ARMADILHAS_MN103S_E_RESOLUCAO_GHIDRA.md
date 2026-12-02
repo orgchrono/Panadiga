@@ -3,7 +3,7 @@
 
 # As 7 Armadilhas MN103S / AM34 e Resolução no Ghidra & Rust (+ Armadilha #8 SLEIGH)
 
-Este guia detalha as **sete armadilhas recorrentes de disassembly e descompilação MN10300 / MN103S (`AM34`)** mais a **Armadilha #8 (inversão semântica de `SUB` no SLEIGH)** identificadas em `BOOT.BIN`, `PROG061`, `DRV` e `MAIN_3410PQ`, explicando inclusive os trechos com **`??` no disassembly** e documentando os resolvedores em Rust (`crates/panadiga-core/src/re/mn10300_traps/mod.rs`), Python (`scripts/re/mn103_traps.py`), Mini-VM (`crates/panadiga-core/src/re/mn10300_emu/mod.rs`) e scripts Jython (`tools/ghidra/ghidra_mn103_fix_decompilation.py`).
+Este guia detalha as **sete armadilhas recorrentes de disassembly e descompilação MN10300 / MN103S (`AM34`)** mais a **Armadilha #8 (inversão semântica de `SUB` no SLEIGH)** identificadas em `BOOT.BIN`, `PROG061`, `DRV` e `MAIN_3410PQ`, explicando inclusive os trechos com **`??` no disassembly** e documentando os resolvedores em Rust (`crates/panadiga-core/src/re/mn10300_traps/mod.rs`), Python (`scripts/reveng/mn103_traps.py`), Mini-VM (`crates/panadiga-core/src/re/mn10300_emu/mod.rs`) e scripts Jython (`tools/ghidra/ghidra_mn103_fix_decompilation.py`).
 
 > [!NOTE]
 > Os geradores e analisadores atuam somente de forma estática ou exportam scripts Jython via `panadiga ghidra export-all`. Os bancos binários de projeto do Ghidra (`C:\ghidra\projects\Panadiga_MN103S`) não são modificados diretamente.

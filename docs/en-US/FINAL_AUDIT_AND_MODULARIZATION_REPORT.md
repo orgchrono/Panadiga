@@ -252,7 +252,7 @@ python scripts/validate.py
 | **Rust Storage** | `crates/panadiga-core/src/hdd/inspect.rs` | LBA 0, 28 MB mirror, and 8 MB journal inspection |
 | **Rust Storage** | `crates/panadiga-core/src/hdd/meihdfs.rs` | 256-record MEIHFS directory parser |
 | **Rust Storage** | `crates/panadiga-core/src/hdd/partitions.rs` | 32 MB / 64 MB partition extractor & SHA-256 validator |
-| **Rust Crypto** | `crates/panadiga-crypto/src/mod.rs` | Public facade & firmware cryptanalysis API |
+| **Rust Crypto** | `crates/panadiga-crypto/src/lib.rs` | Public facade & firmware cryptanalysis API |
 | **Rust Crypto** | `crates/panadiga-crypto/src/types.rs` | 48-byte TOC entry & entropy report types |
 | **Rust Crypto** | `crates/panadiga-crypto/src/entropy.rs` | Shannon entropy & sliding-window analyzer |
 | **Rust Crypto** | `crates/panadiga-crypto/src/toc/mod.rs` | Optical `.FRM` 48-byte TOC parser |
@@ -261,8 +261,8 @@ python scripts/validate.py
 | **Rust Pico** | `crates/panadiga-core/src/pico/platforms.rs` | Verified `P7501` pinout definition & real bench telemetry |
 | **Rust Pico** | `crates/panadiga-core/src/pico/diagnostics.rs` | Matsushita diagnostic & error-code interpreter |
 | **Rust Pico** | `crates/panadiga-core/src/pico/bridge.rs` | USB CDC serial bridge to Pico C11 firmware |
-| **Frontend i18n** | `apps/desktop/src/locales/en-US.json` | Canonical English translation bundle (`i18next`) |
-| **Frontend i18n** | `apps/desktop/src/locales/pt-BR.json` | Canonical Portuguese translation bundle (`i18next`) |
+| **Frontend i18n** | `apps/desktop/src/locales/en-US/` | Canonical modular English translation bundle (`i18next`) |
+| **Frontend i18n** | `apps/desktop/src/locales/pt-BR/` | Canonical modular Portuguese translation bundle (`i18next`) |
 | **Frontend i18n** | `apps/desktop/src/i18n/i18n.ts` | `i18next` configuration & initializer |
 | **Frontend Mocks** | `apps/desktop/src/test/mocks/` | Isolated typed test fixtures for Vitest/Playwright |
 | **Frontend HDD** | `apps/desktop/src/components/hdd/` | Declarative MEIHFS visualization subcomponents |
@@ -270,14 +270,14 @@ python scripts/validate.py
 | **Frontend Dash** | `apps/desktop/src/components/dashboard/` | Declarative main dashboard cards & tables |
 | **Frontend Manuals** | `apps/desktop/src/components/manuals/` | PDF catalog, interactive markdown docs viewer & telemetry inspector |
 | **Frontend RAG** | `apps/desktop/src/components/rag/` | Decoupled AI assistant panel |
-| **Profiles SSOT v2** | `crates/panadiga-profiles/` & `profiles/` | **89 models**, **12 JSON Schemas**, and Deterministic `T0..T4` Gate for TS/C11 codegen |
+| **Profiles SSOT v2** | `crates/panadiga-profiles/` & `profiles/` | **89 models**, **17 JSON Schemas**, and Deterministic `T0..T4` Gate for TS/C11 codegen |
 | **Vault & Express** | `crates/panadiga-core/src/{vault,ingest,re/prewrite_gate}/` | `raw`/`frm`/`recompiled` segregation, `Mn103Vm` gate, and `ExpressView.tsx` (`components/express/`) |
 | **Zero-Gadget Firmware** | `firmware/picofw/{cli,common,diag,flash,gdb,generated,hal,tests,uart}/` | Zero external OLED/buzzer (`P0_FW_RO 256 KiB`): `VAULT VERIFY`, `IR VERIFY`, `DUMPNOR ff_blocks`, LUT CRC32 |
 | **Frontend MVVM** | `apps/desktop/src/viewmodels/useRagViewModel.ts` | Isolated RAG assistant state machine |
 
 ```mermaid
 flowchart LR
-    PROFILES["panadiga-profiles (89 models / 12 Schemas / T0..T4)"] --> TSGEN["apps/desktop/src/models/generated/ (TypeScript SSOT)"]
+    PROFILES["panadiga-profiles (89 models / 17 Schemas / T0..T4)"] --> TSGEN["apps/desktop/src/models/generated/ (TypeScript SSOT)"]
     PROFILES --> CGEN["firmware/picofw/generated/picofw_ssot.h (C11 SSOT)"]
     PROFILES --> CORE["panadiga-core (100% Deterministic: Vault + Mn103Vm + Thread-Local Logger)"]
     CORE --> HOST["Desktop Tauri 2 (ExpressView) & Android APK (OTG/BLE/IR)"]

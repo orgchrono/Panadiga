@@ -286,11 +286,11 @@ PICO> ISOLATE
 ## 7. Probe Architecture & Universal Compatibility Matrix
 
 ### 7.1. `P7501` Probe (`115200 8N1`) vs. Generic USB-Serial Adapters
-* **Raspberry Pi Pico (`RP2040` / `RP2350`)** combines deterministic PIO UART (`p7501_uart.pio` / `p7501_uart_duplex.pio`) with synchronized **`SW_UART`** gating (`GP26` for `Q7510`/`Q7514`), Open-Drain **`XRESET`** (`GP5`), passive **`NSW5V`** guard (`GP3` always `Hi-Z`), and **`GDB` RSP** bridge.
+* **Raspberry Pi Pico (`RP2040` / `RP2350`)** combines deterministic PIO UART (`picofw_uart_duplex.pio`) with synchronized **`SW_UART`** gating (`GP26` for `Q7510`/`Q7514`), Open-Drain **`XRESET`** (`GP5`), passive **`NSW5V`** guard (`GP3` always `Hi-Z`), and **`GDB` RSP** bridge.
 * **Electrical Warning:** Never connect generic USB-Serial dongles directly to `P7501` without strict `3.3V` compliance, true Open-Drain on `XRESET`, and complete isolation of Pin 5 (`NSW5V`).
 
 ### 7.2. Compatibility Across NOR Flash Vendors (JEDEC CFI)
-Target stub [`ram_loader_am34_target.c`](../../firmware/picofw/flash/ram_loader_am34_target.c) and `panadiga nvram clean` support JEDEC/CFI Top-Boot geometries across **Spansion** (`S29JL064H`, `S29GL064N`, `S29AL016D`), **ST/Numonyx** (`M29W640FB`/`FT`), **Macronix** (`MX29LV640DT`), **Fujitsu** (`MBM29LV640`), and **Toshiba/Winbond**.
+Target stub [`picofw_target_bus.c`](../../firmware/picofw/flash/picofw_target_bus.c) and `panadiga nvram clean` support JEDEC/CFI Top-Boot geometries across **Spansion** (`S29JL064H`, `S29GL064N`, `S29AL016D`), **ST/Numonyx** (`M29W640FB`/`FT`), **Macronix** (`MX29LV640DT`), **Fujitsu** (`MBM29LV640`), and **Toshiba/Winbond**.
 
 ### 7.3. Compatibility Across the Panasonic DIGA Family
 Top-Boot NVRAM (`EEMUL`) window layout across DIGA generations:

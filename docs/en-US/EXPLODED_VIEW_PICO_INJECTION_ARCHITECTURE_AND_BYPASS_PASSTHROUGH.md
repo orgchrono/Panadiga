@@ -37,9 +37,9 @@ Critical RE and bench routines that initially lived across ad-hoc Python scripts
 
 | Historical Origin (Python / Research) | Consolidated Rust Module (`crates/panadiga-core`) | MCP / UI Exposure |
 | :--- | :--- | :--- |
-| `scripts/re/pana_frm.py` *(cipher/packing)* | [`crates/panadiga-crypto/src/`](../../crates/panadiga-crypto/src/mod.rs) (`feistel_decrypt_buffer`, `unpack_extrhead`, `build_digadiag_frm`, `pack_frm`) | `panadiga_inspect_frm` + CLI `panadiga frm` |
-| `scripts/re/mn10300.py` | [`crates/panadiga-core/src/re/mn10300/`](../../crates/panadiga-core/src/re/mn10300/mod.rs) (`decode_branch_call_refs`, `find_callers_to`, `find_fc_immediate_loads`, `find_pointer_xrefs`) | Internal API + CLI `panadiga re xrefs` |
-| `scripts/bench/nor_dumper.py` | [`crates/panadiga-core/src/re/nor_dumper.rs`](../../crates/panadiga-core/src/re/nor_dumper.rs) (`build_readonly_nor_dumper_stub`, `decode_nor_dump_stream`, strict `0x80000000`/`0x84000000` guard) | **`panadiga_nor_dumper_stub`** (MCP Tool #15) |
+| `scripts/reveng/pana_frm.py` *(cipher/packing)* | [`crates/panadiga-crypto/src/`](../../crates/panadiga-crypto/src/lib.rs) (`feistel_decrypt_buffer`, `unpack_extrhead`, `build_digadiag_frm`, `pack_frm`) | `panadiga_inspect_frm` + CLI `panadiga frm` |
+| `scripts/reveng/mn10300.py` | [`crates/panadiga-core/src/re/mn10300/`](../../crates/panadiga-core/src/re/mn10300/mod.rs) (`decode_branch_call_refs`, `find_callers_to`, `find_fc_immediate_loads`, `find_pointer_xrefs`) | Internal API + CLI `panadiga re xrefs` |
+| `scripts/bench/nor_dumper.py` | [`crates/panadiga-core/src/re/nor_dumper/`](../../crates/panadiga-core/src/re/nor_dumper/mod.rs) (`build_readonly_nor_dumper_stub`, `decode_nor_dump_stream`, strict `0x80000000`/`0x84000000` guard) | **`panadiga_nor_dumper_stub`** (MCP Tool #15) |
 | Historical RE of `hdd_cmd.c` (`MaxProductLBA`) | [`crates/panadiga-core/src/hdd/capacity_patch/`](../../crates/panadiga-core/src/hdd/capacity_patch/mod.rs) (`inspect_main_hdd_capacity`, `patch_main_hdd_capacity`, `DynamicUnclamped`) | **`panadiga_hdd_capacity`** (MCP Tool #14) + CLI `panadiga hdd inspect-capacity` + Desktop UI |
 | Pre-MAIN BGO discovery (`0x50401F3C` / `0x504230F0`) | [`crates/panadiga-core/src/re/bgo_unbrick.rs`](../../crates/panadiga-core/src/re/bgo_unbrick.rs) (`inspect_prog061_bgo_sites`, `patch_prog061_bgo_in_place`, `patch_prog061_or_build_digadiag`) | **`panadiga_bgo_unbrick`** (MCP Tool #16) — outputs `DIGADIAG.FRM` (`262,144 B` raw `ver061` / `131,072 B` `EXTRHEAD` `ver063`) |
 | `MAIN` AV TBC (`E-E`) & `_dev_SERIAL` (`0x574F0775`) | [`crates/panadiga-core/src/re/main_passthrough.rs`](../../crates/panadiga-core/src/re/main_passthrough.rs) (`inspect_main_passthrough_sites`, `patch_main_passthrough_file`, `build_passthrough_rsp_plan`) | **`panadiga_main_passthrough`** (MCP Tool #17) + Pico `PANARSP PASSTHROUGH` / `CALL:` |
@@ -164,7 +164,7 @@ Critical verified architectural distinction:
 
 ### 6.2 Full 8 MB NOR Flash Dump via Pico (`PANADMP1..PANADONE`)
 
-Rust module [`crates/panadiga-core/src/re/nor_dumper.rs`](../../crates/panadiga-core/src/re/nor_dumper.rs) (exposed via MCP tool **`panadiga_nor_dumper_stub`**) emits a **100% read-only MN103S machine-code stub** targeted at free SDRAM (`0x51800000`):
+Rust module [`crates/panadiga-core/src/re/nor_dumper/`](../../crates/panadiga-core/src/re/nor_dumper/mod.rs) (exposed via MCP tool **`panadiga_nor_dumper_stub`**) emits a **100% read-only MN103S machine-code stub** targeted at free SDRAM (`0x51800000`):
 * **Default parameters for complete `IC5001` (`S29JL064H`) dump:**
   * `start_addr = 0x84000000` (uncached NOR Flash window, preventing D-cache aliasing)
   * `total_len = 0x800000` (`8,388,608` bytes = exact 8 MB)

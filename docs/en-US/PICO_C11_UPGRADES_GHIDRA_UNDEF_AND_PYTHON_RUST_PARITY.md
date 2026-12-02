@@ -28,14 +28,11 @@ Specific MN103S / AM33 Sleigh behaviors verified verbatim in the disassembly gap
 
 ## 2. Pico `P7501` C11 Firmware Upgrades & Rebuilt UF2 Artifacts
 
-Modular C11 modules under [`firmware/picofw/`](../../firmware/picofw/) (strict `-Wall -Wextra -Werror`, all production `.c/.h` files <= `339` lines) were compiled for RP2040 + RP2350 via `python scripts/build.py --pico --no-cache` and embedded in `crates/panadiga-core/src/pico/firmware_bins/`:
-- **Unified UF2 (`panasonic_p7501_uart_unified.uf2`):** `522,752 B` (`SHA-256: 2d568f7f4c1d3b12c83721eef4a5666a59666ead5fe8ee7359915e45962aa405`)
-- **RP2040 UF2 (`panasonic_p7501_uart_rp2040.uf2`):** `268,288 B` (`SHA-256: 0f216f39a5eb863eee4a93b7a957bea872f467cc0c050c7d897a33a73d50e0d2`)
-- **RP2350 UF2 (`panasonic_p7501_uart_rp2350.uf2`):** `254,464 B` (`SHA-256: c0cd3f9bd90401ea2699cfeeb2e8c067608c0db489ec4d724cf550ac74dab99d`)
+Modular C11 modules under [`firmware/picofw/`](../../firmware/picofw/) (strict `-Wall -Wextra -Werror`) build dual-target for RP2040 + RP2350 via `python scripts/build.py --pico --no-cache` into the unified container [`crates/panadiga-core/src/pico/firmware_bins/picofw_unified.uf2`](../../crates/panadiga-core/src/pico/firmware_bins/picofw_unified.uf2) (`916,992 B`, `SHA-256: 1da7d53798f339a13528a7476e589cbfa72c7648431711a53fa74e787ca6a76f`; evolved from the historical `522,752 B` `panasonic_p7501_uart_*.uf2` split images).
 
 Key bench command enhancements verified by host tests (`firmware/picofw/tests/test_pana_diag_drv.c`):
 1. **`DIAGWATCH [ms] [NORMAL|JIG[:ms]|NOPULL] <action> [RELEASE|HOLD]`:** supports parameterized `PANAMON1>` TX payloads `READ[:a[,n]]`, `WRITE:<a,v>`, `JUMP:<a>`, and `ERASE:<a_nvram>` alongside `AUTO`/`BYPASS`/`FORMAT`/`DUMP`/`QUIT`/`NONE`. Shared flash boundary helpers enforce IPL Read-Only protection (`0x80000000..=0x807EFFFF`, `0x84000000..=0x847EFFFF`) and restrict `ERASE` strictly to `64 KB` NVRAM (`0x807F0000..=0x807FFFFF`, `0x847F0000..=0x847FFFFF`).
-2. **`PANARSP REGS`:** decodes 12 MN103S 32-bit registers (`96` hex chars LE32) via `p7501_rsp_decode_mn103_regs`.
+2. **`PANARSP REGS`:** decodes 12 MN103S 32-bit registers (`96` hex chars LE32) via `picofw_rsp_decode_mn103_regs`.
 3. **`DRVPANA [ms] [NORMAL|JIG[:ms]|NOPULL] [NOPASS] <cmd>`:** dispatches `Matshita R6-MV4` Factory Drive CLI commands with automatic `PASS 0x4d415453 0x48495441` unlock unless `NOPASS` or an explicit `PASS` command is provided.
 4. **Desktop Integration:** exposed in the Engineering Docs viewer under `docs/{en-US,pt-BR,audits,pseudocode,debug_logs}` via [`apps/desktop/src-tauri/src/commands/crypto_manuals.rs`](../../apps/desktop/src-tauri/src/commands/crypto_manuals.rs) and [`EngineeringDocsPanel.tsx`](../../apps/desktop/src/components/manuals/EngineeringDocsPanel.tsx).
 
@@ -45,10 +42,10 @@ Key bench command enhancements verified by host tests (`firmware/picofw/tests/te
 
 | Python Module(s) | Status | Rust Equivalent / Replacement | Engineering Decision |
 | :--- | :--- | :--- | :--- |
-| `scripts/re/mn10300.py`, `scripts/re/mn103_traps.py` | **Rust Parity Added** | `crates/panadiga-core/src/re/{mn10300,mn10300_traps}` + `panadiga re {audit, xrefs, drv-cli, drv-errors}` | Native zero-overhead CLI/core parity completed; Python retained temporarily for `scripts/tests/test_re_tools.py` parity verification. |
-| `scripts/re/pana_frm.py` | **Mostly Superseded** | `crates/panadiga-crypto/src/` (`panadiga frm`) + `panadiga re drv-cli` | Feistel/`EXTRHEAD`/`.FRM` and `DRV` table parsing live in Rust; `DRV_UNLOCK_COMMAND` & read/write classifications share parity. |
+| `scripts/reveng/mn10300.py`, `scripts/reveng/mn103_traps.py` | **Rust Parity Added** | `crates/panadiga-core/src/re/{mn10300,mn10300_traps}` + `panadiga re {audit, xrefs, drv-cli, drv-errors}` | Native zero-overhead CLI/core parity completed; Python retained temporarily for `scripts/tests/test_re_tools.py` parity verification. |
+| `scripts/reveng/pana_frm.py` | **Mostly Superseded** | `crates/panadiga-crypto/src/` (`panadiga frm`) + `panadiga re drv-cli` | Feistel/`EXTRHEAD`/`.FRM` and `DRV` table parsing live in Rust; `DRV_UNLOCK_COMMAND` & read/write classifications share parity. |
 | `scripts/bench/decoders.py` | **Rust Parity Added** | `crates/panadiga-core/src/pico/log_decoder/` (`panadiga pico decode-log`) + `apps/desktop/src-tauri/src/pico/diagnostics/parser.rs` | Offline UTF-16LE/UTF-8 boot log + SCSI SENSE decoding now native in Rust CLI; `decoders.py` stays only for `test_bench_ecosystem.py`. |
-| `scripts/bench/{nor_dumper,rsp_frames,rsp_dump}.py` | **Core Superseded in Rust** | `panadiga-core/src/re/nor_dumper.rs`, `src-tauri/src/pico/rsp_protocol.rs`, `panadiga mcp` (`panadiga_nor_dumper_stub`) | Production RSP/dumper stubs run in Rust & Tauri; Python copies serve standalone pyserial bench scripts & pytest mocks. |
+| `scripts/bench/{nor_dumper,rsp_frames,rsp_dump}.py` | **Core Superseded in Rust** | `panadiga-core/src/re/nor_dumper/`, `src-tauri/src/pico/rsp_protocol.rs`, `panadiga mcp` (`panadiga_nor_dumper_stub`) | Production RSP/dumper stubs run in Rust & Tauri; Python copies serve standalone pyserial bench scripts & pytest mocks. |
 | `scripts/bench/{protocol,boot_harness,runner}.py` | **Optional Keep (Lab CLI)** | `apps/desktop/src-tauri/src/pico/serial/` & `panadiga pico` | Kept for quick zero-compile pyserial lab automation (`COM10`) with fault-simulation mock harness (`test_boot_harness.py`). |
 | `tools/ghidra/*.py` (7 scripts + `java/` 4 sources) | **MUST STAY PYTHON/JAVA** | Jython scripts generated from Rust SSOT via `panadiga ghidra export-all`; Headless 12.1.4 Java suite in `tools/ghidra/java/` | Runs inside Ghidra JVM (`Jython 2.7` / Java) calling `currentProgram` / `FlatProgramAPI` / `DecompInterface`. Rust stays SSOT and generates `.py` scripts. |
 | `scripts/build.py`, `validate.py`, `panadiga_ops.py`, `panadiga_cache.py`, `build_cache/*`, `build_lanes/*`, `tui.py` | **MUST STAY PYTHON** | None (meta-build orchestrator) | Orchestrates Cargo, Tauri, Ninja/ARM GCC, Android Gradle, `tsc`, Vitest, `jscpd`, `uxlint`, Playwright, `mypy --strict` and `pytest`; must remain external to Cargo. |
