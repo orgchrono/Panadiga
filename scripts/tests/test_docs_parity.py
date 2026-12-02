@@ -28,6 +28,9 @@ _INDEX_ROW_RE = re.compile(
     re.MULTILINE,
 )
 _MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)\s]+?)(?:#[^)\s]*)?\)")
+_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
+_WAVE_LABEL_RE = re.compile(r"\bwave[\s_-]?(?:0|1|2|3|p[0-3])\b", re.IGNORECASE)
+_STALE_RE_SCRIPT_PATH = "scripts/" + "re/"
 
 
 def _load_translation_manifest() -> dict[str, object]:
@@ -179,13 +182,9 @@ def _assert_not_git_ignored(paths: list[Path]) -> None:
 
 
 def test_stale_hash_absent_and_relative_links_resolve() -> None:
-    """Reject stale PANA__SD.FRM hash in active docs and verify relative links resolve on disk."""
+    """Reject stale hashes/labels in active docs and verify relative links resolve on disk."""
     active_files: list[Path] = [
-        ROOT / "README.md",
-        ROOT / "README.pt-BR.md",
-        ROOT / "AUDITORIA_COMPLETA.md",
-        ROOT / "COMPLETE_AUDIT.md",
-        ROOT / "AGENTS.md",
+        *sorted(ROOT.glob("*.md")),
         ROOT / ".github" / "RELEASE_NOTES.md",
         *[
             md
@@ -194,24 +193,34 @@ def test_stale_hash_absent_and_relative_links_resolve() -> None:
         ],
     ]
     for path in active_files:
-        lower = path.read_text(encoding="utf-8").lower()
+        raw = path.read_text(encoding="utf-8")
+        lower = raw.lower()
         assert STALE_PANA_SD_HASH not in lower, f"Stale hash found in {path.relative_to(ROOT)}"
         assert STALE_PANA_SD_PREFIX not in lower, f"Stale hash prefix found in {path.relative_to(ROOT)}"
+        assert _STALE_RE_SCRIPT_PATH not in lower, f"Stale path found in {path.relative_to(ROOT)}"
+        assert not _WAVE_LABEL_RE.search(raw), f"Deprecated staged-phase label in {path.relative_to(ROOT)}"
         if path.parent.name == "en-US" or path.name in ("COMPLETE_AUDIT.md", "README.md", "RELEASE_NOTES.md"):
             for badge in _PT_MATURITY_BADGES:
                 assert badge not in lower, f"Portuguese badge {badge} found in English doc {path.relative_to(ROOT)}"
 
-    link_sources = (
+    for audit_doc in (ROOT / "AUDITORIA_COMPLETA.md", ROOT / "COMPLETE_AUDIT.md"):
+        audit_text = audit_doc.read_text(encoding="utf-8")
+        for needle in ("11 crates", "17 JSON Schemas", "picofw_unified.uf2"):
+            assert needle in audit_text, f"{audit_doc.name} missing required anchor {needle!r}"
+
+    link_sources: tuple[Path, ...] = (
+        *sorted(ROOT.glob("*.md")),
+        ROOT / ".github" / "RELEASE_NOTES.md",
         DOCS / "INDEX.md",
         DOCS / "STATUS.md",
-        ROOT / "AUDITORIA_COMPLETA.md",
-        ROOT / "COMPLETE_AUDIT.md",
+        *sorted((DOCS / "pt-BR").glob("*.md")),
+        *sorted((DOCS / "en-US").glob("*.md")),
     )
     checked_targets: list[Path] = []
     for src in link_sources:
-        text = src.read_text(encoding="utf-8")
-        for target in _MD_LINK_RE.findall(text):
-            if not target or target.startswith("#") or "://" in target or "<" in target or ">" in target:
+        stripped = _FENCE_RE.sub("", src.read_text(encoding="utf-8"))
+        for target in _MD_LINK_RE.findall(stripped):
+            if not target or target.startswith(("#", "<", "mailto:")) or "://" in target:
                 continue
             resolved = (src.parent / unquote(target)).resolve()
             assert resolved.exists(), f"Broken link {target!r} in {src.relative_to(ROOT)}"

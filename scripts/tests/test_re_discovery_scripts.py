@@ -1,4 +1,4 @@
-"""Unit tests for Wave B discovery/hydration scripts (`frm_train_harvester`, `manual_spec_extractor`, `nor_intake_analyzer`, Ghidra bundle exporter)."""
+"""Unit tests for discovery/hydration scripts (`frm_train_harvester`, `manual_spec_extractor`, `nor_intake_analyzer`, Ghidra bundle exporter)."""
 
 from __future__ import annotations
 
@@ -11,12 +11,14 @@ import struct
 import tempfile
 from pathlib import Path
 
-from scripts.panadiga_cli_bridge import as_dict
+import pytest
+
+from scripts.panadiga_cli_bridge import JsonDict, as_dict
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import load_json_dict, save_json_dict
-from scripts.re.frm_train_harvester import harvest_frm_trains
-from scripts.re.manual_spec_extractor import extract_specs_from_text, harvest_manuals_into_profiles
-from scripts.re.nor_intake_analyzer import analyze_nor_bytes
+from scripts.reveng._discovery_common import load_json_dict, save_json_dict
+from scripts.reveng.frm_train_harvester import harvest_frm_trains
+from scripts.reveng.manual_spec_extractor import extract_specs_from_text, harvest_manuals_into_profiles
+from scripts.reveng.nor_intake_analyzer import analyze_nor_bytes
 
 
 def test_frm_train_harvester_matches_sha_and_protects_t3() -> None:
@@ -107,7 +109,7 @@ def test_manual_spec_extractor_regex_and_t1_quarantine_guards(monkeypatch: objec
             },
         )
 
-        import scripts.re.manual_spec_extractor as extractor
+        import scripts.reveng.manual_spec_extractor as extractor
 
         assert hasattr(monkeypatch, "setattr")
         monkeypatch.setattr(extractor, "extract_pdf_text", lambda _p, max_pages=80: sample)
@@ -144,16 +146,18 @@ def test_manual_spec_extractor_regex_and_t1_quarantine_guards(monkeypatch: objec
 def test_nor_intake_analyzer_offline_synthetic_dump_and_fault_detectors() -> None:
     """Verify NOR intake analyzer locates valid sections and blocks byte-swapped, mirrored, and stale headers."""
     buf = bytearray(b"\xFF" * 0x20_0000)
+    buf[0x1_0000:0x2_0000] = b"\x5A" * 0x1_0000
     buf[0x120:0x13A] = b"Loader ver0.95 [06/08/14]\x00"
     buf[0x8_0000:0x8_000C] = b"EXTRHEADMAIN"
     struct.pack_into("<III", buf, 0x8_000C, 0x5700_0000, 0x1000, 0x400)
     struct.pack_into("<H", buf, 0x10_0000, 0xF101)
-    # Two EEMUL generations across 8 KiB / 64 KiB regions
+    # Two EEMUL generations across 8 KiB / 64 KiB regions + top-64 KiB 8 KiB EEMUL 0xF1 microsector
     buf[0x1D_2004:0x1D_2008] = b"1284"
     struct.pack_into("<I", buf, 0x1D_2008, 0x0000_0005)
     buf[0x1F_0004:0x1F_0008] = b"1284"
     buf[0x1F_0005] = 0xF1
     struct.pack_into("<I", buf, 0x1F_0008, 0x0000_0006)
+    buf[0x1F_2000:0x1F_2006] = b"\x00\x00\x00\x00\x01\xF1"
     # Ghost/stale EXTRHEAD magic inside FTL with zero dst_len (must be marked invalid)
     buf[0x12_0000:0x12_000C] = b"EXTRHEADBAD!"
     struct.pack_into("<III", buf, 0x12_000C, 0x0000_0000, 0x0, 0x0)
@@ -168,21 +172,40 @@ def test_nor_intake_analyzer_offline_synthetic_dump_and_fault_detectors() -> Non
     assert checks["mirrored_block_size"] is None
     assert checks["valid_extrhead_count"] == 1
     assert checks["stale_extrhead_count"] == 1
-    assert isinstance(checks["eemul_generations"], list) and len(checks["eemul_generations"]) == 2
-    assert rep["eemul_f1_offsets_hex"] == ["0x1F0000"]
+    assert isinstance(checks["eemul_generations"], list) and len(checks["eemul_generations"]) >= 2
+    assert rep["eemul_f1_offsets_hex"] == ["0x1F0000", "0x1F2000"]
 
     layout = json.loads(json.dumps(rep["draft_nor_layout"]))
     manifest = json.loads(json.dumps(rep["draft_model_manifest"]))
     assert layout["id"] == "dmr_test88_nor_layout_draft"
     assert manifest["nor_layout_ref"] == "dmr_test88_nor_layout_draft"
 
-    # Fault 1: 16-bit byte-swapped dump ("EXTRHEAD" -> "XERTDAEH") blocks T3 intake claim
+    # Fault 1: True 16-bit byte-swapped dump ("EXTRHEAD" -> "XERTEHDA" and "Loader ver" -> "oLdarev re")
     swapped = bytearray(b"\xFF" * 0x20_0000)
-    swapped[0x100:0x108] = b"XERTDAEH"
+    swapped[0x1_0000:0x2_0000] = b"\x5A" * 0x1_0000
+    raw_hdr = bytearray(b"EXTRHEAD")
+    for idx in range(0, len(raw_hdr), 2):
+        raw_hdr[idx], raw_hdr[idx + 1] = raw_hdr[idx + 1], raw_hdr[idx]
+    assert bytes(raw_hdr) == b"XERTEHDA"
+    swapped[0x100:0x108] = raw_hdr
     swapped_rep = analyze_nor_bytes(bytes(swapped), model_id="DMR-SWAP", source_ref="swap.bin")
     assert swapped_rep["intake_blocked"] is True
     assert as_dict(swapped_rep["integrity_checks"])["byte_swapped_16bit"] is True
     assert as_dict(as_dict(swapped_rep["draft_nor_layout"])["evidence"])["tier"] == "community_unverified"
+
+    raw_ldr = bytearray(b"Loader ver")
+    for idx in range(0, len(raw_ldr), 2):
+        raw_ldr[idx], raw_ldr[idx + 1] = raw_ldr[idx + 1], raw_ldr[idx]
+    assert bytes(raw_ldr) == b"oLdarev re"
+    swapped_ldr = bytearray(b"\xFF" * 0x20_0000)
+    swapped_ldr[0x1_0000:0x2_0000] = b"\x5A" * 0x1_0000
+    swapped_ldr[0x100:0x10A] = raw_ldr
+    assert as_dict(analyze_nor_bytes(bytes(swapped_ldr), model_id="DMR-SWAP2")["integrity_checks"])["byte_swapped_16bit"] is True
+
+    # Fault 1b: >= 99% blank (0xFF or 0x00) dump blocks intake
+    mostly_zero = bytearray(b"\x00" * 0x20_0000)
+    mostly_zero[0x120:0x13A] = b"Loader ver0.95 [06/08/14]\x00"
+    assert analyze_nor_bytes(bytes(mostly_zero), model_id="DMR-ZERO")["intake_blocked"] is True
 
     # Fault 2: Upper-half address-pin mirrored dump blocks intake claim
     half = bytearray(b"\xAA" * 0x10_0000)
@@ -221,7 +244,7 @@ def test_discovery_common_filesystems_model_inference_and_zip_collision(tmp_path
     import zipfile
     from pathlib import Path
 
-    from scripts.re._discovery_common import (
+    from scripts.reveng._discovery_common import (
         PROFILES_DIR,
         extract_frm_from_archive_or_sfx,
         infer_model_id_from_path,
@@ -258,16 +281,14 @@ def test_discovery_common_filesystems_model_inference_and_zip_collision(tmp_path
 
 
 def test_fleet_decryptor_dedup_kernel_slice_and_locked_container(
-    tmp_path: object,
-    monkeypatch: object,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify SHA-256 deduplication, UniPhier Linux kernel slicing, and locked PANAEUSB logging."""
-    from pathlib import Path
-
     from scripts.panadiga_cli_bridge import PanadigaCliError
-    from scripts.re import fleet_decryptor as fd
+    from scripts.reveng import fleet_decryptor as fd
 
-    root_tmp = Path(str(tmp_path))
+    root_tmp = tmp_path
     inp = root_tmp / "inputs"
     (inp / "dmr_bs850").mkdir(parents=True)
     (inp / "dmr_eh55").mkdir(parents=True)
@@ -326,17 +347,19 @@ def test_fleet_decryptor_dedup_kernel_slice_and_locked_container(
             )
         return {"format": "BlurayFeistel" if frm_path == f_bs else "LegacyDvd48B", "modules": mods}
 
-    monkeypatch.setattr(fd, "unpack_frm_via_cli", _fake_unpack)  # type: ignore[attr-defined]
-    monkeypatch.setattr(fd, "probe_bench_runtime_vas", lambda *_a, **_k: {})  # type: ignore[attr-defined]
+    monkeypatch.setattr(fd, "unpack_frm_via_cli", _fake_unpack)
+    monkeypatch.setattr(fd, "probe_bench_runtime_vas", lambda *_a, **_k: {})
 
     catalog = fd.decrypt_fleet(inp, root_tmp / "out")
     assert catalog["sources_scanned"] == 3
     assert catalog["decryptable_source_count"] == 2
-    assert len(catalog["locked_containers"]) == 1  # type: ignore[arg-type]
+    locked = catalog["locked_containers"]
+    assert isinstance(locked, list) and len(locked) == 1
     bins = catalog["unique_binaries"]
     assert isinstance(bins, list)
     stages = {str(as_dict(b)["stage_kind"]): as_dict(b) for b in bins if isinstance(b, dict)}
-    assert "PROG" in stages and len(stages["PROG"]["alias_sources"]) == 2  # type: ignore[arg-type]
+    alias_sources = stages["PROG"]["alias_sources"]
+    assert "PROG" in stages and isinstance(alias_sources, list) and len(alias_sources) == 2
     assert "MAIN_LINUX_NAND" in stages
     assert "MAIN_LINUX_KERNEL" in stages
     assert Path(str(stages["MAIN_LINUX_KERNEL"]["unique_file"])).stat().st_size == 0x20_0000
@@ -346,8 +369,8 @@ def test_ghidra_fleet_orchestrator_isa_ssot_and_sharding(tmp_path: object) -> No
     """Verify SSOT/ELF ISA resolution and shard/filter selection in ghidra_fleet_orchestrator."""
     from pathlib import Path
 
-    from scripts.re._discovery_common import PROFILES_DIR
-    from scripts.re.ghidra_fleet_orchestrator import resolve_language_for_record, select_targets
+    from scripts.reveng._discovery_common import PROFILES_DIR
+    from scripts.reveng.ghidra_fleet_orchestrator import resolve_language_for_record, select_targets
 
     root_tmp = Path(str(tmp_path))
     arm_elf = root_tmp / "arm_prog.elf"
@@ -368,7 +391,7 @@ def test_ghidra_fleet_orchestrator_isa_ssot_and_sharding(tmp_path: object) -> No
     assert resolve_language_for_record({"model_id": "UNKNOWN_X", "unique_file": str(arm_elf)}, PROFILES_DIR)[0] == "ARM:LE:32:v7"
     assert resolve_language_for_record({"model_id": "UNKNOWN_Y", "unique_file": str(a64_elf)}, PROFILES_DIR)[0] == "AARCH64:LE:64:v8A"
 
-    catalog = {
+    catalog: JsonDict = {
         "unique_binaries": [
             {"unique_name": "EH55_PROG_1.bin", "model_id": "DMR-EH55", "stage_kind": "PROG", "sha256": "s1"},
             {"unique_name": "EH50_DRV_J147.bin", "model_id": "DMR-EH50", "stage_kind": "DRV", "sha256": "s2"},
@@ -377,24 +400,23 @@ def test_ghidra_fleet_orchestrator_isa_ssot_and_sharding(tmp_path: object) -> No
             {"unique_name": "BS850_MAIN.bin", "model_id": "DMR-BS850", "stage_kind": "MAIN", "sha256": "s5"},
         ]
     }
-    small = select_targets(catalog, shard="small", profiles_dir=PROFILES_DIR)  # type: ignore[arg-type]
+    small = select_targets(catalog, shard="small", profiles_dir=PROFILES_DIR)
     assert [r["unique_name"] for r in small] == ["EH55_PROG_1.bin", "EZ485V_NOR_FULL.bin"]
-    main_a = select_targets(catalog, shard="main_a", filter_pattern="BS850", profiles_dir=PROFILES_DIR)  # type: ignore[arg-type]
+    main_a = select_targets(catalog, shard="main_a", filter_pattern="BS850", profiles_dir=PROFILES_DIR)
     assert [r["unique_name"] for r in main_a] == ["BS850_MAIN.bin"]
 
 
 def test_frm_train_harvester_single_frm_unmatched_and_t3_guard(
-    tmp_path: object,
-    monkeypatch: object,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify `--frm` single-file harvesting, T3 protection, and unmatched onboarding report."""
     import hashlib
     import shutil
-    from pathlib import Path
 
-    from scripts.re import frm_train_harvester as harv
+    from scripts.reveng import frm_train_harvester as harv
 
-    root_tmp = Path(str(tmp_path))
+    root_tmp = tmp_path
     prof = root_tmp / "profiles"
     shutil.copytree(ROOT / "profiles" / "models", prof / "models")
     trains_dir = prof / "firmware_trains"
@@ -420,7 +442,7 @@ def test_frm_train_harvester_single_frm_unmatched_and_t3_guard(
     unmatched_frm.parent.mkdir(parents=True)
     unmatched_frm.write_bytes(b"BS850_NEW_FRM")
 
-    monkeypatch.setattr(  # type: ignore[attr-defined]
+    monkeypatch.setattr(
         harv,
         "_extract_va_and_banner",
         lambda *_a, **_k: {"container_format": "BlurayFeistel", "extracted": True, "prog_load_va": "0x5080_0000"},
@@ -435,15 +457,16 @@ def test_frm_train_harvester_single_frm_unmatched_and_t3_guard(
     single_rep = harv.harvest_frm_trains(frm_file=unmatched_frm, profiles_dir=prof, unpack_missing=False)
     assert single_rep["frm_files_scanned"] == 1
     assert single_rep["unmatched_count"] == 1
-    assert "probe" in as_dict(single_rep["unmatched_containers"][0])  # type: ignore[index]
+    single_unmatched = single_rep["unmatched_containers"]
+    assert isinstance(single_unmatched, list) and "probe" in as_dict(single_unmatched[0])
 
 
 def test_ghidra_orchestrator_ldefs_preflight_unknown_isa_and_drift(tmp_path: object) -> None:
     """Verify XML `*.ldefs` discovery, strict UNKNOWN_ISA fallback, and `--check-drift` logic."""
     from pathlib import Path
 
-    from scripts.re._discovery_common import PROFILES_DIR
-    from scripts.re.ghidra_fleet_orchestrator import (
+    from scripts.reveng._discovery_common import PROFILES_DIR
+    from scripts.reveng.ghidra_fleet_orchestrator import (
         check_catalog_drift,
         discover_installed_ghidra_languages,
         resolve_isa_metadata,
@@ -514,16 +537,14 @@ def test_ghidra_orchestrator_ldefs_preflight_unknown_isa_and_drift(tmp_path: obj
 
 
 def test_fleet_decryptor_retry_locked_and_extract_rootfs_elfs(
-    tmp_path: object,
-    monkeypatch: object,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify `--retry-locked` incremental unlock and `--extract-rootfs-elfs` `USER_ELF` routing."""
-    from pathlib import Path
-
     from scripts.panadiga_cli_bridge import PanadigaCliError
-    from scripts.re import fleet_decryptor as fd
+    from scripts.reveng import fleet_decryptor as fd
 
-    root_tmp = Path(str(tmp_path))
+    root_tmp = tmp_path
     frm_usb = root_tmp / "dmr_ex97" / "PANAEUSB.FRM"
     frm_usb.parent.mkdir(parents=True)
     frm_usb.write_bytes(b"USB_FRM")
@@ -581,18 +602,22 @@ def test_fleet_decryptor_retry_locked_and_extract_rootfs_elfs(
             ]
         }
 
-    monkeypatch.setattr(fd, "unpack_frm_via_cli", _fake_unpack)  # type: ignore[attr-defined]
-    monkeypatch.setattr(fd, "probe_bench_runtime_vas", lambda *_a, **_k: {})  # type: ignore[attr-defined]
-    monkeypatch.setattr(fd, "extract_fs_elfs_via_cli", _fake_extract_fs)  # type: ignore[attr-defined]
+    monkeypatch.setattr(fd, "unpack_frm_via_cli", _fake_unpack)
+    monkeypatch.setattr(fd, "probe_bench_runtime_vas", lambda *_a, **_k: {})
+    monkeypatch.setattr(fd, "extract_fs_elfs_via_cli", _fake_extract_fs)
 
     out_dir = root_tmp / "fleet_out"
     cat1 = fd.decrypt_fleet(frm_usb, out_dir)
-    assert len(as_dict(cat1)["locked_containers"]) == 1  # type: ignore[arg-type]
+    locked1 = as_dict(cat1)["locked_containers"]
+    assert isinstance(locked1, list) and len(locked1) == 1
 
     unlocked_flag = True
     cat2 = fd.retry_locked_containers(out_dir / "fleet_decrypted_catalog.json", out_dir, extract_rootfs_elfs=True)
-    assert len(as_dict(cat2)["locked_containers"]) == 0  # type: ignore[arg-type]
-    stages = {str(as_dict(b)["stage_kind"]) for b in cat2["unique_binaries"] if isinstance(b, dict)}  # type: ignore[union-attr]
+    locked2 = as_dict(cat2)["locked_containers"]
+    assert isinstance(locked2, list) and len(locked2) == 0
+    unique2 = cat2["unique_binaries"]
+    assert isinstance(unique2, list)
+    stages = {str(as_dict(b)["stage_kind"]) for b in unique2 if isinstance(b, dict)}
     assert "USER_ELF" in stages
 
 
@@ -600,7 +625,7 @@ def test_discover_inputs_skips_generated_kits_and_repaired_artifacts(tmp_path: o
     """Verify stock input discovery skips generated sd_unbrick_kit_dmr_* kits, extracted_partitions, and *_repaired.bin."""
     from pathlib import Path
 
-    from scripts.re.fleet_decrypt.discovery import discover_inputs
+    from scripts.reveng.fleet_decrypt.discovery import discover_inputs
 
     root_tmp = Path(str(tmp_path))
     inp = root_tmp / "fw"

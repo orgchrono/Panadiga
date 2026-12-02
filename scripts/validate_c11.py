@@ -23,6 +23,7 @@ C11_HOST_SOURCES: Final[tuple[str, ...]] = (
     "firmware/picofw/crypto/picofw_feistel.c",
     "firmware/picofw/crypto/picofw_compress.c",
     "firmware/picofw/crypto/picofw_decomp.c",
+    "firmware/picofw/crypto/picofw_lzss.c",
     "firmware/picofw/hal/picofw_bootsel_logic.c",
     "firmware/picofw/hal/picofw_led_logic.c",
     "firmware/picofw/hal/picofw_wireless_codec.c",
@@ -35,7 +36,9 @@ C11_HOST_SOURCES: Final[tuple[str, ...]] = (
     "firmware/picofw/uart/picofw_fmu_codec.c",
     "firmware/picofw/flash/picofw_blackbox_codec.c",
     "firmware/picofw/flash/picofw_bus_policy.c",
+    "firmware/picofw/flash/picofw_bus_rsp_guard.c",
     "firmware/picofw/flash/picofw_bus_tx_guard.c",
+    "firmware/picofw/flash/picofw_bridge_tx_filter.c",
     "firmware/picofw/flash/picofw_flash_geo.c",
     "firmware/picofw/flash/picofw_fast_stream_codec.c",
     "firmware/picofw/flash/picofw_normap_codec.c",
@@ -115,6 +118,7 @@ C11_HW_HOST_SOURCES: Final[tuple[str, ...]] = (
     "firmware/picofw/common/picofw_probe_fsm.c",
     "firmware/picofw/diag/picofw_hotplug_codec.c",
     "firmware/picofw/hal/picofw_hw.c",
+    "firmware/picofw/hal/picofw_hw_rail.c",
     "firmware/picofw/tests/test_picofw_hw_host.c",
 )
 
@@ -198,7 +202,12 @@ def _compile_c11_host_test(
     )
 
 
-def _gate_c11_host(env: Mapping[str, str], *, capture_output: bool = False) -> None:
+def _gate_c11_host(
+    env: Mapping[str, str],
+    *,
+    capture_output: bool = False,
+    clean_pico: bool = False,
+) -> None:
     """Compile & execute the C11 host test suites and optional RP2040/RP2350 ARM compilation."""
     if not capture_output:
         print_banner("8/9. Compiling & Executing C11 PicoFW & DigaOS Host Tests (+ ARM Check)")
@@ -238,7 +247,7 @@ def _gate_c11_host(env: Mapping[str, str], *, capture_output: bool = False) -> N
     arm_gcc = shutil.which("arm-none-eabi-gcc", path=pico_env.get("PATH"))
     sdk_path_str = pico_env.get("PICO_SDK_PATH", "")
     if arm_gcc is not None and bool(sdk_path_str) and Path(sdk_path_str).is_dir():
-        compile_pico_boards_parallel(pico_env)
+        compile_pico_boards_parallel(pico_env, clean=clean_pico)
     elif not capture_output:
         print_status(
             "SKIP",

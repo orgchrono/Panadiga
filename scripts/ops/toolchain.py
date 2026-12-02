@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 from pathlib import Path
@@ -19,8 +20,11 @@ TOOLS_PYCACHE_IGNORE: Final[frozenset[str]] = frozenset(
 )
 _MANIFEST_LOCK = threading.Lock()
 _MSVC_CACHE_LOCK = threading.Lock()
-_MSVC_DELTA_CACHE: Mapping[str, str] | None = None
 _MSVC_PROBE_TIMEOUT_SECONDS: Final[int] = 120
+
+
+class _TransientMsvcProbeError(RuntimeError):
+    """Sentinel raising on transient MSVC discovery failure so lru_cache does not poison cache."""
 
 
 class _HashDigestLike(Protocol):
@@ -150,70 +154,78 @@ def find_msvc_vcvars64() -> Path | None:
     return None
 
 
+@functools.lru_cache(maxsize=1)
+def _probe_msvc_delta_cached() -> Mapping[str, str]:
+    vcvars = find_msvc_vcvars64()
+    if vcvars is None:
+        raise _TransientMsvcProbeError("vcvars64.bat not found")
+
+    probe_env: dict[str, str] = {}
+    for sys_key in (
+        "SystemDrive",
+        "SystemRoot",
+        "WINDIR",
+        "ComSpec",
+        "TEMP",
+        "TMP",
+        "ProgramData",
+        "ALLUSERSPROFILE",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "CommonProgramFiles",
+        "CommonProgramFiles(x86)",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+    ):
+        if sys_key in os.environ:
+            probe_env[sys_key] = os.environ[sys_key]
+    sys_root = probe_env.get("SystemRoot") or r"C:\Windows"
+    probe_env["VSCMD_SKIP_SENDTELEMETRY"] = "1"
+    probe_env["PATH"] = (
+        f"{sys_root}\\System32;{sys_root};"
+        f"{sys_root}\\System32\\Wbem;{sys_root}\\System32\\WindowsPowerShell\\v1.0"
+    )
+    cmd_line = f'cmd.exe /d /s /c "call "{vcvars}" >nul 2>&1 && set"'
+    try:
+        proc = subprocess.run(
+            cmd_line,
+            env=probe_env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=_MSVC_PROBE_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise _TransientMsvcProbeError("MSVC probe timeout") from exc
+
+    if proc.returncode != 0:
+        raise _TransientMsvcProbeError(f"vcvars64 exited with code {proc.returncode}")
+
+    delta: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key:
+            delta[key] = value
+    if not delta:
+        raise _TransientMsvcProbeError("Empty MSVC delta")
+    return MappingProxyType(delta)
+
+
+def clear_msvc_delta_cache() -> None:
+    """Clear the cached MSVC x64 delta (primarily for deterministic tests)."""
+    with _MSVC_CACHE_LOCK:
+        _probe_msvc_delta_cached.cache_clear()
+
+
 def _discover_msvc_delta() -> Mapping[str, str] | None:
     """Discover MSVC x64 toolchain environment variables once per process on success."""
-    global _MSVC_DELTA_CACHE
     with _MSVC_CACHE_LOCK:
-        if _MSVC_DELTA_CACHE is not None:
-            return _MSVC_DELTA_CACHE
-
-        vcvars = find_msvc_vcvars64()
-        if vcvars is None:
-            return None
-
-        probe_env: dict[str, str] = {}
-        for sys_key in (
-            "SystemDrive",
-            "SystemRoot",
-            "WINDIR",
-            "ComSpec",
-            "TEMP",
-            "TMP",
-            "ProgramData",
-            "ALLUSERSPROFILE",
-            "ProgramFiles",
-            "ProgramFiles(x86)",
-            "CommonProgramFiles",
-            "CommonProgramFiles(x86)",
-            "USERPROFILE",
-            "APPDATA",
-            "LOCALAPPDATA",
-        ):
-            if sys_key in os.environ:
-                probe_env[sys_key] = os.environ[sys_key]
-        sys_root = probe_env.get("SystemRoot") or r"C:\Windows"
-        probe_env["VSCMD_SKIP_SENDTELEMETRY"] = "1"
-        probe_env["PATH"] = (
-            f"{sys_root}\\System32;{sys_root};"
-            f"{sys_root}\\System32\\Wbem;{sys_root}\\System32\\WindowsPowerShell\\v1.0"
-        )
-        cmd_line = f'cmd.exe /d /s /c "call "{vcvars}" >nul 2>&1 && set"'
         try:
-            proc = subprocess.run(
-                cmd_line,
-                env=probe_env,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=_MSVC_PROBE_TIMEOUT_SECONDS,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
+            return _probe_msvc_delta_cached()
+        except _TransientMsvcProbeError:
             return None
-
-        if proc.returncode != 0:
-            return None
-
-        delta: dict[str, str] = {}
-        for line in proc.stdout.splitlines():
-            key, sep, value = line.partition("=")
-            if sep and key:
-                delta[key] = value
-        if not delta:
-            return None
-        cached: Mapping[str, str] = MappingProxyType(delta)
-        _MSVC_DELTA_CACHE = cached
-        return cached
 
 
 def load_msvc_env(base_env: Mapping[str, str]) -> dict[str, str]:

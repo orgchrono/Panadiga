@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import importlib
 import re
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Final
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import (
+from scripts.reveng._discovery_common import (
     build_common_discovery_parser,
     can_mutate_at_tier,
     emit_report,
@@ -21,16 +23,18 @@ from scripts.re._discovery_common import (
 
 DEFAULT_MANUALS_DIR: Final[Path] = ROOT / "manuals_and_schematics"
 
-_TOKEN_PATTERNS: Final[dict[str, re.Pattern[str]]] = {
-    "pcb_codes": re.compile(r"\b(?:VEP|REP)[0-9A-Z]{4,8}\b"),
-    "socs": re.compile(r"\bMN(?:2DS|103|2WS)[0-9A-Z]+\b"),
-    "flash_chips": re.compile(
-        r"\b(?:S29[A-Z0-9]+|M29[A-Z0-9]+|MX29[A-Z0-9]+|AM29[A-Z0-9]+|MBM29[A-Z0-9]+|TC58[A-Z0-9]+)\b"
-    ),
-    "eeproms": re.compile(r"\b(?:C3EB[A-Z0-9]+|RFKFM[0-9A-Z]+|BR24[A-Z0-9]+|24LC[0-9A-Z]+|AT24C[0-9A-Z]+)\b"),
-    "manual_codes": re.compile(r"\bDSD[0-9]{7}[A-Z0-9]+\b"),
-    "p7501_markers": re.compile(r"\bP7501\b|\bTO JIGU\b"),
-}
+_TOKEN_PATTERNS: Final[Mapping[str, re.Pattern[str]]] = MappingProxyType(
+    {
+        "pcb_codes": re.compile(r"\b(?:VEP|REP)[0-9A-Z]{4,8}\b"),
+        "socs": re.compile(r"\bMN(?:2DS|103|2WS)[0-9A-Z]+\b"),
+        "flash_chips": re.compile(
+            r"\b(?:S29[A-Z0-9]+|M29[A-Z0-9]+|MX29[A-Z0-9]+|AM29[A-Z0-9]+|MBM29[A-Z0-9]+|TC58[A-Z0-9]+)\b"
+        ),
+        "eeproms": re.compile(r"\b(?:C3EB[A-Z0-9]+|RFKFM[0-9A-Z]+|BR24[A-Z0-9]+|24LC[0-9A-Z]+|AT24C[0-9A-Z]+)\b"),
+        "manual_codes": re.compile(r"\bDSD[0-9]{7}[A-Z0-9]+\b"),
+        "p7501_markers": re.compile(r"\bP7501\b|\bTO JIGU\b"),
+    }
+)
 
 
 def extract_specs_from_text(text: str) -> dict[str, list[str]]:

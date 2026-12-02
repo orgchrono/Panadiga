@@ -1,8 +1,9 @@
-"""Shared typed helpers for SSOT discovery & profile hydration scripts (`scripts/re/`)."""
+"""Shared typed helpers for SSOT discovery & profile hydration scripts (`scripts/reveng/`)."""
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import hashlib
 import json
 import math
@@ -12,6 +13,7 @@ import struct
 import subprocess
 import zipfile
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue
@@ -19,13 +21,15 @@ from scripts.panadiga_ops import ROOT
 
 PROFILES_DIR: Final[Path] = ROOT / "profiles"
 
-TIER_RANK: Final[dict[str, int]] = {
-    "community_unverified": 0,
-    "service_manual_only": 1,
-    "official_frm_verified": 2,
-    "physical_dump_verified": 3,
-    "bench_verified": 4,
-}
+TIER_RANK: Final[Mapping[str, int]] = MappingProxyType(
+    {
+        "community_unverified": 0,
+        "service_manual_only": 1,
+        "official_frm_verified": 2,
+        "physical_dump_verified": 3,
+        "bench_verified": 4,
+    }
+)
 
 _LOADER_RE: Final[re.Pattern[bytes]] = re.compile(rb"Loader ver([^\x00\[\r\n ]+)(?:\s*\[([^\]]+)\])?")
 

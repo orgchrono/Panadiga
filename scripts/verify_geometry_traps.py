@@ -13,6 +13,8 @@ import re
 import json
 from pathlib import Path
 import argparse
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Final, Sequence
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue
@@ -22,11 +24,13 @@ from scripts.pico_heartbeat_ops import emit_json_payload
 STALE_SA_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:SA0\.\.SA3|SA4\.\.SA133|SA38\.\.SA45|SA70\.\.SA77|SA254\.\.SA269)\b"
 )
-_MIB_MAP: Final[dict[str, int]] = {
-    "4MB": 0x0040_0000,
-    "8MB": 0x0080_0000,
-    "16MB": 0x0100_0000,
-}
+_MIB_MAP: Final[Mapping[str, int]] = MappingProxyType(
+    {
+        "4MB": 0x0040_0000,
+        "8MB": 0x0080_0000,
+        "16MB": 0x0100_0000,
+    }
+)
 
 
 def parse_hex_int(raw: object) -> int:

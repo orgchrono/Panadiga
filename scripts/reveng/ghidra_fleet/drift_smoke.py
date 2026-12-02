@@ -15,8 +15,8 @@ from types import SimpleNamespace
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, as_dict, as_list
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import PROFILES_DIR
-from scripts.re.ghidra_fleet.isa_resolver import (
+from scripts.reveng._discovery_common import PROFILES_DIR
+from scripts.reveng.ghidra_fleet.isa_resolver import (
     DEFAULT_SMOKE_FIXTURE,
     JAVA_DIR,
     TOOLS_GHIDRA,
@@ -27,7 +27,7 @@ from scripts.re.ghidra_fleet.isa_resolver import (
     is_executable_target,
     resolve_isa_metadata,
 )
-from scripts.re.ghidra_fleet.pyghidra_runner import (
+from scripts.reveng.ghidra_fleet.pyghidra_runner import (
     _is_mn103_clean,
     boot_pyghidra,
     run_java_trap_audit,
@@ -114,10 +114,16 @@ def run_ghidra_smoke(
     work = Path(tempfile.mkdtemp(prefix="panadiga_ghidra_smoke_"))
     proj_dir = work / "projects"
     proj_dir.mkdir(parents=True, exist_ok=True)
+    smoke_work_dir = work / "zero_undef_work"
+    smoke_work_dir.mkdir(parents=True, exist_ok=True)
     proj_name = "Panadiga_MN103S_Smoke"
     prog_path = "/mn103s_smoke_traps.bin"
     base_va = 0x5040_0000
+    prev_work_env = os.environ.get("PANADIGA_ZERO_UNDEF_WORK")
+    os.environ["PANADIGA_ZERO_UNDEF_WORK"] = str(smoke_work_dir)
     pyghidra, zero_undef, _exporter = boot_pyghidra(resolved_home)
+    prev_work_dir = getattr(zero_undef, "WORK_DIR", None)
+    setattr(zero_undef, "WORK_DIR", smoke_work_dir)
 
     try:
         proj = pyghidra.open_project(str(proj_dir), proj_name, create=True)
@@ -190,5 +196,11 @@ def run_ghidra_smoke(
             "java_audit": audit_row,
         }
     finally:
+        if prev_work_dir is not None:
+            setattr(zero_undef, "WORK_DIR", prev_work_dir)
+        if prev_work_env is None:
+            os.environ.pop("PANADIGA_ZERO_UNDEF_WORK", None)
+        else:
+            os.environ["PANADIGA_ZERO_UNDEF_WORK"] = prev_work_env
         shutil.rmtree(work, ignore_errors=True)
 

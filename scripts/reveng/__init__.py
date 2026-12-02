@@ -1,6 +1,6 @@
 """Reusable Matsushita MN103S / PANA_DVD.FRM static reverse-engineering toolkit."""
 
-from scripts.re.mn10300 import (
+from scripts.reveng.mn10300 import (
     InstructionRef,
     ImmediateLoadRef,
     decode_branch_call_refs,
@@ -8,7 +8,7 @@ from scripts.re.mn10300 import (
     find_fc_immediate_loads,
     find_pointer_xrefs,
 )
-from scripts.re.mn103_traps import (
+from scripts.reveng.mn103_traps import (
     DrvRevisionFingerprint,
     InstructionSpan,
     OverlapCollision,
@@ -19,7 +19,7 @@ from scripts.re.mn103_traps import (
     is_cfi_command_address,
     scan_code_pointer_tables,
 )
-from scripts.re.pana_frm import (
+from scripts.reveng.pana_frm import (
     DRV_UNLOCK_COMMAND,
     AtapiDispatchEntry,
     DrvCliEntry,
@@ -34,25 +34,32 @@ from scripts.re.pana_frm import (
     parse_drv_error_table,
     parse_sense_lut,
 )
+from collections.abc import Mapping
 from importlib import import_module
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Final
 
-from scripts.re._discovery_common import (
+from scripts.reveng._discovery_common import (
     infer_model_id_from_path,
     is_panasonic_frm_path,
     scan_embedded_filesystems,
 )
 
-_LAZY_MODULE_EXPORTS: dict[str, tuple[str, str]] = {
-    "decrypt_fleet": ("scripts.re.fleet_decryptor", "decrypt_fleet"),
-    "harvest_fleet_main_builds": ("scripts.re.fleet_main_builds", "harvest_fleet_main_builds"),
-    "harvest_frm_trains": ("scripts.re.frm_train_harvester", "harvest_frm_trains"),
-    "resolve_language_for_record": ("scripts.re.ghidra_fleet_orchestrator", "resolve_language_for_record"),
-}
+_LAZY_MODULE_EXPORTS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
+    {
+        "decrypt_fleet": ("scripts.reveng.fleet_decryptor", "decrypt_fleet"),
+        "harvest_fleet_main_builds": ("scripts.reveng.fleet_main_builds", "harvest_fleet_main_builds"),
+        "harvest_frm_trains": ("scripts.reveng.frm_train_harvester", "harvest_frm_trains"),
+        "resolve_language_for_record": (
+            "scripts.reveng.ghidra_fleet_orchestrator",
+            "resolve_language_for_record",
+        ),
+    }
+)
 
 
 def __getattr__(name: str) -> Any:
-    """Lazy-load CLI script entrypoints so `python -m scripts.re.<script>` triggers no `runpy` warning."""
+    """Lazy-load CLI script entrypoints so `python -m scripts.reveng.<script>` triggers no `runpy` warning."""
     target = _LAZY_MODULE_EXPORTS.get(name)
     if target is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

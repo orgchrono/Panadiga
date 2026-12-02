@@ -6,8 +6,8 @@ import argparse
 from pathlib import Path
 
 from scripts.panadiga_cli_bridge import as_list
-from scripts.re._discovery_common import PROFILES_DIR, emit_report
-from scripts.re.fleet_decrypt import (
+from scripts.reveng._discovery_common import PROFILES_DIR, emit_report
+from scripts.reveng.fleet_decrypt import (
     ARCHIVE_SUFFIXES,
     DEFAULT_INPUT_ROOT,
     RAW_BIN_HINTS,

@@ -21,7 +21,7 @@ from typing import Any, Final
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, as_dict, as_list
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import PROFILES_DIR, emit_report, iter_profile_entities
+from scripts.reveng._discovery_common import PROFILES_DIR, emit_report, iter_profile_entities
 
 TOOLS_GHIDRA: Final[Path] = ROOT / "tools" / "ghidra"
 JAVA_DIR: Final[Path] = TOOLS_GHIDRA / "java"

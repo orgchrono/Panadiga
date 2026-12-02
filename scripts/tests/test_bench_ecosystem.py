@@ -38,7 +38,7 @@ from scripts.bench.rsp_dump import (
     decode_mn103s_g_registers,
 )
 from scripts.bench.runner import main as bench_main, run_smoke_suite
-from scripts.re.pana_frm import (
+from scripts.reveng.pana_frm import (
     DRV_UNLOCK_COMMAND,
     classify_drv_cli_command,
     parse_drv_cli_table,

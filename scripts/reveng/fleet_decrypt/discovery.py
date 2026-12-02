@@ -16,7 +16,7 @@ from scripts.panadiga_cli_bridge import (
     run_panadiga_json,
 )
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import (
+from scripts.reveng._discovery_common import (
     detect_loader_banner,
     extract_frm_from_archive_or_sfx,
     is_panasonic_frm_path,
@@ -29,8 +29,8 @@ _FnT = TypeVar("_FnT", bound=Callable[..., object])
 
 
 def resolve_facade_hook(name: str, default: _FnT) -> _FnT:
-    """Resolve optional monkeypatched hook on `scripts.re.fleet_decryptor` when loaded."""
-    mod = sys.modules.get("scripts.re.fleet_decryptor")
+    """Resolve optional monkeypatched hook on `scripts.reveng.fleet_decryptor` when loaded."""
+    mod = sys.modules.get("scripts.reveng.fleet_decryptor")
     if mod is not None:
         candidate = getattr(mod, name, None)
         if callable(candidate):

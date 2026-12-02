@@ -1,4 +1,4 @@
-"""Tests for repo sanitization audit, dry-run sync, and read-only 6-wave commit planner."""
+"""Tests for repo sanitization audit, dry-run sync, and read-only atomic commit group planner."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from scripts.panadiga_ops import ROOT
 from scripts.repo_sanitize_and_sync import build_commit_plan, run_check, run_sync
 
 
-def test_commit_plan_maps_six_waves_isolates_excludes_and_never_mutates_git(tmp_path: Path) -> None:
+def test_commit_plan_maps_six_domain_groups_isolates_excludes_and_never_mutates_git(tmp_path: Path) -> None:
     sample_porcelain = [
         " M Cargo.toml",
         " M profiles/symbols/loader_ver061_toc48_main57/PROG061.json",
@@ -36,17 +36,17 @@ def test_commit_plan_maps_six_waves_isolates_excludes_and_never_mutates_git(tmp_
     assert plan["excluded_concurrent"] == ["crates/panadiga-core/src/re/sata_hdd_autoboot/mod.rs"]
     assert plan["unclassified"] == []
 
-    waves = as_list(plan["waves"])
-    assert len(waves) == 6
-    by_wave: dict[str, JsonDict] = {req_str(as_dict(entry), "wave"): as_dict(entry) for entry in waves}
-    assert "Cargo.toml" in as_list(by_wave["wave-1"]["files"])
-    assert "profiles/symbols/loader_ver061_toc48_main57/PROG061.json" in as_list(by_wave["wave-1"]["files"])
-    assert "crates/panadiga-bench/src/lib.rs" in as_list(by_wave["wave-2"]["files"])
-    assert "crates/panadiga-core/src/re/sata_hdd_autoboot/mod.rs" not in as_list(by_wave["wave-2"]["files"])
-    assert "crates/panadiga-mcp/src/tools/symbols.rs" in as_list(by_wave["wave-3"]["files"])
-    assert "apps/desktop/src/App.tsx" in as_list(by_wave["wave-4"]["files"])
-    assert "scripts/repo_sanitize_and_sync.py" in as_list(by_wave["wave-5"]["files"])
-    assert "AGENTS.md" in as_list(by_wave["wave-6"]["files"])
+    groups = as_list(plan["groups"])
+    assert len(groups) == 6
+    by_group: dict[str, JsonDict] = {req_str(as_dict(entry), "group"): as_dict(entry) for entry in groups}
+    assert "Cargo.toml" in as_list(by_group["contracts"]["files"])
+    assert "profiles/symbols/loader_ver061_toc48_main57/PROG061.json" in as_list(by_group["contracts"]["files"])
+    assert "crates/panadiga-bench/src/lib.rs" in as_list(by_group["core"]["files"])
+    assert "crates/panadiga-core/src/re/sata_hdd_autoboot/mod.rs" not in as_list(by_group["core"]["files"])
+    assert "crates/panadiga-mcp/src/tools/symbols.rs" in as_list(by_group["cli-mcp-rag"]["files"])
+    assert "apps/desktop/src/App.tsx" in as_list(by_group["desktop-fw"]["files"])
+    assert "scripts/repo_sanitize_and_sync.py" in as_list(by_group["scripts"]["files"])
+    assert "AGENTS.md" in as_list(by_group["docs"]["files"])
 
 
 def test_check_flags_prohibited_keystore_and_oversized_module(tmp_path: Path) -> None:

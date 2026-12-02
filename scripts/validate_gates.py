@@ -212,7 +212,7 @@ def _gate_ghidra_smoke(env: Mapping[str, str], *, capture_output: bool = False) 
         [
             py_exe,
             "-m",
-            "scripts.re.ghidra_fleet_orchestrator",
+            "scripts.reveng.ghidra_fleet_orchestrator",
             "--ghidra-smoke",
             "--ghidra-home",
             str(ghidra_home),
@@ -225,8 +225,16 @@ def _gate_ghidra_smoke(env: Mapping[str, str], *, capture_output: bool = False) 
         print_status("PASS", "PyGhidra MN103S synthetic Traps #1-#8 smoke + Java TrapAudit passed!", "32")
 
 
-def run_sequential_gates(env: Mapping[str, str], *, ghidra_smoke: bool = False) -> None:
+def run_sequential_gates(
+    env: Mapping[str, str],
+    *,
+    ghidra_smoke: bool = False,
+    clean_pico: bool = False,
+) -> None:
     """Execute all 9 Quality Gates (plus optional Ghidra smoke) sequentially."""
+    c11_gate: Callable[[Mapping[str, str]], None] = (
+        (lambda e: _gate_c11_host(e, clean_pico=True)) if clean_pico else _gate_c11_host
+    )
     gates: list[Callable[[Mapping[str, str]], None]] = [
         _gate_rust,
         _gate_typescript,
@@ -235,7 +243,7 @@ def run_sequential_gates(env: Mapping[str, str], *, ghidra_smoke: bool = False) 
         _gate_uxlint,
         _gate_playwright,
         _gate_ghidra,
-        _gate_c11_host,
+        c11_gate,
         _gate_python,
     ]
     if ghidra_smoke:
@@ -244,7 +252,13 @@ def run_sequential_gates(env: Mapping[str, str], *, ghidra_smoke: bool = False) 
         gate(env)
 
 
-def run_parallel_lanes(env: Mapping[str, str], max_jobs: int, *, ghidra_smoke: bool = False) -> None:
+def run_parallel_lanes(
+    env: Mapping[str, str],
+    max_jobs: int,
+    *,
+    ghidra_smoke: bool = False,
+    clean_pico: bool = False,
+) -> None:
     """Execute all 9 Quality Gates via staged zero-starvation DAG without MSVC or SSOT stalls."""
     rust_lane_label = "1/9 Rust Workspace"
     vitest_lane_label = "3/9 Vitest Unit Suite"
@@ -252,12 +266,17 @@ def run_parallel_lanes(env: Mapping[str, str], max_jobs: int, *, ghidra_smoke: b
     ghidra_lane_label = "7/9 SSOT + Ghidra Native Export"
     pytest_lane_label = "9b/9 Python Compile + Pytest"
     rust_env: Mapping[str, str] = {**env, "CARGO_BUILD_JOBS": str(max(2, (os.cpu_count() or 4) - 1))}
+    c11_lane: Callable[[Mapping[str, str]], None] = (
+        (lambda e: _gate_c11_host(load_msvc_env(e), capture_output=True, clean_pico=True))
+        if clean_pico
+        else (lambda e: _gate_c11_host(load_msvc_env(e), capture_output=True))
+    )
     initial_list: list[tuple[str, Callable[[Mapping[str, str]], None]]] = [
         (rust_lane_label, lambda _e: _gate_rust(rust_env, capture_output=True)),
         ("2/9 Oxlint + TypeScript", lambda e: _gate_typescript(e, capture_output=True)),
         ("4/9 Copy/Paste (jscpd 0%)", lambda e: _gate_jscpd(e, capture_output=True)),
         ("5/9 UI/UX State Lint", lambda e: _gate_uxlint(e, capture_output=True)),
-        ("8/9 C11 Firmware Host Tests", lambda e: _gate_c11_host(load_msvc_env(e), capture_output=True)),
+        ("8/9 C11 Firmware Host Tests", c11_lane),
         ("9a/9 Python Mypy Strict", lambda e: _gate_python_mypy(e, capture_output=True)),
     ]
     if ghidra_smoke:

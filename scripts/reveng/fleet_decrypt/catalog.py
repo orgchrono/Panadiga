@@ -10,20 +10,20 @@ from pathlib import Path
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, as_dict, as_list
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import (
+from scripts.reveng._discovery_common import (
     PROFILES_DIR,
     build_model_lookup_from_profiles,
     infer_model_id_from_path,
     slugify_identifier,
 )
-from scripts.re.fleet_decrypt.discovery import (
+from scripts.reveng.fleet_decrypt.discovery import (
     DecryptedArtifact,
     _classify_raw_bin,
     discover_inputs,
     repo_relative_str,
     resolve_facade_hook,
 )
-from scripts.re.fleet_decrypt.unpacker import decrypt_frm_container
+from scripts.reveng.fleet_decrypt.unpacker import decrypt_frm_container
 
 def _safe_token(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("_") or "item"

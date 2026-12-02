@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import stat
+from collections.abc import Callable
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -15,6 +19,12 @@ from scripts.build_cache.steps import (
 from scripts.build_lanes.concurrency import flush_output, run_concurrent_tasks
 from scripts.build_lanes.desktop import sync_firmware_bins_to_dist
 from scripts.panadiga_ops import ROOT, load_msvc_env, locate_panadiga_binary, print_banner, print_status, run_step
+
+
+def _clear_readonly_and_retry(func: Callable[[str], object], path: str, _exc: BaseException) -> None:
+    """Clear Windows read-only attributes (e.g., git packfiles in picotool-src) before retrying deletion."""
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
 
 
 def prepare_pico_env(base_env: Mapping[str, str]) -> dict[str, str]:
@@ -33,9 +43,13 @@ def _build_single_pico_board(
     fw_dir: Path,
     build_root: Path,
     pico_env: Mapping[str, str],
+    *,
+    clean: bool = False,
 ) -> tuple[str, Path, str]:
     """Configure and compile one Pico board target cleanly out-of-tree."""
     bdir = build_root / board
+    if clean and bdir.exists():
+        shutil.rmtree(bdir, onexc=_clear_readonly_and_retry)
     cmake_cmd = [
         "cmake",
         "-S",
@@ -70,14 +84,18 @@ def _build_single_pico_board(
     return board, built_uf2, f"{log_a}{log_b}"
 
 
-def compile_pico_boards_parallel(pico_env: Mapping[str, str]) -> tuple[Path, Path]:
+def compile_pico_boards_parallel(
+    pico_env: Mapping[str, str],
+    *,
+    clean: bool = False,
+) -> tuple[Path, Path]:
     """Build RP2040 and RP2350 CMake/Ninja targets simultaneously."""
     fw_dir = ROOT / "firmware" / "picofw"
     build_root = ROOT / "target" / "pico-build"
     results = run_concurrent_tasks(
         [
-            ("pico", lambda: _build_single_pico_board("pico", fw_dir, build_root, pico_env)),
-            ("pico2", lambda: _build_single_pico_board("pico2", fw_dir, build_root, pico_env)),
+            ("pico", lambda: _build_single_pico_board("pico", fw_dir, build_root, pico_env, clean=clean)),
+            ("pico2", lambda: _build_single_pico_board("pico2", fw_dir, build_root, pico_env, clean=clean)),
         ]
     )
     rp2040_uf2 = Path(results["pico"][1])
@@ -157,7 +175,7 @@ def build_pico(
         print_status("CACHE", "Pico firmware UF2 cache hit (firmware_bins unchanged).", "36")
         return True
 
-    rp2040_uf2, rp2350_uf2 = compile_pico_boards_parallel(pico_env)
+    rp2040_uf2, rp2350_uf2 = compile_pico_boards_parallel(pico_env, clean=not use_cache)
     merge_and_sync_pico_uf2(
         rp2040_uf2,
         rp2350_uf2,

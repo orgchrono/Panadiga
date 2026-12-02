@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 from pathlib import Path
+from types import MappingProxyType
+from typing import Final
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, as_dict, as_list
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import PROFILES_DIR
-from scripts.re.ghidra_fleet.isa_resolver import (
+from scripts.reveng._discovery_common import PROFILES_DIR
+from scripts.reveng.ghidra_fleet.isa_resolver import (
     SUBSYSTEM_TOKENS,
     build_ssot_isa_map,
     is_executable_target,
     resolve_isa_metadata,
 )
-from scripts.re.ghidra_fleet.pyghidra_runner import _is_mn103_clean
+from scripts.reveng.ghidra_fleet.pyghidra_runner import _is_mn103_clean
 
 def _write_split_bundle(base_path: Path, chunks: list[str], max_bytes: int = 4_800_000) -> list[Path]:
     base_path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +136,9 @@ def _build_st20_summary(non_exec_entries: list[JsonDict]) -> JsonDict:
     }
 
 
-_SHARD_SORT_ORDER: dict[str, int] = {"core": 0, "small": 1, "main_a": 2, "main_b": 3, "main_c": 4}
+_SHARD_SORT_ORDER: Final[Mapping[str, int]] = MappingProxyType(
+    {"core": 0, "small": 1, "main_a": 2, "main_b": 3, "main_c": 4}
+)
 
 
 def assemble_bundles(

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Final
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, run_panadiga_json
-from scripts.re._discovery_common import (
+from scripts.reveng._discovery_common import (
     build_common_discovery_parser,
     detect_loader_banner,
     emit_report,
@@ -21,11 +21,11 @@ _MIN_MIRROR_BLOCK: Final[int] = 0x1_0000
 
 
 def detect_16bit_byteswap(data: bytes) -> bool:
-    """Detect byte-swapped 16-bit NOR dumps (`EXTRHEAD` -> `XERTDAEH` or `Loader ver` -> `oLdarev er`)."""
+    """Detect byte-swapped 16-bit NOR dumps (`EXTRHEAD` -> `XERTEHDA` or `Loader ver` -> `oLdarev re`)."""
     has_normal = b"EXTRHEAD" in data or b"Loader ver" in data
     if has_normal:
         return False
-    return b"XERTDAEH" in data or b"oLdarev er" in data
+    return b"XERTEHDA" in data or b"oLdarev re" in data
 
 
 def detect_address_pin_mirroring(data: bytes) -> int | None:
@@ -33,7 +33,7 @@ def detect_address_pin_mirroring(data: bytes) -> int | None:
     n = len(data)
     if n < _MIN_MIRROR_BLOCK * 2 or (n & (n - 1)) != 0:
         return None
-    if data.count(0xFF) == n:
+    if data.count(0xFF) * 100 >= n * 99 or data.count(0x00) * 100 >= n * 99:
         return None
     block = _MIN_MIRROR_BLOCK
     while block <= n // 2:
@@ -122,7 +122,12 @@ def analyze_nor_bytes(data: bytes, *, model_id: str, source_ref: str = "<memory>
     digest = sha256_bytes(data)
     banner, version, loader_date, banner_off = detect_loader_banner(data, 0x4_0000)
 
-    is_all_ff = size_bytes > 0 and data.count(0xFF) == size_bytes
+    ff_count = data.count(0xFF)
+    zero_count = data.count(0x00)
+    is_all_ff = size_bytes > 0 and ff_count == size_bytes
+    is_mostly_blank = size_bytes > 0 and (
+        ff_count * 100 >= size_bytes * 99 or zero_count * 100 >= size_bytes * 99
+    )
     byte_swapped_16bit = detect_16bit_byteswap(data)
     mirrored_block_size = detect_address_pin_mirroring(data)
 
@@ -131,6 +136,8 @@ def analyze_nor_bytes(data: bytes, *, model_id: str, source_ref: str = "<memory>
         integrity_warnings.append(f"invalid_nor_size:{size_bytes}")
     if is_all_ff:
         integrity_warnings.append("all_ff_blank_dump")
+    elif is_mostly_blank:
+        integrity_warnings.append("mostly_blank_ff_or_00_dump")
     if byte_swapped_16bit:
         integrity_warnings.append("16bit_byteswap_detected")
     if mirrored_block_size is not None:
@@ -153,17 +160,25 @@ def analyze_nor_bytes(data: bytes, *, model_id: str, source_ref: str = "<memory>
         pos = hit + 8
 
     bgo_sectors: list[int] = []
-    eemul_1284: list[JsonValue] = []
-    eemul_f1: list[JsonValue] = []
+    eemul_1284_set: set[int] = set()
+    eemul_f1_set: set[int] = set()
     ipl_end = min(size_bytes, 0x4_0000)
     for off in range(0, max(0, size_bytes - 8), 0x1_0000):
         tag_u16 = struct.unpack_from("<H", data, off)[0]
         if tag_u16 == 0xF101 or (0xF201 <= tag_u16 <= 0xF2FF):
             bgo_sectors.append(off)
         if data[off + 4 : off + 8] == b"1284" or data[off : off + 4] == b"\x00\x00\xF0\x0F":
-            eemul_1284.append(f"0x{off:06X}")
+            eemul_1284_set.add(off)
         if off >= ipl_end and data[off + 5] == 0xF1:
-            eemul_f1.append(f"0x{off:06X}")
+            eemul_f1_set.add(off)
+    top64k_start = max(ipl_end, size_bytes - 0x1_0000)
+    for off in range(top64k_start, max(0, size_bytes - 8), 0x2000):
+        if data[off + 4 : off + 8] == b"1284" or data[off : off + 4] == b"\x00\x00\xF0\x0F":
+            eemul_1284_set.add(off)
+        if data[off + 5] == 0xF1 and (off % 0x1_0000 == 0 or data[off : off + 5] != b"\xFF\xFF\xFF\xFF\xFF"):
+            eemul_f1_set.add(off)
+    eemul_1284: list[JsonValue] = [f"0x{off:06X}" for off in sorted(eemul_1284_set)]
+    eemul_f1: list[JsonValue] = [f"0x{off:06X}" for off in sorted(eemul_f1_set)]
 
     eemul_generations = detect_eemul_generations(data)
     intake_blocked = bool(integrity_warnings)

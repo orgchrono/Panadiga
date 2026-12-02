@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+from types import MappingProxyType
 from typing import Callable, Final, Mapping, Sequence
 
 from scripts.bootstrap_deps import ensure_selection_dependencies
@@ -83,18 +84,18 @@ def run_build_pipeline(
             print_status("INFO", f"{exc} Skipping Android APK.", "33")
             summary.append(("Android APK", "SKIP", 0.0))
 
-    # Wave 1: Parallel independent build & preparation tasks.
-    wave1_tasks: list[tuple[str, Callable[[], object]]] = []
-    wave1_t0 = time.monotonic()
+    # Stage 1: Parallel independent build & preparation tasks.
+    prep_tasks: list[tuple[str, Callable[[], object]]] = []
+    prep_t0 = time.monotonic()
     if need_desktop_frontend:
-        wave1_tasks.append(
+        prep_tasks.append(
             (
                 "frontend",
                 lambda: build_frontend(env, use_cache=selection.use_cache, capture_output=True),
             )
         )
     if run_android:
-        wave1_tasks.append(
+        prep_tasks.append(
             (
                 "frontend_android",
                 lambda: build_frontend(
@@ -106,20 +107,20 @@ def run_build_pipeline(
             )
         )
     if run_pico and not pico_cached:
-        wave1_tasks.append(("pico_boards", lambda: compile_pico_boards_parallel(pico_env)))
+        prep_tasks.append(("pico_boards", lambda: compile_pico_boards_parallel(pico_env, clean=not selection.use_cache)))
     if run_android:
-        wave1_tasks.append(("android_prep", lambda: install_android_rust_target(env)))
+        prep_tasks.append(("android_prep", lambda: install_android_rust_target(env)))
 
-    if wave1_tasks:
-        w1 = run_concurrent_tasks(wave1_tasks)
-        w1_dt = time.monotonic() - wave1_t0
-        if "frontend" in w1:
-            fe_hit = bool(w1["frontend"])
-            summary.append(("Frontend Vite UI", "CACHE HIT" if fe_hit else "BUILT", w1_dt))
-        if "frontend_android" in w1:
-            fa_hit = bool(w1["frontend_android"])
-            summary.append(("Frontend Android UI", "CACHE HIT" if fa_hit else "BUILT", w1_dt))
-        pico_res = w1.get("pico_boards")
+    if prep_tasks:
+        prep_res = run_concurrent_tasks(prep_tasks)
+        prep_dt = time.monotonic() - prep_t0
+        if "frontend" in prep_res:
+            fe_hit = bool(prep_res["frontend"])
+            summary.append(("Frontend Vite UI", "CACHE HIT" if fe_hit else "BUILT", prep_dt))
+        if "frontend_android" in prep_res:
+            fa_hit = bool(prep_res["frontend_android"])
+            summary.append(("Frontend Android UI", "CACHE HIT" if fa_hit else "BUILT", prep_dt))
+        pico_res = prep_res.get("pico_boards")
         if isinstance(pico_res, tuple) and len(pico_res) == 2:
             rp2040_uf2, rp2350_uf2 = pico_res
             merge_and_sync_pico_uf2(
@@ -130,17 +131,17 @@ def run_build_pipeline(
                 pico_outputs,
                 prefer_release_merge=True,
             )
-            summary.append(("Pico UF2 Dual+Merge", "BUILT", time.monotonic() - wave1_t0))
+            summary.append(("Pico UF2 Dual+Merge", "BUILT", time.monotonic() - prep_t0))
 
-    # Wave 2: Parallel 9-gate CI validation (after UF2/frontend sync, before heavy release/APK).
+    # Stage 2: Parallel 9-gate CI validation (after UF2/frontend sync, before heavy release/APK).
     if selection.ci:
         ci_dt = run_validation(env)
         gh_digest, gh_outs = ghidra_digest_and_outputs(ROOT)
         record_step_cache(ROOT, "ghidra", gh_digest, gh_outs)
         summary.append(("CI 9 Quality Gates", "PASS", ci_dt))
 
-    # Wave 3: Compile Desktop Release (CLI+GUI unified Cargo DAG) and Android APK in parallel!
-    wave3_tasks: list[tuple[str, Callable[[], tuple[str, Path, float]]]] = []
+    # Stage 3: Compile Desktop Release (CLI+GUI unified Cargo DAG) and Android APK in parallel.
+    package_tasks: list[tuple[str, Callable[[], tuple[str, Path, float]]]] = []
     both_native = selection.desktop and run_android
 
     def _run_desktop_lane() -> tuple[str, Path, float]:
@@ -165,15 +166,15 @@ def run_build_pipeline(
         return ("Android ARM64 APK", out, time.monotonic() - dt0)
 
     if selection.desktop:
-        wave3_tasks.append(("desktop", _run_desktop_lane))
+        package_tasks.append(("desktop", _run_desktop_lane))
     if run_android:
-        wave3_tasks.append(("android", _run_android_lane))
+        package_tasks.append(("android", _run_android_lane))
 
-    if wave3_tasks:
-        w3 = run_concurrent_tasks(wave3_tasks)
+    if package_tasks:
+        pkg_res = run_concurrent_tasks(package_tasks)
         for key in ("desktop", "android"):
-            if key in w3:
-                lbl, _, lane_dt = w3[key]
+            if key in pkg_res:
+                lbl, _, lane_dt = pkg_res[key]
                 summary.append((lbl, "BUILT", lane_dt))
 
     total_dt = time.monotonic() - total_start
@@ -186,23 +187,25 @@ def run_build_pipeline(
     return summary
 
 
-_ALIASES: Final[dict[str, tuple[str, ...]]] = {
-    "tui": ("--tui",),
-    "all": ("--all",),
-    "all-ci": ("--all", "--ci"),
-    "ci": ("--ci",),
-    "desktop": ("--desktop",),
-    "frontend": ("--frontend",),
-    "pico": ("--pico",),
-    "android": ("--android",),
-    "run": ("--run",),
-    "rebuild": ("--rebuild-run",),
-    "cache": ("--cache-status",),
-    "clean-cache": ("--clean-cache",),
-    "clean-all": ("--clean-all-caches",),
-    "help": ("--help",),
-    "cli": ("--cli",),
-}
+_ALIASES: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
+    {
+        "tui": ("--tui",),
+        "all": ("--all",),
+        "all-ci": ("--all", "--ci"),
+        "ci": ("--ci",),
+        "desktop": ("--desktop",),
+        "frontend": ("--frontend",),
+        "pico": ("--pico",),
+        "android": ("--android",),
+        "run": ("--run",),
+        "rebuild": ("--rebuild-run",),
+        "cache": ("--cache-status",),
+        "clean-cache": ("--clean-cache",),
+        "clean-all": ("--clean-all-caches",),
+        "help": ("--help",),
+        "cli": ("--cli",),
+    }
+)
 
 
 def normalize_argv(argv: Sequence[str]) -> list[str]:

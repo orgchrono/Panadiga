@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Final, Literal, TypedDict
 
 EvidenceTier = Literal[
@@ -249,6 +251,10 @@ FORBIDDEN_BENCH_TOKENS: Final[tuple[str, ...]] = (
     "WRITEMEM",
     "PATCH",
     "UNLOCK",
+    "NORUNLOCK:",
+    "FORMAT",
+    "JUMP:",
+    "PANAMON_TXN:",
     "JEDEC",
     "POKE",
     "WMEM",
@@ -260,34 +266,38 @@ FORBIDDEN_BENCH_TOKENS: Final[tuple[str, ...]] = (
     "DC0F0000",
 )
 
-SSOT_CONTRACT_HASH_STR: Final[str] = "8B6162D3"
+SSOT_CONTRACT_HASH_STR: Final[str] = "2D7E4043"
 
-PICOFW_WIRE_TAGS: Final[dict[str, str]] = {
-    "RES": "@PICO_RES",
-    "EVT": "@PICO_EVT",
-    "FRAME": "@PICO_FRAME",
-    "IDENT": "@PICO_IDENT",
-    "SURG": "@PICO_SURG",
-    "BOOT_CLASS": "@PICO_BOOT_CLASS",
-    "DIAG_DEEP": "@PICO_DIAG_DEEP",
-    "TBUS_AUDIT": "@PICO_TBUS_AUDIT",
-    "HOTPLUG": "@PICO_HOTPLUG",
-    "LIVE_MAP": "@PICO_LIVE_MAP",
-    "GPS_ENV": "@PICO_GPS_ENV",
-    "ROUTE": "@PICO_ROUTE",
-    "XRAY": "@PICO_XRAY",
-    "PROG": "@PICO_PROG",
-    "CHUNK": "@PICO_CHUNK",
-    "BGO_SEC": "@PICO_BGO_SEC",
-}
+PICOFW_WIRE_TAGS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "RES": "@PICO_RES",
+        "EVT": "@PICO_EVT",
+        "FRAME": "@PICO_FRAME",
+        "IDENT": "@PICO_IDENT",
+        "SURG": "@PICO_SURG",
+        "BOOT_CLASS": "@PICO_BOOT_CLASS",
+        "DIAG_DEEP": "@PICO_DIAG_DEEP",
+        "TBUS_AUDIT": "@PICO_TBUS_AUDIT",
+        "HOTPLUG": "@PICO_HOTPLUG",
+        "LIVE_MAP": "@PICO_LIVE_MAP",
+        "GPS_ENV": "@PICO_GPS_ENV",
+        "ROUTE": "@PICO_ROUTE",
+        "XRAY": "@PICO_XRAY",
+        "PROG": "@PICO_PROG",
+        "CHUNK": "@PICO_CHUNK",
+        "BGO_SEC": "@PICO_BGO_SEC",
+    }
+)
 
-PICOFW_RES_CODES: Final[dict[str, str]] = {
-    "OK": "0",
-    "EINVAL": "EINVAL",
-    "E05": "E05",
-    "EOFFLINE": "EOFFLINE",
-    "ETIMEOUT": "ETIMEOUT",
-    "EDROPOUT": "EDROPOUT",
-    "EBUS_POLICY": "EBUS_POLICY",
-    "EFAULT_LATCHED": "EFaultLatched",
-}
+PICOFW_RES_CODES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "OK": "0",
+        "EINVAL": "EINVAL",
+        "E05": "E05",
+        "EOFFLINE": "EOFFLINE",
+        "ETIMEOUT": "ETIMEOUT",
+        "EDROPOUT": "EDROPOUT",
+        "EBUS_POLICY": "EBUS_POLICY",
+        "EFAULT_LATCHED": "EFaultLatched",
+    }
+)

@@ -1,4 +1,4 @@
-# Panadiga Reverse Engineering & Discovery Automation (`scripts/re/`)
+# Panadiga Reverse Engineering & Discovery Automation (`scripts/reveng/`)
 
 > 🌐 **Portal Bilíngue / Bilingual Guide (PT-BR & EN-US)**  
 > [Índice da Documentação](../../docs/INDEX.md) · [Arquitetura Geral (`panadiga-core`)](../../docs/pt-BR/ARQUITETURA_E_BLUEPRINT_DE_ENGENHARIA.md) · [Dossiê `PANA_DVD.FRM`](../../docs/pt-BR/DOSSIE_CRIPTOGRAFIA_E_FIRMWARE_PANA_DVD.md) · [Compêndio Comunitário](../../docs/pt-BR/COMPENDIO_GLOBAL_COMUNIDADE_FIRMWARE_E_HARDWARE_DIGA.md)
@@ -28,7 +28,7 @@ flowchart LR
 
 Panadiga unifica em **Rust puro (`crates/panadiga-core`)** — sem dependências externas de runtime e com `#![deny(unsafe_code)]` — os protocolos das ferramentas irmãs comunitárias (**`WeebDataHoarder/pana-fw`** em Go e **`theubusu/unixtract`** em Rust) com o ecossistema legado Panasonic DIGA (`DMR-EH55`, `EH49..69`, `ES35V`, `EZ485V`, `XW`, `BS`, `BW`, `BWT`, `DMP/DP`):
 
-| Capacidade / Formato | `WeebDataHoarder/pana-fw` (Go) | `theubusu/unixtract` (Rust) | **Panadiga Universal Engine (`panadiga-core` + `scripts/re/`)** |
+| Capacidade / Formato | `WeebDataHoarder/pana-fw` (Go) | `theubusu/unixtract` (Rust) | **Panadiga Universal Engine (`panadiga-core` + `scripts/reveng/`)** |
 | :--- | :--- | :--- | :--- |
 | **Legado DVD-R (`48B` / `64B` Feistel TOC, `12` chaves `DF72..`)** | Parcial (Feistel + `findKeySlow`) | Extração | **Full Unpack & Lossless Repack** (`LegacyDvd48B`, `LegacyDvd64B`, `panadiga frm pack/repack`) |
 | **Factory SD & Unbrick (`SdPlain48B`, `SdPlain64B`, `DIGADIAG.FRM`)** | Não | Parcial | **Full Unpack, Compose, Retarget `BGO` & Repack** (`SDDIAG ver0.61/ver0.63+`) |
@@ -41,7 +41,7 @@ Panadiga unifica em **Rust puro (`crates/panadiga-core`)** — sem dependências
 
 ---
 
-## 3. Ferramentas & Módulos em `scripts/re/`
+## 3. Ferramentas & Módulos em `scripts/reveng/`
 
 | Script / Módulo | Função Principal (PT-BR / EN-US) |
 | :--- | :--- |
@@ -81,27 +81,27 @@ cargo run -p panadiga-cli -- re bench-runtime \
   --input firmware_and_images/PANA_DVD.FRM --out-dir tmp/bench_plan --model DMR-EH55 --json -
 ```
 
-### Automação Python (`scripts/re/` & `validate.py`)
+### Automação Python (`scripts/reveng/` & `validate.py`)
 
 ```bash
 # 1. Decriptar, fatiar kernels e extrair ELFs user-space UniPhier (`USER_ELF`):
-python -m scripts.re.fleet_decryptor \
+python -m scripts.reveng.fleet_decryptor \
   --input firmware_and_images --out-dir tmp/decrypted_fleet --split-main --extract-rootfs-elfs --json tmp/fleet_report.json
 
 # 2. Reprocessar apenas os contêineres bloqueados (`PANAEUSB.FRM`) após adicionar nova chave em `keys.local.ukf`:
-python -m scripts.re.fleet_decryptor \
+python -m scripts.reveng.fleet_decryptor \
   --retry-locked tmp/decrypted_fleet/fleet_decrypted_catalog.json --out-dir tmp/decrypted_fleet --json -
 
 # 3. Verificar novos binários inéditos em relação a `fleet_verify.json` (< 1s, sem JVM):
-python -m scripts.re.ghidra_fleet_orchestrator \
+python -m scripts.reveng.ghidra_fleet_orchestrator \
   --catalog tmp/decrypted_fleet/fleet_decrypted_catalog.json --check-drift --json -
 
 # 4. Catalogar trens de firmware e detectar contêineres novos para onboarding:
-python -m scripts.re.frm_train_harvester \
+python -m scripts.reveng.frm_train_harvester \
   --frm firmware_and_images/dmr-xw_bd_series/bs850_bs750_xs350eg/PANA_DVD.FRM --unpack-missing --json -
 
 # 5. Analisar catálogo decriptado no Ghidra Headless (ISA via SSOT `ghidra_language_id` + preflight `*.ldefs` XML):
-python -m scripts.re.ghidra_fleet_orchestrator \
+python -m scripts.reveng.ghidra_fleet_orchestrator \
   --catalog tmp/decrypted_fleet/fleet_decrypted_catalog.json \
   --out-c-dir tmp/pseudocode_full --shard small --workers 6 --java-audit --assemble
 

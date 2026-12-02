@@ -10,36 +10,24 @@ if __package__ in (None, ""):
     sys.path = [os.path.dirname(_here_val), *(p for p in sys.path if os.path.abspath(p or ".") != _here_val)]
 
 import argparse
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Sequence
 import json
 from pathlib import Path
 import re
 import subprocess
 from typing import Final
 
-PROD_PANIC_MACRO_ALLOWLIST: Final[frozenset[str]] = frozenset(
-    {
-        "crates/panadiga-core/src/ssot/pico_header/tables_gen.rs",
-        "crates/panadiga-core/src/ssot/spec/commands.rs",
-        "crates/panadiga-core/src/ssot/spec/hardware.rs",
-    }
+from scripts.ipc_wire_parity import (
+    IPC_WIRE_CONTRACTS as IPC_WIRE_CONTRACTS,
+    check_ipc_wire_contract_parity as check_ipc_wire_contract_parity,
 )
-
-PROD_EXPECT_ALLOWLIST: Final[frozenset[str]] = frozenset(
-    {
-        "apps/desktop/src-tauri/src/lib.rs",
-        "crates/panadiga-core/src/ssot/digaos_header/device_catalog_render.rs",
-        "crates/panadiga-core/src/ssot/digaos_header/header_gen.rs",
-        "crates/panadiga-core/src/ssot/digaos_header/header_sections.rs",
-        "crates/panadiga-core/src/ssot/digaos_header/tables_ts_gen.rs",
-        "crates/panadiga-core/src/ssot/pico_header/header_gen.rs",
-        "crates/panadiga-core/src/ssot/pico_header/spec_tables.rs",
-        "crates/panadiga-core/src/ssot/pico_header/tables_gen.rs",
-        "crates/panadiga-core/src/ssot/spec/catalog.rs",
-        "crates/panadiga-ir/src/macros.rs",
-        "crates/panadiga-profiles/src/schema.rs",
-        "crates/panadiga-rag/src/guardrails.rs",
-    }
+from scripts.validate_fp_rust import (
+    PROD_EXPECT_ALLOWLIST as PROD_EXPECT_ALLOWLIST,
+    PROD_PANIC_MACRO_ALLOWLIST as PROD_PANIC_MACRO_ALLOWLIST,
+    check_prod_rust_zero_expect as check_prod_rust_zero_expect,
+    check_prod_rust_zero_panic_macros as check_prod_rust_zero_panic_macros,
+    check_prod_rust_zero_todo_unimplemented as check_prod_rust_zero_todo_unimplemented,
+    check_prod_rust_zero_unwrap as check_prod_rust_zero_unwrap,
 )
 
 FORBID_UNSAFE_CRATE_FILES: Final[tuple[str, ...]] = (
@@ -87,12 +75,6 @@ REQUIRED_GOVERNANCE_FILES: Final[tuple[str, ...]] = (
     "THIRD_PARTY_LICENSES.md",
 )
 
-_CFG_TEST_RE: Final[re.Pattern[str]] = re.compile(r"^\s*#\[cfg\(test\)\]")
-_UNWRAP_RE: Final[re.Pattern[str]] = re.compile(r"\.unwrap\s*\(")
-_EXPECT_RE: Final[re.Pattern[str]] = re.compile(r"\.expect\s*\(")
-_PANIC_MACRO_RE: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:pan" + r"ic!|to" + r"do!|unimplem" + r"ented!)\s*\("
-)
 _TS_CLASS_RE: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+[A-Za-z_]\w*"
 )
@@ -103,61 +85,6 @@ _PY_UNSAFE_RE: Final[re.Pattern[str]] = re.compile(
     + r"ds?\s*\(|\bshel"
     + r"l\s*=\s*True\b"
 )
-
-
-def _iter_prod_rust_code_lines(root: Path) -> Iterator[tuple[str, int, str]]:
-    search_roots = [*sorted((root / "crates").glob("*/src")), root / "apps" / "desktop" / "src-tauri" / "src"]
-    rs_files = sorted(p for base in search_roots if base.is_dir() for p in base.rglob("*.rs"))
-    for path in rs_files:
-        rel = path.relative_to(root).as_posix()
-        if "/tests/" in rel or path.name.endswith("tests.rs") or "test_" in path.name:
-            continue
-        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        for line_no, raw_line in enumerate(lines, 1):
-            if _CFG_TEST_RE.match(raw_line):
-                break
-            code = raw_line.split("//", 1)[0]
-            if code.strip():
-                yield rel, line_no, code
-
-
-def _scan_prod_rust(
-    root: Path,
-    matcher: Callable[[str], bool],
-    label: str,
-    allowlist: frozenset[str] = frozenset(),
-) -> tuple[str, ...]:
-    hits = [
-        f"{rel}:{line_no}: {label}: {code.strip()}"
-        for rel, line_no, code in _iter_prod_rust_code_lines(root)
-        if rel not in allowlist and matcher(code)
-    ]
-    return tuple(hits)
-
-
-def check_prod_rust_zero_unwrap(root: Path) -> tuple[str, ...]:
-    """Fail if any production Rust source outside tests contains `.unwrap()`."""
-    return _scan_prod_rust(root, lambda code: _UNWRAP_RE.search(code) is not None, "forbidden .unwrap()")
-
-
-def check_prod_rust_zero_expect(root: Path) -> tuple[str, ...]:
-    """Fail if production Rust code outside SSOT/schema/CLI bootstrap uses `.expect()`."""
-    return _scan_prod_rust(
-        root,
-        lambda code: _EXPECT_RE.search(code) is not None,
-        "forbidden .expect()",
-        allowlist=PROD_EXPECT_ALLOWLIST,
-    )
-
-
-def check_prod_rust_zero_panic_macros(root: Path) -> tuple[str, ...]:
-    """Fail if production Rust code outside SSOT compile-time generators uses panic/todo/unimplemented."""
-    return _scan_prod_rust(
-        root,
-        lambda code: _PANIC_MACRO_RE.search(code) is not None,
-        "forbidden panic/todo/unimplemented macro",
-        allowlist=PROD_PANIC_MACRO_ALLOWLIST,
-    )
 
 
 def _check_attr_group(root: Path, paths: Sequence[str], attr: str) -> list[str]:
@@ -232,20 +159,21 @@ def check_ts_no_oop_classes(root: Path) -> tuple[str, ...]:
 
 
 def check_python_no_unsafe_exec(root: Path) -> tuple[str, ...]:
-    """Disallow unsafe dynamic execution/deserialization or shell subprocess mode in scripts/."""
-    scripts_dir = root / "scripts"
-    if not scripts_dir.is_dir():
-        return ()
+    """Disallow unsafe dynamic execution/deserialization or shell subprocess mode in scripts/ and tools/."""
     violations: list[str] = []
-    for path in sorted(scripts_dir.rglob("*.py")):
-        rel_parts = path.relative_to(scripts_dir).parts
-        if "tests" in rel_parts or "__pycache__" in rel_parts:
+    for folder_name in ("scripts", "tools"):
+        base_dir = root / folder_name
+        if not base_dir.is_dir():
             continue
-        rel = path.relative_to(root).as_posix()
-        for line_no, raw_line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
-            code = raw_line.split("#", 1)[0]
-            if _PY_UNSAFE_RE.search(code):
-                violations.append(f"{rel}:{line_no}: forbidden unsafe Python construct")
+        for path in sorted(base_dir.rglob("*.py")):
+            rel_parts = path.relative_to(base_dir).parts
+            if "tests" in rel_parts or "__pycache__" in rel_parts:
+                continue
+            rel = path.relative_to(root).as_posix()
+            for line_no, raw_line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                code = raw_line.split("#", 1)[0]
+                if _PY_UNSAFE_RE.search(code):
+                    violations.append(f"{rel}:{line_no}: forbidden unsafe Python construct")
     return tuple(violations)
 
 
@@ -264,11 +192,23 @@ def run_ssot_and_fp_audit(root: Path) -> dict[str, tuple[str, ...]]:
         "prod_rust_zero_unwrap": check_prod_rust_zero_unwrap(root),
         "prod_rust_zero_expect": check_prod_rust_zero_expect(root),
         "prod_rust_zero_panic_macros": check_prod_rust_zero_panic_macros(root),
+        "prod_rust_zero_todo_unimplemented": check_prod_rust_zero_todo_unimplemented(root),
         "crate_unsafe_code_policy": check_crate_unsafe_code_policy(root),
         "tracked_large_blobs": check_tracked_large_blobs(root),
         "ts_no_oop_classes": check_ts_no_oop_classes(root),
         "python_no_unsafe_exec": check_python_no_unsafe_exec(root),
+        "ipc_wire_contract_parity": check_ipc_wire_contract_parity(root),
         "governance_manifests": check_governance_manifests_present(root),
+    }
+
+
+def summarize_ratchet_allowlists() -> dict[str, int]:
+    """Return active production Rust panic/expect ratchet allowlist file counts and total budgets."""
+    return {
+        "expect_files": len(PROD_EXPECT_ALLOWLIST),
+        "expect_budget": sum(PROD_EXPECT_ALLOWLIST.values()),
+        "panic_macro_files": len(PROD_PANIC_MACRO_ALLOWLIST),
+        "panic_macro_budget": sum(PROD_PANIC_MACRO_ALLOWLIST.values()),
     }
 
 
@@ -280,11 +220,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     report = run_ssot_and_fp_audit(args.root.resolve())
+    ratchet = summarize_ratchet_allowlists()
     total_violations = sum(len(items) for items in report.values())
     if args.json:
         payload = {
             "status": "PASS" if total_violations == 0 else "FAIL",
             "total_violations": total_violations,
+            "ratchet_allowlists": ratchet,
             "checks": {k: list(v) for k, v in report.items()},
         }
         print(json.dumps(payload, indent=2))
@@ -294,6 +236,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"[{status}] {check_name}")
             for entry in items:
                 print(f"  - {entry}")
+        print(
+            "[INFO] rust_ratchet_allowlists: "
+            f"expect={ratchet['expect_budget']} across {ratchet['expect_files']} files, "
+            f"panic_macros={ratchet['panic_macro_budget']} across {ratchet['panic_macro_files']} files"
+        )
 
     return 1 if (args.check and total_violations > 0) else 0
 

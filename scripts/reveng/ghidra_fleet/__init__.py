@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from scripts.re.ghidra_fleet.drift_smoke import check_catalog_drift, run_ghidra_smoke
-from scripts.re.ghidra_fleet.isa_resolver import (
+from scripts.reveng.ghidra_fleet.drift_smoke import check_catalog_drift, run_ghidra_smoke
+from scripts.reveng.ghidra_fleet.isa_resolver import (
     DEFAULT_SMOKE_FIXTURE,
     EXECUTABLE_KINDS,
     JAVA_DIR,
@@ -21,13 +21,13 @@ from scripts.re.ghidra_fleet.isa_resolver import (
     resolve_language_for_record,
     select_targets,
 )
-from scripts.re.ghidra_fleet.pyghidra_runner import (
+from scripts.reveng.ghidra_fleet.pyghidra_runner import (
     boot_pyghidra,
     export_full_program_artifacts,
     run_java_trap_audit,
     run_shard,
 )
-from scripts.re.ghidra_fleet.report_export import assemble_bundles
+from scripts.reveng.ghidra_fleet.report_export import assemble_bundles
 
 __all__ = [
     "DEFAULT_SMOKE_FIXTURE",

@@ -5,14 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, PanadigaCliError, as_dict, as_list
-from scripts.re._discovery_common import (
+from scripts.reveng._discovery_common import (
     detect_loader_banner,
     scan_embedded_filesystems,
     sha256_bytes,
     sha256_file,
     shannon_entropy,
 )
-from scripts.re.fleet_decrypt.discovery import (
+from scripts.reveng.fleet_decrypt.discovery import (
     DecryptedArtifact,
     default_base_va_hex,
     extract_fs_elfs_via_cli,

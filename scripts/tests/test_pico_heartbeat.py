@@ -32,7 +32,7 @@ def _mock_list_runner(args: Sequence[str]) -> tuple[int, str, str]:
     if list(args[:2]) == ["pico", "ping"]:
         return 0, "PONG fw=PICOFW_ZERO_GADGET", ""
     if list(args[:2]) == ["pico", "status"]:
-        return 0, "PING: PONG OK\nVDD: 3.31 V\nDCSR: 0x00000001 -> HALTED", ""
+        return 0, "PING: PONG OK\nNSW5V=1 VDD: 3.31 V fault_latch=0\nDCSR: 0x00000001 -> HALTED", ""
     return 1, "", "unexpected cmd"
 
 
@@ -155,12 +155,15 @@ def test_heartbeat_human_multiline_and_json_cli_modes(
     assert isinstance(samples, list) and isinstance(samples[0], dict)
     assert samples[0]["status_lines"] == [
         "PING: PONG OK",
-        "VDD: 3.31 V",
+        "NSW5V=1 VDD: 3.31 V fault_latch=0",
         "DCSR: 0x00000001 -> HALTED",
     ]
     human = format_report_human(rep)
     assert "\\n" not in human
-    assert "PING: PONG OK\n  VDD: 3.31 V\n  DCSR: 0x00000001 -> HALTED" in human
+    assert (
+        "PING: PONG OK\n  NSW5V=1 VDD: 3.31 V fault_latch=0\n  DCSR: 0x00000001 -> HALTED"
+        in human
+    )
 
     monkeypatch.setattr("scripts.pico_heartbeat_ops.default_cli_runner", _mock_list_runner)
     assert main(["--mode", "heartbeat"]) == 0
@@ -172,3 +175,62 @@ def test_heartbeat_human_multiline_and_json_cli_modes(
     out_json = capsys.readouterr().out
     assert '"status_lines"' in out_json
     assert '"overall_health": "ONLINE_HEALTHY"' in out_json
+
+
+def test_heartbeat_waittx_panarsp_diagwatch_overvoltage_and_guided_preflight() -> None:
+    for blocked in (
+        "WAITTX 5000 NORMAL READY 522043303030313030450D",
+        "WAITTX 5000 NORMAL READY ZZZZ",
+        "PANARSP HEX:ZZZZ",
+        "PANARSP HEX:574D454D203830374630303030",
+        "DIAGWATCH 25000 JIG:2500 WRITE:847F0000,11",
+        "DIAGWATCH 25000 NORMAL FORMAT",
+        "DIAGWATCH 25000 NORMAL JUMP:50400000",
+        "DIAGWATCH 25000 NORMAL PANAMON_TXN:1",
+    ):
+        ok, reason = check_command_safety(blocked)
+        assert not ok, f"expected SAFETY_DENIED for {blocked!r}"
+        assert "SAFETY_DENIED" in reason
+
+    ok_diag_ro, _ = check_command_safety("DIAGWATCH 25000 JIG:2500 READ:847F0000,20 RELEASE")
+    assert ok_diag_ro
+
+    # Missing NSW5V=1 must stay Standby even with nominal VDD
+    calls: list[list[str]] = []
+
+    def missing_nsw5v_runner(args: Sequence[str]) -> tuple[int, str, str]:
+        calls.append(list(args))
+        if args[1] == "status":
+            return 0, "VDD: 3.31 V\nDCSR: 0x00000001", ""
+        return _mock_list_runner(args)
+
+    _, rep_no_nsw = run_heartbeat(port="COM10", runner=missing_nsw5v_runner)
+    assert rep_no_nsw["overall_health"] == "TARGET_OFF_OR_STANDBY"
+
+    calls.clear()
+    rc_guided_stby, rep_guided_stby = run_guided(
+        profile="status_dcsr", port="COM10", dry_run=False, runner=missing_nsw5v_runner
+    )
+    assert rc_guided_stby == 2
+    assert rep_guided_stby["status"] == "TARGET_OFF_OR_STANDBY"
+
+    # Overvoltage (>= 3.45V) must stop run_heartbeat immediately on sample 1 and block run_guided
+    ov_calls = 0
+
+    def ov_runner(args: Sequence[str]) -> tuple[int, str, str]:
+        nonlocal ov_calls
+        if args[1] == "status":
+            ov_calls += 1
+            return 0, "NSW5V=1 VDD: 3.45 V fault_latch=0", ""
+        return _mock_list_runner(args)
+
+    rc_ov_stop, rep_ov_stop = run_heartbeat(port="COM7", count=3, runner=ov_runner)
+    assert rc_ov_stop == 2
+    assert rep_ov_stop["sample_count"] == 1
+    assert ov_calls == 1
+
+    rc_guided_ov, rep_guided_ov = run_guided(
+        profile="status_dcsr", port="COM7", dry_run=False, runner=ov_runner
+    )
+    assert rc_guided_ov == 2
+    assert rep_guided_ov["status"] == "OVERVOLTAGE_ABORT"

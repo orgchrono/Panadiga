@@ -1,4 +1,4 @@
-"""Repository sanitization audit, deterministic SSOT sync, and read-only commit wave planner."""
+"""Repository sanitization audit, deterministic SSOT sync, and read-only domain commit group planner."""
 
 from __future__ import annotations
 
@@ -39,13 +39,13 @@ SKIP_WALK_DIRS: Final[frozenset[str]] = frozenset(
     }
 )
 MAX_UNTRACKED_BIN_BYTES: Final[int] = 1_048_576
-WAVE_DEFS: Final[tuple[tuple[str, str], ...]] = (
-    ("wave-1", "chore(contracts)"),
-    ("wave-2", "refactor(core)"),
-    ("wave-3", "feat(cli-mcp-rag)"),
-    ("wave-4", "fix(desktop-fw)"),
-    ("wave-5", "feat(scripts)"),
-    ("wave-6", "docs(agents)"),
+COMMIT_GROUP_DEFS: Final[tuple[tuple[str, str], ...]] = (
+    ("contracts", "chore(contracts)"),
+    ("core", "refactor(core)"),
+    ("cli-mcp-rag", "feat(cli-mcp-rag)"),
+    ("desktop-fw", "fix(desktop-fw)"),
+    ("scripts", "feat(scripts)"),
+    ("docs", "docs(agents)"),
 )
 
 StepRunner = Callable[[Sequence[str], Path], tuple[int, str, str]]
@@ -310,7 +310,7 @@ def run_sync(
     return 0, {"mode": "sync", "status": "SYNCED", "dry_run": dry_run, "steps": step_results}
 
 
-def _classify_wave(path: str) -> str:
+def _classify_commit_group(path: str) -> str:
     norm = path.replace("\\", "/").removeprefix("./")
     if norm in {"Cargo.toml", "Cargo.lock", ".jscpd.json", ".gitignore", "package.json", "package-lock.json"} or norm.startswith(
         (
@@ -320,7 +320,7 @@ def _classify_wave(path: str) -> str:
             "crates/panadiga-core/src/ssot/",
         )
     ):
-        return "wave-1"
+        return "contracts"
     if norm.startswith(
         (
             "crates/panadiga-bench/",
@@ -330,15 +330,15 @@ def _classify_wave(path: str) -> str:
             "crates/panadiga-core/",
         )
     ):
-        return "wave-2"
+        return "core"
     if norm.startswith(("crates/panadiga-cli/", "crates/panadiga-mcp/", "crates/panadiga-rag/")):
-        return "wave-3"
+        return "cli-mcp-rag"
     if norm.startswith(("apps/desktop/", "firmware/", "tools/", "packages/")):
-        return "wave-4"
+        return "desktop-fw"
     if norm.startswith("scripts/"):
-        return "wave-5"
+        return "scripts"
     if norm.startswith((".agents/", "docs/", ".github/")) or ("/" not in norm and norm.endswith(".md")):
-        return "wave-6"
+        return "docs"
     return "unclassified"
 
 
@@ -348,9 +348,9 @@ def build_commit_plan(
     exclude_paths: Sequence[str] = (),
     status_reader: StatusReader = read_git_porcelain_lines,
 ) -> tuple[int, JsonDict]:
-    """Generate a deterministic, read-only 6-wave atomic commit plan without mutating git."""
+    """Generate a deterministic, read-only domain-grouped atomic commit plan without mutating git."""
     normalized_excludes = tuple(p.replace("\\", "/").rstrip("/") for p in exclude_paths if p.strip())
-    buckets: dict[str, list[str]] = {wave_id: [] for wave_id, _ in WAVE_DEFS}
+    buckets: dict[str, list[str]] = {group_id: [] for group_id, _ in COMMIT_GROUP_DEFS}
     excluded_concurrent: list[str] = []
     unclassified: list[str] = []
 
@@ -361,21 +361,21 @@ def build_commit_plan(
         if any(rel == ex or rel.startswith(f"{ex}/") for ex in normalized_excludes):
             excluded_concurrent.append(rel)
             continue
-        wave_id = _classify_wave(rel)
-        if wave_id in buckets:
-            buckets[wave_id].append(rel)
+        group_id = _classify_commit_group(rel)
+        if group_id in buckets:
+            buckets[group_id].append(rel)
         else:
             unclassified.append(rel)
 
-    waves_out: list[JsonValue] = []
-    for wave_id, message in WAVE_DEFS:
-        files = sorted(set(buckets[wave_id]))
+    groups_out: list[JsonValue] = []
+    for group_id, message in COMMIT_GROUP_DEFS:
+        files = sorted(set(buckets[group_id]))
         if not files:
             continue
         quoted = " ".join(shlex.quote(f) for f in files)
-        waves_out.append(
+        groups_out.append(
             {
-                "wave": wave_id,
+                "group": group_id,
                 "commit_message": message,
                 "file_count": len(files),
                 "files": list(files),
@@ -391,14 +391,14 @@ def build_commit_plan(
         "mutated_git": False,
         "excluded_concurrent": [str(item) for item in sorted(set(excluded_concurrent))],
         "unclassified": [str(item) for item in sorted(set(unclassified))],
-        "waves": waves_out,
+        "groups": groups_out,
     }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for Panadiga repo sanitization, sync, and read-only commit wave planning."""
+    """CLI entrypoint for Panadiga repo sanitization, sync, and read-only commit group planning."""
     parser = argparse.ArgumentParser(
-        description="Panadiga SSOT sync, repository hygiene audit, and read-only 6-wave commit planner."
+        description="Panadiga SSOT sync, repository hygiene audit, and read-only domain commit planner."
     )
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--sync", action="store_true", help="Run SSOT, Ghidra, and tool arsenal sync")
@@ -406,7 +406,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     group.add_argument(
         "--commit-plan",
         action="store_true",
-        help="Classify working tree cleanly into 6 atomic commit waves (never commits/pushes)",
+        help="Classify working tree cleanly into atomic domain commit groups (never commits/pushes)",
     )
     parser.add_argument("--dry-run", action="store_true", help="Preview --sync steps without executing")
     parser.add_argument("--max-loc-warn", type=int, default=450)

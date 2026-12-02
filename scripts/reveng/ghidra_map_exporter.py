@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import hashlib
 import json
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final, cast
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, as_dict, as_list
@@ -12,12 +14,14 @@ from scripts.panadiga_ops import ROOT
 
 BINARY_MAPS_JSON_REL: Final[Path] = Path("profiles") / "forensic_atlas" / "ghidra_binary_maps.json"
 
-_NON_EXEC_REASON_BY_NOTE: Final[dict[str, str]] = {
-    "MStar_MIPS_ARM_R2": "MSTAR_PROPRIETARY_STB_CONTAINER",
-    "STMicro_ST20_OS20": "STMICRO_ST20_OS20_PAYLOAD",
-    "UniPhier NAND w/ CramFS/RomFS/SquashFS": "UNIPHIER_NAND_FILESYSTEM_CONTAINER",
-    "TVGOS_ASSET_BUNDLE_PNG": "TVGOS_ASSET_BUNDLE_PNG",
-}
+_NON_EXEC_REASON_BY_NOTE: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "MStar_MIPS_ARM_R2": "MSTAR_PROPRIETARY_STB_CONTAINER",
+        "STMicro_ST20_OS20": "STMICRO_ST20_OS20_PAYLOAD",
+        "UniPhier NAND w/ CramFS/RomFS/SquashFS": "UNIPHIER_NAND_FILESYSTEM_CONTAINER",
+        "TVGOS_ASSET_BUNDLE_PNG": "TVGOS_ASSET_BUNDLE_PNG",
+    }
+)
 
 
 def _opt_dict(val: object) -> JsonDict:

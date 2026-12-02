@@ -6,7 +6,7 @@ from pathlib import Path
 import struct
 import zlib
 
-from scripts.re.mn10300 import (
+from scripts.reveng.mn10300 import (
     decode_bcc_refs,
     decode_branch_call_refs,
     decode_call_frames,
@@ -15,7 +15,7 @@ from scripts.re.mn10300 import (
     find_fc_immediate_loads,
     find_pointer_xrefs,
 )
-from scripts.re.pana_frm import (
+from scripts.reveng.pana_frm import (
     decompress_drv_payload,
     find_extrhead_containers,
     parse_atapi_cdb_dispatch,
@@ -182,8 +182,8 @@ def test_mn10300_frames_loops_and_ghidra_fix_decompilation() -> None:
 
 
 def test_mn103_traps_1_to_7_helpers() -> None:
-    """Verify static Python Trap 1/4/5/6/7 helpers in scripts.re.mn103_traps."""
-    from scripts.re.mn103_traps import (
+    """Verify static Python Trap 1/4/5/6/7 helpers in scripts.reveng.mn103_traps."""
+    from scripts.reveng.mn103_traps import (
         InstructionSpan,
         build_instruction_spans,
         detect_mid_instruction_overlaps,
@@ -238,7 +238,7 @@ def test_harvest_fleet_main_builds_derives_spec_and_fmu_site(tmp_path: Path) -> 
     """Verify deterministic MN103S MAIN build harvesting and unique FMU devinfo guard matching."""
     import hashlib
     import json
-    from scripts.re.fleet_main_builds import harvest_fleet_main_builds
+    from scripts.reveng.fleet_main_builds import harvest_fleet_main_builds
 
     prof_dir = tmp_path / "profiles"
     (prof_dir / "firmware_trains").mkdir(parents=True)

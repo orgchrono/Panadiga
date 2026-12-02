@@ -7,8 +7,8 @@ from pathlib import Path
 
 from scripts.panadiga_cli_bridge import JsonDict
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import PROFILES_DIR, emit_report
-from scripts.re.ghidra_fleet import (
+from scripts.reveng._discovery_common import PROFILES_DIR, emit_report
+from scripts.reveng.ghidra_fleet import (
     DEFAULT_SMOKE_FIXTURE,
     EXECUTABLE_KINDS,
     JAVA_DIR,

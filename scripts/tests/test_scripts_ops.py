@@ -93,9 +93,13 @@ def test_workspace_binary_names_and_locators() -> None:
 
 
 def test_process_tracker_and_validate_args() -> None:
-    parsed = parse_validate_args(["--sequential", "--jobs", "4"])
+    default_parsed = parse_validate_args([])
+    assert default_parsed.isolated_target is False
+
+    parsed = parse_validate_args(["--sequential", "--jobs", "4", "--isolated-target"])
     assert parsed.sequential is True
     assert parsed.jobs == 4
+    assert parsed.isolated_target is True
 
     tracker = ProcessTracker()
     assert active_process_tracker() is None
@@ -142,8 +146,8 @@ def test_recursive_root_cache_roundtrip_and_tui_plan(tmp_path: Path) -> None:
         inventory,
         {},
     )
-    assert any("PARALELO" in wave.concurrency for wave in plan)
-    assert any("SERIAL" in wave.concurrency for wave in plan)
+    assert any("PARALELO" in stage.concurrency for stage in plan)
+    assert any("SERIAL" in stage.concurrency for stage in plan)
 
     args_tui = parse_args(["--tui", "--ci", "--no-cache"])
     assert args_tui.tui is True
@@ -281,7 +285,7 @@ def test_discover_msvc_delta_does_not_cache_transient_timeout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(toolchain, "_MSVC_DELTA_CACHE", None)
+    toolchain.clear_msvc_delta_cache()
     vcvars = tmp_path / "vcvars64.bat"
     vcvars.write_text("", encoding="utf-8")
     monkeypatch.setattr(toolchain, "find_msvc_vcvars64", lambda: vcvars)
@@ -304,10 +308,13 @@ def test_discover_msvc_delta_does_not_cache_transient_timeout(
 
     monkeypatch.setattr("scripts.ops.toolchain.subprocess.run", fake_run)
 
-    assert toolchain._discover_msvc_delta() is None
-    assert toolchain._discover_msvc_delta() == {"INCLUDE": "C:\\inc", "PATH": "C:\\msvc\\bin"}
-    assert toolchain._discover_msvc_delta() == {"INCLUDE": "C:\\inc", "PATH": "C:\\msvc\\bin"}
-    assert calls == 2
+    try:
+        assert toolchain._discover_msvc_delta() is None
+        assert toolchain._discover_msvc_delta() == {"INCLUDE": "C:\\inc", "PATH": "C:\\msvc\\bin"}
+        assert toolchain._discover_msvc_delta() == {"INCLUDE": "C:\\inc", "PATH": "C:\\msvc\\bin"}
+        assert calls == 2
+    finally:
+        toolchain.clear_msvc_delta_cache()
 
 
 def test_normalize_argv_expands_launcher_aliases_and_preserves_flags() -> None:
@@ -442,3 +449,44 @@ def test_ensure_disk_headroom_prunes_stale_target_dirs(
     assert not inc.exists()
     assert pico.exists()
     assert dist.exists()
+
+
+def test_bootstrap_download_rejects_non_https_and_oversize_streams(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import io
+    import urllib.request
+    import scripts.bootstrap_deps as bootstrap_deps
+
+    dest_http = tmp_path / "insecure.bin"
+    assert bootstrap_deps._download("http://example.com/tool.exe", dest_http) is False
+    assert bootstrap_deps._download("file:///tmp/tool.exe", dest_http) is False
+    assert not dest_http.exists()
+
+    class _FakeResp(io.BytesIO):
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            self.close()
+
+    monkeypatch.setattr(bootstrap_deps, "_MAX_DOWNLOAD_BYTES", 1024)
+    monkeypatch.setattr(bootstrap_deps, "_DOWNLOAD_CHUNK_BYTES", 256)
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda _url, timeout=90: _FakeResp(b"X" * 2048),
+    )
+    dest_big = tmp_path / "oversize.bin"
+    assert bootstrap_deps._download("https://win.rustup.rs/x86_64", dest_big) is False
+    assert not dest_big.exists()
+
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda _url, timeout=90: _FakeResp(b"OK" * 16),
+    )
+    dest_ok = tmp_path / "valid.bin"
+    assert bootstrap_deps._download("https://win.rustup.rs/x86_64", dest_ok) is True
+    assert dest_ok.read_bytes() == b"OK" * 16

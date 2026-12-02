@@ -13,8 +13,8 @@ from types import SimpleNamespace
 from typing import Any
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, as_dict, as_list
-from scripts.re._discovery_common import PROFILES_DIR
-from scripts.re.ghidra_fleet.isa_resolver import (
+from scripts.reveng._discovery_common import PROFILES_DIR
+from scripts.reveng.ghidra_fleet.isa_resolver import (
     JAVA_DIR,
     TOOLS_GHIDRA,
     build_ssot_isa_map,

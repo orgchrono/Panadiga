@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from scripts.re.fleet_decrypt.catalog import (
+from scripts.reveng.fleet_decrypt.catalog import (
     _merge_artifacts_into_dedup,
     _persist_partition_copies,
     _safe_token,
@@ -10,7 +10,7 @@ from scripts.re.fleet_decrypt.catalog import (
     decrypt_fleet,
     retry_locked_containers,
 )
-from scripts.re.fleet_decrypt.discovery import (
+from scripts.reveng.fleet_decrypt.discovery import (
     ARCHIVE_SUFFIXES,
     DEFAULT_INPUT_ROOT,
     RAW_BIN_HINTS,
@@ -24,7 +24,7 @@ from scripts.re.fleet_decrypt.discovery import (
     repo_relative_str,
     unpack_frm_via_cli,
 )
-from scripts.re.fleet_decrypt.unpacker import decrypt_frm_container
+from scripts.reveng.fleet_decrypt.unpacker import decrypt_frm_container
 
 __all__ = [
     "ARCHIVE_SUFFIXES",

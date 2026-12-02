@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from scripts.tui_plan import (
-    DagWave,
+    DagStage,
     PipelineSelection,
     build_execution_plan,
     default_all_selection,
@@ -12,7 +12,7 @@ from scripts.tui_plan import (
 from scripts.tui_term import launch_tui
 
 __all__ = [
-    "DagWave",
+    "DagStage",
     "PipelineSelection",
     "build_execution_plan",
     "default_all_selection",

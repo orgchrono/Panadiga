@@ -129,7 +129,7 @@ def _render_tui_screen(
         ("Abrir Desktop GUI ao finalizar", sel.run_after, ""),
     )
 
-    waves = build_execution_plan(sel, inventory, env)
+    stages = build_execution_plan(sel, inventory, env)
     sys.stdout.write("\033[H\033[J")
     print("=" * 78)
     print(f"  PANADIGA INTERACTIVE TUI BUILD & CI  |  {inventory.os_name} {inventory.arch} ({inventory.cpu_count} cores)")
@@ -144,12 +144,12 @@ def _render_tui_screen(
 
     print("-" * 78)
     print("  Plano DAG (Paralelo quando possivel, Serial quando necessario):")
-    if not waves:
+    if not stages:
         print("    (Nenhum alvo marcado)")
     else:
-        for w in waves:
-            print(f"    * {w.title}  [{w.concurrency}]")
-            for step in w.steps:
+        for stage in stages:
+            print(f"    * {stage.title}  [{stage.concurrency}]")
+            for step in stage.steps:
                 print(f"        -> {step}")
 
     print("-" * 78)

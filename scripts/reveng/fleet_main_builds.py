@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 import re
 import subprocess
 import tempfile
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, resolve_panadiga_cli_prefix
 from scripts.panadiga_ops import build_env
-from scripts.re._discovery_common import build_common_discovery_parser, emit_report, save_json_dict
+from scripts.reveng._discovery_common import build_common_discovery_parser, emit_report, save_json_dict
 
 DEFAULT_GHIDRA_MAPS_PATH: Final[Path] = Path("profiles/forensic_atlas/ghidra_binary_maps.json")
 DEFAULT_FLEET_CATALOG_PATH: Final[Path] = Path(
@@ -27,21 +29,23 @@ _FMU_DEVINFO_RE: Final[re.Pattern[bytes]] = re.compile(
 )
 
 # Verified train-level BGO geometries (empirical PROG/MAIN tables + profiles/nor_layouts/*.json)
-_TRAIN_NATIVE_BGO_GEOMETRY: Final[dict[str, tuple[str, str]]] = {
-    "eh50_ecb64_frm": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
-    "loader_ver018_xip_main52df6": ("BGO_15SEC_8MB_0X84700000", "0x8470_0000"),
-    "loader_ver027_toc48_main57": ("BGO_45SEC_8MB_0X84130000", "0x8413_0000"),
-    "loader_ver061_toc48_main57": ("BGO_45SEC_8MB_0X84130000", "0x8413_0000"),
-    "loader_ver063_bootbin": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
-    "prog061_mini_4mb_main57": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
-    "prog071_toc64_main50622": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
-    "prog201_4mb_main50622": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
-    "prog201_8mb_main50622_ez49v": ("BGO_21SEC_8MB_0X84720000", "0x8472_0000"),
-    "prog202_8mb_main50622_ez49v": ("BGO_21SEC_8MB_0X84720000", "0x8472_0000"),
-    "prog205_4mb_main50622": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
-    "toc48_main57_ex80": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
-    "toc64_main57_ex81": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
-}
+_TRAIN_NATIVE_BGO_GEOMETRY: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
+    {
+        "eh50_ecb64_frm": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
+        "loader_ver018_xip_main52df6": ("BGO_15SEC_8MB_0X84700000", "0x8470_0000"),
+        "loader_ver027_toc48_main57": ("BGO_45SEC_8MB_0X84130000", "0x8413_0000"),
+        "loader_ver061_toc48_main57": ("BGO_45SEC_8MB_0X84130000", "0x8413_0000"),
+        "loader_ver063_bootbin": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
+        "prog061_mini_4mb_main57": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
+        "prog071_toc64_main50622": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
+        "prog201_4mb_main50622": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
+        "prog201_8mb_main50622_ez49v": ("BGO_21SEC_8MB_0X84720000", "0x8472_0000"),
+        "prog202_8mb_main50622_ez49v": ("BGO_21SEC_8MB_0X84720000", "0x8472_0000"),
+        "prog205_4mb_main50622": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
+        "toc48_main57_ex80": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
+        "toc64_main57_ex81": ("BGO_35SEC_4MB_0X84200000", "0x8420_0000"),
+    }
+)
 
 
 def format_ssot_u32_hex(value: int) -> str:

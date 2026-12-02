@@ -9,7 +9,7 @@ from typing import Final
 
 from scripts.panadiga_cli_bridge import JsonDict, JsonValue, PanadigaCliError, as_list
 from scripts.panadiga_ops import ROOT
-from scripts.re._discovery_common import (
+from scripts.reveng._discovery_common import (
     append_evidence_source,
     build_common_discovery_parser,
     build_model_lookup_from_profiles,
@@ -23,7 +23,7 @@ from scripts.re._discovery_common import (
     save_json_dict,
     sha256_file,
 )
-from scripts.re.fleet_decryptor import (
+from scripts.reveng.fleet_decryptor import (
     normalize_va_hex,
     probe_bench_runtime_vas,
     repo_relative_str,
@@ -70,7 +70,7 @@ def _extract_va_and_banner(frm_path: Path, *, key_file: Path | None = None) -> J
                 raw_bytes = Path(unpacked_path).read_bytes()
             sha = None
             if raw_bytes is not None:
-                from scripts.re._discovery_common import sha256_bytes
+                from scripts.reveng._discovery_common import sha256_bytes
 
                 sha = sha256_bytes(raw_bytes)
                 _banner, ver, dt, _off = detect_loader_banner(raw_bytes, 0x4_0000)

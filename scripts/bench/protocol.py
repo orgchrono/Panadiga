@@ -113,13 +113,9 @@ class SerialTransport:
         self._ser.close()
 
 
-def _empty_str_list() -> list[str]:
-    return []
-
-
-@dataclass
-class MockBenchTransport:
-    """Deterministic offline simulator matching empirical COM10 DMR-EH55 telemetry."""
+@dataclass(frozen=True)
+class MockBenchConfig:
+    """Immutable configuration snapshot for offline `MockBenchTransport` simulation."""
 
     vdd_volts: float = 2.70
     nsw5v_high: bool = True
@@ -128,14 +124,87 @@ class MockBenchTransport:
     simulate_gp26_sticky_low: bool = False
     target_is_normal_bgo_brick: bool = True
     sd_status_code: int = -91006
-    history: list[str] = field(default_factory=_empty_str_list)
-    _gp26_latched_low: bool = field(init=False, default=False)
+
+
+class MockBenchTransport:
+    """Deterministic offline simulator matching empirical COM10 DMR-EH55 telemetry."""
+
+    def __init__(
+        self,
+        vdd_volts: float = 2.70,
+        nsw5v_high: bool = True,
+        fault_latch: bool = False,
+        dropouts: int = 0,
+        simulate_gp26_sticky_low: bool = False,
+        target_is_normal_bgo_brick: bool = True,
+        sd_status_code: int = -91006,
+        *,
+        config: MockBenchConfig | None = None,
+    ) -> None:
+        cfg = config or MockBenchConfig(
+            vdd_volts=vdd_volts,
+            nsw5v_high=nsw5v_high,
+            fault_latch=fault_latch,
+            dropouts=dropouts,
+            simulate_gp26_sticky_low=simulate_gp26_sticky_low,
+            target_is_normal_bgo_brick=target_is_normal_bgo_brick,
+            sd_status_code=sd_status_code,
+        )
+        self._config: MockBenchConfig = cfg
+        self._history: list[str] = []
+        self._fault_latch: bool = cfg.fault_latch
+        self._gp26_latched_low: bool = False
+
+    @property
+    def config(self) -> MockBenchConfig:
+        """Return immutable simulator configuration."""
+        return self._config
+
+    @property
+    def history(self) -> tuple[str, ...]:
+        """Return immutable snapshot of dispatched commands."""
+        return tuple(self._history)
+
+    @property
+    def vdd_volts(self) -> float:
+        """Return nominal simulated VDD voltage rail."""
+        return self._config.vdd_volts
+
+    @property
+    def nsw5v_high(self) -> bool:
+        """Return simulated NSW5V sense rail state."""
+        return self._config.nsw5v_high
+
+    @property
+    def fault_latch(self) -> bool:
+        """Return current fault-latch bit state."""
+        return self._fault_latch
+
+    @property
+    def dropouts(self) -> int:
+        """Return simulated rail dropout counter."""
+        return self._config.dropouts
+
+    @property
+    def simulate_gp26_sticky_low(self) -> bool:
+        """Return whether GP26 sticky-low quirk is enabled."""
+        return self._config.simulate_gp26_sticky_low
+
+    @property
+    def target_is_normal_bgo_brick(self) -> bool:
+        """Return whether target UART reports BGO brick."""
+        return self._config.target_is_normal_bgo_brick
+
+    @property
+    def sd_status_code(self) -> int:
+        """Return simulated SDCD error code."""
+        return self._config.sd_status_code
 
     def exchange(self, command: str, timeout_s: float = 4.0) -> str:
         """Simulate PicoFW P7501 command execution offline for CI and regression tests."""
         del timeout_s
         cmd = validate_safe_bench_command(command)
-        self.history.append(cmd)
+        self._history.append(cmd)
         parts = cmd.split()
         head = parts[0].upper()
 
@@ -144,7 +213,7 @@ class MockBenchTransport:
         if head == "FAULTACK":
             res_tag = PICOFW_WIRE_TAGS["RES"]
             if self.nsw5v_high:
-                self.fault_latch = False
+                self._fault_latch = False
                 return f"FAULTACK\r\nFAULTACK: OK\r\n{res_tag} cmd=FAULTACK status=OK\r\nPICO> "
             err_code = PICOFW_RES_CODES["EFAULT_LATCHED"]
             return f"FAULTACK\r\nFAULTACK: ERROR\r\n{res_tag} cmd=FAULTACK status=ERR code={err_code}\r\nPICO> "

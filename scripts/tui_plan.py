@@ -31,7 +31,7 @@ class PipelineSelection:
 
 
 @dataclass(frozen=True)
-class DagWave:
+class DagStage:
     """Single dependency-ordered execution stage displayed before running."""
 
     title: str
@@ -87,37 +87,37 @@ def build_execution_plan(
     selection: PipelineSelection,
     inventory: WorkspaceInventory,
     env: Mapping[str, str],
-) -> list[DagWave]:
-    """Compute dependency-ordered parallel/serial DAG waves for display and execution."""
-    waves: list[DagWave] = []
+) -> list[DagStage]:
+    """Compute dependency-ordered parallel/serial DAG stages for display and execution."""
+    stages: list[DagStage] = []
     need_frontend = selection.frontend or selection.desktop or selection.android
 
-    wave1_steps: list[str] = []
+    prep_steps: list[str] = []
     if need_frontend:
-        wave1_steps.append(f"Frontend Vite UI {_step_cache_tag('frontend', selection, inventory, env)}")
+        prep_steps.append(f"Frontend Vite UI {_step_cache_tag('frontend', selection, inventory, env)}")
     if selection.pico:
-        wave1_steps.append(
+        prep_steps.append(
             f"Pico RP2040 + RP2350 (CMake/Ninja 2x paralelo) {_step_cache_tag('pico', selection, inventory, env)}"
         )
     if selection.android:
-        wave1_steps.append("Android Prep (rustup target + local.properties)")
-    if wave1_steps:
-        mode = "PARALELO" if len(wave1_steps) > 1 or selection.pico else "DIRETO"
-        waves.append(DagWave("Wave 1 - Preparo & Frontends Independentes", mode, tuple(wave1_steps)))
+        prep_steps.append("Android Prep (rustup target + local.properties)")
+    if prep_steps:
+        mode = "PARALELO" if len(prep_steps) > 1 or selection.pico else "DIRETO"
+        stages.append(DagStage("Stage 1 - Preparo & Frontends Independentes", mode, tuple(prep_steps)))
 
     if selection.pico:
-        waves.append(
-            DagWave(
-                "Wave 2 - Barreira Serial Pico UF2",
+        stages.append(
+            DagStage(
+                "Stage 2 - Barreira Serial Pico UF2",
                 "SERIAL",
                 ("Merge Unified UF2 + zero-touch sync (firmware_bins/)",),
             )
         )
 
     if selection.ci:
-        waves.append(
-            DagWave(
-                "Wave 3 - Pipeline CI (9 Quality Gates)",
+        stages.append(
+            DagStage(
+                "Stage 3 - Pipeline CI (9 Quality Gates)",
                 "PARALELO (9 lanes + ProcessTracker)",
                 ("Rust/Ghidra + TS + Vitest + jscpd + uxlint + Playwright + C11 + Mypy/Pytest",),
             )
@@ -125,9 +125,9 @@ def build_execution_plan(
 
     if selection.desktop and selection.android:
         ghidra_tag = _step_cache_tag("ghidra", selection, inventory, env)
-        waves.append(
-            DagWave(
-                "Wave 4 - Desktop Release + Android ARM64 APK",
+        stages.append(
+            DagStage(
+                "Stage 4 - Desktop Release + Android ARM64 APK",
                 "PARALELO (target/ || target/android-cargo/)",
                 (
                     f"Desktop: cargo build --release -p panadiga-cli -p panadiga-desktop + Ghidra {ghidra_tag}",
@@ -137,9 +137,9 @@ def build_execution_plan(
         )
     elif selection.desktop:
         ghidra_tag = _step_cache_tag("ghidra", selection, inventory, env)
-        waves.append(
-            DagWave(
-                "Wave 4 - Desktop Release Packaging",
+        stages.append(
+            DagStage(
+                "Stage 4 - Desktop Release Packaging",
                 "PARALELO (1 DAG Cargo unificado)",
                 (
                     "cargo build --release -p panadiga-cli -p panadiga-desktop",
@@ -148,18 +148,18 @@ def build_execution_plan(
             )
         )
     elif selection.android:
-        waves.append(
-            DagWave(
-                "Wave 4 - Android ARM64 APK",
+        stages.append(
+            DagStage(
+                "Stage 4 - Android ARM64 APK",
                 "DIRETO (target/android-cargo/)",
                 ("tauri android build --apk --target aarch64 + zipalign + apksigner",),
             )
         )
 
     if selection.run_after and selection.desktop:
-        waves.append(DagWave("Wave 6 - Launch", "DETACHED", ("Iniciar Panadiga Desktop GUI",)))
+        stages.append(DagStage("Stage 5 - Launch", "DETACHED", ("Iniciar Panadiga Desktop GUI",)))
 
-    return waves
+    return stages
 
 
 def render_inventory_and_cache_report(root: Path, inventory: WorkspaceInventory, env: Mapping[str, str]) -> str:
