@@ -260,6 +260,9 @@ typedef struct digaos_unbrick_status {
 /** Inspect live NOR flash using a resolved `digaos_bgo_aperture_t` strictly read-only. */
 bool digaos_nor_inspect_aperture(const digaos_bgo_aperture_t *ap, digaos_unbrick_status_t *out);
 
+/** Inspect live NOR flash using an explicit `digaos_hw_plan_t` strictly read-only. */
+bool digaos_nor_inspect_with_plan(const digaos_hw_plan_t *plan, digaos_unbrick_status_t *out);
+
 /** Inspect live NOR flash `SA11`, `SA26..SA70` headers, and `EEMUL` tag strictly read-only. */
 bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out);
 
@@ -281,6 +284,9 @@ bool digaos_shell_poll_once(digaos_shell_state_t *st, bool *out_cmd_ran);
 
 /** Execute one interactive `DIGAOS>` command line. */
 bool digaos_shell_exec_line(const char *line);
+
+/** Single-pass SDRAM bring-up body of `digaos_kernel_entry` (host-test safe, non-looping). */
+void digaos_kernel_entry_once(void);
 
 /** `DIAG_PROG_RAM` / `MAIN_OS_RAM` C kernel entry invoked by `crt0_am34.S`. */
 void digaos_kernel_entry(void);

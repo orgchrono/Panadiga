@@ -13,9 +13,6 @@ import {
 const HEX_RADIX = 16;
 const DECIMAL_RADIX = 10;
 const HEX32_PAD_WIDTH = 8;
-const ID_RADIX = 36;
-const UUID_SEGMENT_LEN = 8;
-const USEC_PER_MS = 1000;
 
 /**
  * Pure function: formats a 32-bit unsigned number into 8-digit uppercase hex representation with 0x prefix.
@@ -38,16 +35,18 @@ export const formatVoltage = (volts: number | undefined | null): string => {
 };
 
 /**
- * Pure predicate: determines whether target reference voltage indicates a powered board.
+ * Pure predicate: determines whether target reference voltage indicates a powered board
+ * within safe LVTTL limits (rejecting undervoltage brownout and floating out-of-range rails).
  */
 export const isTargetPowered = (
   volts: number | undefined | null,
   threshold = PICO_MIN_VDD_THRESHOLD_VOLTS,
+  maxCeiling = PICO_MAX_VDD_CEILING_VOLTS,
 ): boolean => {
   if (volts === undefined || volts === null || isNaN(volts)) {
     return false;
   }
-  return volts >= threshold;
+  return volts >= threshold && volts <= maxCeiling;
 };
 
 /**
@@ -71,24 +70,6 @@ export const formatElapsedMs = (ms: number | undefined | null): string => {
   if (!ms || ms < 0) return '0ms';
   return `${ms.toLocaleString('en-US')}ms`;
 };
-
-function generateStatelessToken(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID().slice(0, UUID_SEGMENT_LEN);
-  }
-  const stamp = Date.now().toString(ID_RADIX);
-  const perf =
-    typeof performance !== 'undefined'
-      ? Math.floor(performance.now() * USEC_PER_MS).toString(ID_RADIX)
-      : '0';
-  return `${stamp}-${perf}`;
-}
-
-/**
- * Stateless closure factory producing prefix-scoped unique IDs without mutable globals.
- */
-export const createIdGenerator = (prefix = 'id'): (() => string) => () =>
-  `${prefix}-${generateStatelessToken()}`;
 
 /**
  * Pure helper: resolves live target rail voltage from hardware status or latest diagnostic fallback.
@@ -117,11 +98,6 @@ export const detectPicoTransportFlags = (
     isPicoPort: /VID:2E8A|RP2040|RP2350|Pico|PANADIGA|P7501/i.test(port),
   };
 };
-
-/**
- * Stateless prefix-scoped unique ID generator free of mutable counters.
- */
-export const nextUniqueId = (prefix = 'id'): string => `${prefix}-${generateStatelessToken()}`;
 
 /**
  * Pure FP helper: decorates items with guaranteed-unique semantic React keys without index keys.

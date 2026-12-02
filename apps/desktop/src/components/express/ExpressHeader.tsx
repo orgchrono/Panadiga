@@ -1,10 +1,12 @@
 import React from 'react';
 import { ArrowRight, Globe, Layers, ShieldCheck, SunMoon, Type, Wrench } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
+import { DEFAULT_DIGA_MODEL_ID } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
 import type { FontScaleMode, WorkbenchTheme } from '@/types/workbench';
 
 export interface ExpressHeaderProps {
+  readonly selectedModel?: string;
   readonly fontScale?: FontScaleMode;
   readonly onToggleFontScale?: () => void;
   readonly theme?: WorkbenchTheme;
@@ -13,6 +15,7 @@ export interface ExpressHeaderProps {
 }
 
 export const ExpressHeader: React.FC<ExpressHeaderProps> = ({
+  selectedModel,
   fontScale = 'normal',
   onToggleFontScale,
   theme = 'dark-lab',
@@ -20,6 +23,7 @@ export const ExpressHeader: React.FC<ExpressHeaderProps> = ({
   onEnterEngineering,
 }) => {
   const { t, locale, setLocale } = useTranslation();
+  const modelLabel = selectedModel?.trim() || DEFAULT_DIGA_MODEL_ID;
 
   return (
     <header
@@ -33,14 +37,14 @@ export const ExpressHeader: React.FC<ExpressHeaderProps> = ({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h1 className="text-sm sm:text-base font-bold font-mono text-slate-100 tracking-tight truncate">
-              PANADIGA // DMR-EH55
+              PANADIGA // {modelLabel}
             </h1>
             <Badge variant="success" className="text-[10px]">
               {t('express.header.badge')}
             </Badge>
           </div>
           <p className="text-[11px] text-slate-400 font-sans truncate">
-            {t('express.header.subtitle')}
+            {t('express.header.subtitle', { model: modelLabel })}
           </p>
         </div>
       </div>

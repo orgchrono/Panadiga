@@ -49,8 +49,8 @@ bool picofw_pio_wait_standby_wake(
     fflush(stdout);
 
     const uint64_t t0_us = time_us_64();
-    const uint64_t deadline_us = t0_us + ((uint64_t)wait_ms * 1000ULL);
-    while (time_us_64() < deadline_us) {
+    const uint64_t wait_dur_us = (uint64_t)wait_ms * 1000ULL;
+    while ((uint64_t)(time_us_64() - t0_us) < wait_dur_us) {
         if (picofw_wdt_poll_abort()) {
             if (out_vdd_mv != NULL) *out_vdd_mv = picofw_hw_read_vdd_mv();
             if (out_elapsed_ms != NULL) *out_elapsed_ms = (uint32_t)((time_us_64() - t0_us) / 1000ULL);

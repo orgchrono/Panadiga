@@ -12,6 +12,8 @@
  */
 
 #include "hal/digaos_hw_adapt.h"
+#include "hal/am34_mmio.h"
+#include "hal/digaos_soc_stubs.h"
 
 #include <string.h>
 
@@ -57,6 +59,18 @@ static const digaos_soc_entry_t *find_soc_by_id(const char *soc_id) {
     for (size_t i = 0u; i < DIGAOS_SSOT_SOC_COUNT; ++i) {
         if (strcmp(k_digaos_ssot_socs[i].id, soc_id) == 0) {
             return &k_digaos_ssot_socs[i];
+        }
+    }
+    return NULL;
+}
+
+static const digaos_nor_layout_entry_t *find_nor_layout_by_id(const char *layout_id) {
+    if ((layout_id == NULL) || (*layout_id == '\0')) {
+        return NULL;
+    }
+    for (size_t i = 0u; i < DIGAOS_SSOT_NOR_LAYOUT_COUNT; ++i) {
+        if (strcmp(k_digaos_ssot_nor_layouts[i].id, layout_id) == 0) {
+            return &k_digaos_ssot_nor_layouts[i];
         }
     }
     return NULL;
@@ -114,7 +128,7 @@ const digaos_model_entry_t *digaos_find_model(const char *query) {
 
 static uint16_t spansion_8mb_bottom_sa_from_off(uint32_t byte_off) {
     /* Spansion S29JL064H: bottom 64 KiB is 8x8 KiB (SA0..SA7), followed by 64 KiB SA8..SA133. */
-    if (byte_off < 0x00010000UL) {
+    if (byte_off < DIGAOS_SSOT_BGO_SECTOR_BYTES) {
         return (uint16_t)(byte_off >> 13);
     }
     return (uint16_t)(7u + (uint16_t)(byte_off >> 16));
@@ -129,14 +143,30 @@ static void populate_am34_bgo_aperture(
 ) {
     memset(bgo, 0, sizeof(*bgo));
     bgo->sector_bytes = DIGAOS_SSOT_BGO_SECTOR_BYTES;
+    const digaos_nor_layout_entry_t *const layout_4m =
+        find_nor_layout_by_id("loader_ver063_4mb_top_bgo35");
+    const digaos_nor_layout_entry_t *const layout_8m =
+        find_nor_layout_by_id("eh55_ver061_on_s29jl064h");
 
-    /* Probed 4 MiB flash physically overrides any 8 MiB assumption (anti-4MB/8MB trap). */
-    if (probe->flash_size_bytes == 0x00400000UL) {
+    /* Preserve no-BGO or XIP MAIN partitions before checking 4 MiB flash override (anti-XIP trap). */
+    if (nor_layout != NULL) {
+        if (nor_layout->bgo_sector_count == 0u) {
+            bgo->supported = false;
+            *out_reason = "AM34_NOR_LAYOUT_NO_BGO";
+            return;
+        }
+        bgo->xip_main_guard = (nor_layout->has_main_xip != 0u);
+    }
+
+    /* Probed 4 MiB flash physically overrides any 8 MiB assumption (anti-4MB/8MB trap) when not XIP-locked. */
+    if (!bgo->xip_main_guard && (layout_4m != NULL) && (probe->flash_size_bytes == layout_4m->flash_bytes)) {
         bgo->supported = true;
-        bgo->bgo_uncached_base_va = 0x84200000UL;
-        bgo->sector_count = 31u;
-        bgo->first_physical_sa = 32u;
-        bgo->eemul_uncached_base_va = 0x843F0000UL;
+        bgo->bgo_uncached_base_va = AM34_DIGAOS_IPL_CS1_BASE | layout_4m->bgo_start_off;
+        bgo->sector_count = layout_4m->bgo_sector_count;
+        bgo->first_physical_sa = (uint16_t)(layout_4m->bgo_start_off >> 16);
+        bgo->eemul_uncached_base_va = (layout_4m->has_eemul != 0u)
+            ? (AM34_DIGAOS_IPL_CS1_BASE | layout_4m->nvram_start_off)
+            : 0UL;
         *out_reason = "AM34_PROBED_4MB_TOPBOOT_BGO31";
         return;
     }
@@ -148,17 +178,19 @@ static void populate_am34_bgo_aperture(
             return;
         }
         bgo->supported = true;
-        bgo->bgo_uncached_base_va = 0x84000000UL | nor_layout->bgo_start_off;
+        bgo->bgo_uncached_base_va = AM34_DIGAOS_IPL_CS1_BASE | nor_layout->bgo_start_off;
         bgo->sector_count = nor_layout->bgo_sector_count;
         bgo->eemul_uncached_base_va = (nor_layout->has_eemul != 0u)
-            ? (0x84000000UL | nor_layout->nvram_start_off)
+            ? (AM34_DIGAOS_IPL_CS1_BASE | nor_layout->nvram_start_off)
             : 0UL;
         bgo->xip_main_guard = (nor_layout->has_main_xip != 0u);
-        if ((nor_layout->flash_bytes == 0x00800000UL) && (nor_layout->bgo_start_off >= 0x00010000UL)) {
+        if ((layout_8m != NULL) &&
+            (nor_layout->flash_bytes == layout_8m->flash_bytes) &&
+            (nor_layout->bgo_start_off >= DIGAOS_SSOT_BGO_SECTOR_BYTES)) {
             bgo->first_physical_sa = spansion_8mb_bottom_sa_from_off(nor_layout->bgo_start_off);
             if (bgo->xip_main_guard) {
                 *out_reason = "AM34_8MB_XIP_MAIN_ISOLATED_BGO";
-            } else if (nor_layout->bgo_start_off == 0x00130000UL) {
+            } else if ((AM34_DIGAOS_IPL_CS1_BASE | nor_layout->bgo_start_off) == DIGAOS_SSOT_BGO_BASE) {
                 bgo->has_sa11_norfrom = true;
                 *out_reason = "AM34_8MB_S29JL064H_BGO45_SA26";
             } else {
@@ -166,7 +198,7 @@ static void populate_am34_bgo_aperture(
             }
             return;
         }
-        if (nor_layout->flash_bytes == 0x00400000UL) {
+        if ((layout_4m != NULL) && (nor_layout->flash_bytes == layout_4m->flash_bytes)) {
             bgo->first_physical_sa = (uint16_t)(nor_layout->bgo_start_off >> 16);
             *out_reason = "AM34_4MB_TOPBOOT_BGO31";
             return;
@@ -202,10 +234,11 @@ static digaos_video_encoder_strategy_t resolve_video_strategy(
     if (!allow_am34) {
         return DIGAOS_VIDEO_STRAT_UNKNOWN;
     }
-    if (probe->ic3001_addr8 == 0x94u) {
+    if (probe->ic3001_addr8 == AM34_DIGAOS_IC3001_EC_C1AB2379_ADDR8) {
         return DIGAOS_VIDEO_STRAT_C1AB2379_EC;
     }
-    if ((probe->ic3001_addr8 == 0x90u) || (probe->ic3001_addr8 == 0x92u)) {
+    if ((probe->ic3001_addr8 == AM34_DIGAOS_IC3001_BR_BH7629_ADDR8_L) ||
+        (probe->ic3001_addr8 == AM34_DIGAOS_IC3001_BR_BH7629_ADDR8_H)) {
         return DIGAOS_VIDEO_STRAT_BH7629_BR_NA;
     }
     if ((strstr(model->region_suffix, "LB") != NULL) ||
@@ -247,8 +280,12 @@ bool digaos_resolve_hw_adaptation(const digaos_hw_probe_t *probe, digaos_hw_plan
         soc_core = train->soc_core_id;
     }
 
+    const digaos_soc_target_t *soc_target = digaos_soc_find_target(soc_core);
     const bool is_am34 = (strcmp(soc_core, "mn10300_am34") == 0);
-    const bool allow_am34 = is_am34 && ((train != NULL) || (nor_layout != NULL));
+    const bool soc_exec_ok = (soc_target != NULL) &&
+                             (soc_target->mmio_verified != 0u) &&
+                             (soc_target->is_primary_executable != 0u);
+    const bool allow_am34 = is_am34 && soc_exec_ok && ((train != NULL) || (nor_layout != NULL));
     const uint32_t default_ipl_span = DIGAOS_SSOT_IPL_CS0_END - DIGAOS_SSOT_IPL_CS0_BASE;
     uint32_t ipl_end = default_ipl_span;
     if ((nor_layout != NULL) && (nor_layout->ipl_end_off < 0xFFFFFFFFUL) &&

@@ -40,12 +40,18 @@ fn resolve_evidence_log_path(root: &Path, log_kind: &str) -> IpcResult<PathBuf> 
         "volatile_patch" => "docs/evidence/com10_live_volatile_patch_20261124.log",
         "video_osd_diag" => "docs/evidence/com10_live_video_osd_diag_20261124.log",
         other => {
-            if other.is_empty()
-                || other.contains("..")
-                || (!other.starts_with("docs/") && !other.starts_with("docs\\"))
+            let norm = other.replace('\\', "/");
+            let allowed_prefix =
+                norm.starts_with("docs/debug_logs/") || norm.starts_with("docs/evidence/");
+            let allowed_ext = norm.to_ascii_lowercase().ends_with(".log");
+            if norm.is_empty()
+                || norm.contains("..")
+                || norm.contains(':')
+                || !allowed_prefix
+                || !allowed_ext
             {
                 return Err(PanadigaIpcError::validation(
-                    "Invalid evidence log identifier; allowed keys: volatile_patch, video_osd_diag, or docs/*.log relative path.",
+                    "Invalid evidence log identifier; allowed keys: volatile_patch, video_osd_diag, or docs/{debug_logs,evidence}/*.log relative path.",
                 ));
             }
             other
@@ -85,7 +91,8 @@ fn decode_patch_hex_bytes(hex_raw: &str, width: &str) -> IpcResult<(VolatilePatc
 #[tauri::command]
 pub fn silicon_explorer_replay_log(log_kind: String) -> IpcResult<NdbLogReplaySummary> {
     let root = explorer_workspace_root();
-    let path = resolve_evidence_log_path(&root, &log_kind)?;
+    let candidate = resolve_evidence_log_path(&root, &log_kind)?;
+    let path = crate::commands::frm_pack::resolve_safe_read_path(&candidate.to_string_lossy())?;
     let raw_bytes = std::fs::read(&path).map_err(|e| {
         PanadigaIpcError::io(format!(
             "Failed reading evidence log '{}': {e}",
@@ -146,22 +153,35 @@ pub fn silicon_explorer_diff_snapshots(
     diff_dd_snapshots(&before, &after).map_err(|e| PanadigaIpcError::validation(e.to_string()))
 }
 
-fn with_live_ndb_session<T, F>(port_name: &str, op: F) -> IpcResult<T>
+fn with_live_ndb_session<T, F>(
+    backend: &PanadigaBackendState,
+    port_name: &str,
+    op: F,
+) -> IpcResult<T>
 where
     F: FnOnce(&mut NdbSession<SerialNdbTransport>) -> anyhow::Result<T>,
 {
-    let transport = SerialNdbTransport::connect_and_enter_bridge(port_name)
-        .map_err(|e| PanadigaIpcError::serial(e.to_string()))?;
-    let mut session = NdbSession::new(transport);
-    let result = op(&mut session).map_err(|e| PanadigaIpcError::serial(e.to_string()));
-    let mut tr = session.into_transport();
-    let _ = tr.close_safely();
-    result
+    let clean_port = crate::pico::types::extract_port_name(port_name);
+    if clean_port.is_empty() {
+        return Err(PanadigaIpcError::validation(
+            "portName obrigatório para sessão ao vivo ndb>.",
+        ));
+    }
+    backend.with_exclusive_serial(&clean_port, || {
+        let transport = SerialNdbTransport::connect_and_enter_bridge(&clean_port)
+            .map_err(|e| PanadigaIpcError::serial(e.to_string()))?;
+        let mut session = NdbSession::new(transport);
+        let result = op(&mut session).map_err(|e| PanadigaIpcError::serial(e.to_string()));
+        let mut tr = session.into_transport();
+        let _ = tr.close_safely();
+        result
+    })
 }
 
 /// Captures a read-only `ndb> dd` word dump from live AM34 hardware over `PicoFW` `BRIDGE` (obeying `STANDBY_GATE_STOP`).
 #[tauri::command]
 pub async fn silicon_explorer_live_snapshot(
+    state: tauri::State<'_, PanadigaBackendState>,
     port_name: String,
     addr_hex: String,
     byte_len: usize,
@@ -173,7 +193,11 @@ pub async fn silicon_explorer_live_snapshot(
     validate_ndb_access(addr, eff_len, NdbAccessKind::Read)
         .map_err(|e| PanadigaIpcError::validation(e.to_string()))?;
 
-    run_blocking(move || with_live_ndb_session(&port_name, |s| s.read_words(addr, eff_len))).await
+    let backend = state.inner().clone();
+    run_blocking(move || {
+        with_live_ndb_session(&backend, &port_name, |s| s.read_words(addr, eff_len))
+    })
+    .await
 }
 
 /// Nonce-gated volatile SDRAM/MMIO patch with pre/post `dd` verification and reverse-order undo journaling.
@@ -192,21 +216,30 @@ pub async fn silicon_explorer_apply_volatile_patch(
             "Explicit volatile write confirmation checkbox is required before touching AM34 SDRAM/MMIO.",
         ));
     }
+    let clean_port = crate::pico::types::extract_port_name(&port_name);
+    if clean_port.is_empty() {
+        return Err(PanadigaIpcError::validation(
+            "portName obrigatório para patch volátil SDRAM/MMIO.",
+        ));
+    }
     let addr = parse_u32_radix(&addr_hex).map_err(|e| {
         PanadigaIpcError::validation(format!("Invalid hex address '{addr_hex}': {e}"))
     })?;
     let normalized_patch = patch_hex.trim().to_ascii_uppercase();
-    let (template_op, byte_len) = decode_patch_hex_bytes(&normalized_patch, &width)?;
+    let clean_width = width.trim().to_ascii_lowercase();
+    let (template_op, byte_len) = decode_patch_hex_bytes(&normalized_patch, &clean_width)?;
     validate_ndb_access(addr, byte_len as usize, NdbAccessKind::Write)
         .map_err(|e| PanadigaIpcError::validation(e.to_string()))?;
 
     let target_label = format!("0x{addr:08X}");
+    let nonce_payload = format!("{clean_port}:{clean_width}:{normalized_patch}");
+    let digest = panadiga_core::bench::canonical_nonce_digest("ndb_volatile_patch", &nonce_payload);
     require_destructive_nonce(
         state.inner(),
         nonce_id.as_deref(),
         OpKind::RamProbe,
         &target_label,
-        &normalized_patch,
+        &digest,
     )?;
 
     let op = VolatilePatchOp {
@@ -215,9 +248,10 @@ pub async fn silicon_explorer_apply_volatile_patch(
         bytes: template_op.bytes,
     };
 
+    let backend = state.inner().clone();
     let silicon_undo = state.silicon_undo.clone();
     run_blocking(move || {
-        let report = with_live_ndb_session(&port_name, |s| {
+        let report = with_live_ndb_session(&backend, &clean_port, |s| {
             s.apply_patches_with_diff(std::slice::from_ref(&op))
         })?;
 
@@ -254,27 +288,49 @@ pub async fn silicon_explorer_rollback(
     port_name: String,
     nonce_id: Option<String>,
 ) -> IpcResult<RollbackReport> {
-    let pending_ops: Vec<VolatilePatchOp> = state.silicon_undo.with_lock(|guard| guard.clone());
-    if pending_ops.is_empty() {
+    let clean_port = crate::pico::types::extract_port_name(&port_name);
+    if clean_port.is_empty() {
+        return Err(PanadigaIpcError::validation(
+            "portName obrigatório para rollback SDRAM/MMIO.",
+        ));
+    }
+    let has_pending = state.silicon_undo.with_lock(|guard| !guard.is_empty());
+    if !has_pending {
         return Err(PanadigaIpcError::validation(
             "No live volatile SDRAM/MMIO patches recorded to rollback in this session.",
         ));
     }
+    let rollback_digest = panadiga_core::bench::canonical_nonce_digest("ndb_rollback", &clean_port);
     require_destructive_nonce(
         state.inner(),
         nonce_id.as_deref(),
         OpKind::RamProbe,
         "ndb_rollback",
-        "reverse_undo",
+        &rollback_digest,
     )?;
 
+    let backend = state.inner().clone();
     let silicon_undo = state.silicon_undo.clone();
     run_blocking(move || {
+        let pending_ops: Vec<VolatilePatchOp> = silicon_undo.with_lock(|guard| guard.clone());
+        if pending_ops.is_empty() {
+            return Err(PanadigaIpcError::validation(
+                "No live volatile SDRAM/MMIO patches recorded to rollback in this session.",
+            ));
+        }
         let reverse_ops: Vec<VolatilePatchOp> = pending_ops.iter().rev().cloned().collect();
-        let diff = with_live_ndb_session(&port_name, |s| s.apply_patches_with_diff(&reverse_ops))?;
+        let diff = with_live_ndb_session(&backend, &clean_port, |s| {
+            s.apply_patches_with_diff(&reverse_ops)
+        })?;
         let restored_bytes = reverse_ops.iter().map(|op| op.bytes.len()).sum();
         silicon_undo.with_lock(|guard| {
-            guard.clear();
+            for rb in &pending_ops {
+                if let Some(pos) = guard.iter().position(|entry| {
+                    entry.addr == rb.addr && entry.width == rb.width && entry.bytes == rb.bytes
+                }) {
+                    guard.remove(pos);
+                }
+            }
         });
         Ok(RollbackReport {
             restored_ops: reverse_ops.len(),
@@ -288,8 +344,9 @@ pub async fn silicon_explorer_rollback(
 #[cfg(test)]
 mod tests {
     use super::{
-        OpKind, PanadigaBackendState, VolatilePatchOp, parse_u32_radix, require_destructive_nonce,
-        silicon_explorer_replay_log, silicon_explorer_validate_address,
+        OpKind, PanadigaBackendState, Path, VolatilePatchOp, parse_u32_radix,
+        require_destructive_nonce, resolve_evidence_log_path, silicon_explorer_replay_log,
+        silicon_explorer_validate_address,
     };
 
     #[test]
@@ -324,18 +381,37 @@ mod tests {
         assert!(other_state.silicon_undo.with_lock(|guard| guard.is_empty()));
 
         let canonical_target = format!("0x{:08X}", parse_u32_radix("0x570df34a").unwrap());
+        let patch_digest =
+            panadiga_core::bench::canonical_nonce_digest("ndb_volatile_patch", "COM10:u16:40F0");
+        assert!(
+            crate::commands::hardware_diag::issue_operation_nonce_with_state(
+                &state,
+                &crate::commands::hardware_diag::RequestOperationNonceDto {
+                    op_kind: OpKind::RamProbe,
+                    target: canonical_target.clone(),
+                    input_sha256: "40F0".to_string(),
+                },
+            )
+            .is_err()
+        );
         let challenge = crate::commands::hardware_diag::issue_operation_nonce_with_state(
             &state,
             &crate::commands::hardware_diag::RequestOperationNonceDto {
                 op_kind: OpKind::RamProbe,
                 target: canonical_target.clone(),
-                input_sha256: "40F0".to_string(),
+                input_sha256: patch_digest.clone(),
             },
         )
         .expect("issue nonce");
         assert!(
-            require_destructive_nonce(&state, None, OpKind::RamProbe, &canonical_target, "40F0",)
-                .is_err()
+            require_destructive_nonce(
+                &state,
+                None,
+                OpKind::RamProbe,
+                &canonical_target,
+                &patch_digest,
+            )
+            .is_err()
         );
         assert!(
             require_destructive_nonce(
@@ -343,7 +419,7 @@ mod tests {
                 Some(&challenge.nonce_id),
                 OpKind::RamProbe,
                 &canonical_target,
-                "40F0",
+                &patch_digest,
             )
             .is_ok()
         );
@@ -353,9 +429,20 @@ mod tests {
                 Some(&challenge.nonce_id),
                 OpKind::RamProbe,
                 &canonical_target,
-                "40F0",
+                &patch_digest,
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn resolve_evidence_log_path_allows_only_log_files_under_curated_dirs() {
+        let root = Path::new(".");
+        assert!(resolve_evidence_log_path(root, "docs/debug_logs/sample.log").is_ok());
+        assert!(resolve_evidence_log_path(root, "docs/evidence/sample.log").is_ok());
+        assert!(resolve_evidence_log_path(root, "volatile_patch").is_ok());
+        assert!(resolve_evidence_log_path(root, "docs/INDEX.md").is_err());
+        assert!(resolve_evidence_log_path(root, "docs/evidence/bgo.json").is_err());
+        assert!(resolve_evidence_log_path(root, "docs/../Cargo.toml").is_err());
     }
 }

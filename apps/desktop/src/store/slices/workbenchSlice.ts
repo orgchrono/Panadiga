@@ -172,6 +172,7 @@ const workbenchSlice = createSlice({
         mode: 'express',
         hudOpen: false,
         complianceModalOpen: false,
+        picoSafetySheetAcknowledged: false,
         accessibility: DEFAULT_ACCESSIBILITY,
         docks: DEFAULT_DOCKS_STATE,
       };

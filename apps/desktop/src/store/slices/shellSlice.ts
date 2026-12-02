@@ -34,15 +34,19 @@ function mergeTelemetryStatus(
   incoming: PicoDeviceStatus,
 ): ShellTelemetryStatus {
   const connected = Boolean(incoming.connected);
-  const rawVdd = incoming.vdd_volts;
-  const vddVolts =
-    typeof rawVdd === 'number' && rawVdd > 0
+  const rawVdd = Number(incoming.vdd_volts ?? 0);
+  const standbyOrFault =
+    !connected ||
+    incoming.nsw5v_high === false ||
+    incoming.fault_latch === true ||
+    incoming.target_powered === false;
+  const vddVolts = standbyOrFault
+    ? rawVdd
+    : Number.isFinite(rawVdd) && rawVdd > 0
       ? rawVdd
-      : prev.connected && !connected
-        ? 0.0
-        : prev.vdd_volts > 0 && connected
-          ? prev.vdd_volts
-          : Number(rawVdd ?? 0);
+      : prev.connected && prev.vdd_volts > 0
+        ? prev.vdd_volts
+        : rawVdd;
   return { connected, vdd_volts: vddVolts };
 }
 

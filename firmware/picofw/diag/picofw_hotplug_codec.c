@@ -88,14 +88,19 @@ void picofw_hotplug_fsm_step(
     }
 
     if (raw == fsm->state) {
+        if (fault_latched && (raw == PICOFW_HP_ONLINE_AWAKE)) {
+            fsm->prev_state = fsm->state;
+            fsm->state = PICOFW_HP_DROPOUT_FAULT;
+            fsm->candidate = PICOFW_HP_DROPOUT_FAULT;
+            fsm->stable_count = 1u;
+            fsm->transitions += 1u;
+            if (out_changed != NULL) {
+                *out_changed = true;
+            }
+            return;
+        }
         fsm->candidate = raw;
         fsm->stable_count = PICOFW_HOTPLUG_DEBOUNCE_SAMPLES;
-        if (fault_latched && (raw == PICOFW_HP_ONLINE_AWAKE)) {
-            fsm->recoveries += 1u;
-            if (out_clear_fault_latch != NULL) {
-                *out_clear_fault_latch = true;
-            }
-        }
         return;
     }
 

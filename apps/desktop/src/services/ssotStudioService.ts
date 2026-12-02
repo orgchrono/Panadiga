@@ -5,7 +5,6 @@
 
 import type { DigaOsConfigSpec } from '@/models/generated/digaos';
 import { rgb565ToCssHex } from '@/utils/formatters';
-import { mintOperationNonceId } from './benchStreamService';
 import { invokeCommand } from './ipc';
 
 export { rgb565ToCssHex };
@@ -41,19 +40,12 @@ export const validateSsotCustomConfig = (
 ): Promise<SsotStudioValidationResult> =>
   invokeCommand<SsotStudioValidationResult>('ssot_studio_validate_config', { configJson });
 
-export async function saveSsotCustomConfig(
+export function saveSsotCustomConfig(
   configJson: string,
-  contractHashHex: string,
   nonceId?: string,
 ): Promise<SsotStudioSaveResult> {
-  const resolvedNonce = await mintOperationNonceId(
-    'ram_probe',
-    'digaos_ssot',
-    contractHashHex,
-    nonceId,
-  );
   return invokeCommand<SsotStudioSaveResult>('ssot_studio_save_custom_config', {
     configJson,
-    ...(resolvedNonce ? { nonceId: resolvedNonce } : {}),
+    ...(nonceId ? { nonceId } : {}),
   });
 }

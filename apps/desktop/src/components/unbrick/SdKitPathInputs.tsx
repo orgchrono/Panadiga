@@ -36,7 +36,7 @@ export const SdKitPathInputs: React.FC<SdKitPathInputsProps> = ({
             aria-invalid={Boolean(outDirError)}
             aria-describedby={outDirError ? 'sd-kit-outdir-err' : undefined}
             onChange={e => onChangeOutputDir(e.target.value)}
-            placeholder="firmware_and_images/sd_unbrick_kit"
+            placeholder={t('unbrick.sdKit.outputDirPlaceholder')}
           />
           {outDirError && (
             <p id="sd-kit-outdir-err" className="text-[11px] text-rose-400 font-mono">
@@ -53,7 +53,7 @@ export const SdKitPathInputs: React.FC<SdKitPathInputsProps> = ({
             id="sd-kit-pana-dvd"
             value={panaDvdPath}
             onChange={e => onChangePanaDvdPath(e.target.value)}
-            placeholder="firmware_and_images/PANA_DVD.FRM"
+            placeholder={t('unbrick.sdKit.sourceFrmPlaceholder')}
           />
         </div>
       </div>

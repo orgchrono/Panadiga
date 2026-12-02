@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/context/ToastContext';
+import { useAbortSlot } from '@/hooks/useAbortSlot';
 import { translate } from '@/i18n/useTranslation';
 import type {
   FrmModuleExtractionReport, MainPassthroughReport, MainPassthroughRspPlan,
@@ -25,6 +26,7 @@ import {
 
 export function useUnbrickViewModel() {
   const { showToast } = useToast();
+  const workbenchAbortSlot = useAbortSlot();
 
   const [workbench, setWorkbench] = useState<AsyncChannelState<UnbrickWorkspaceReport>>(() => ({
     loading: true,
@@ -46,14 +48,18 @@ export function useUnbrickViewModel() {
       tag: string,
       fn: () => Promise<T>,
       toastTitle?: string,
+      signal?: AbortSignal,
     ): Promise<T | null> => {
+      if (signal?.aborted) return null;
       setter((prev) => ({ ...prev, loading: true, error: null }));
       try {
         const result = await fn();
+        if (signal?.aborted) return null;
         setter({ loading: false, data: result, error: null });
         if (toastTitle) showToast({ type: 'success', title: toastTitle });
         return result;
       } catch (err) {
+        if (signal?.aborted) return null;
         const msg = formatErrorMessage(err);
         logger.error('UnbrickViewModel', `${tag} failed`, err);
         setter((prev) => ({ ...prev, loading: false, error: msg }));
@@ -65,12 +71,16 @@ export function useUnbrickViewModel() {
   );
 
   const loadWorkbench = useCallback(
-    async (workspacePath?: string): Promise<UnbrickWorkspaceReport | null> => {
+    async (workspacePath?: string, signal?: AbortSignal): Promise<UnbrickWorkspaceReport | null> => {
       const args = buildWorkbenchInspectArgs(workspacePath);
-      const report = await runChannel(setWorkbench, translate('errors.unbrick.workbenchTag'), () =>
-        inspectUnbrickWorkbench(args),
+      const report = await runChannel(
+        setWorkbench,
+        translate('errors.unbrick.workbenchTag'),
+        () => inspectUnbrickWorkbench(args),
+        undefined,
+        signal,
       );
-      if (report) {
+      if (report && !signal?.aborted) {
         setTbc((prev) => ({ ...prev, data: report.main_passthrough }));
         setRspPlan((prev) => ({ ...prev, data: report.rsp_plan }));
         if (report.sd_verification) {
@@ -86,12 +96,12 @@ export function useUnbrickViewModel() {
   );
 
   useEffect(() => {
-    const controller = new AbortController();
+    const controller = workbenchAbortSlot.acquire();
     void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) void loadWorkbench();
+      if (!controller.signal.aborted) void loadWorkbench(undefined, controller.signal);
     });
-    return () => controller.abort();
-  }, [loadWorkbench]);
+    return () => workbenchAbortSlot.abortAll();
+  }, [loadWorkbench, workbenchAbortSlot]);
 
   const buildSdKit = useCallback(
     async (request: SdUnbrickKitRequestDto): Promise<SdUnbrickKitReport | null> => {

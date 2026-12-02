@@ -8,14 +8,19 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui';
+import { DEFAULT_DIGA_MODEL_ID } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
 import { GuidedReplacementHddCard, type GuidedReplacementHddCardProps } from './GuidedReplacementHddCard';
 import { GuidedTvAndTbcCard, type GuidedTvAndTbcCardProps } from './GuidedTvAndTbcCard';
 
-export type ExpressGuidedSetupMissionProps = GuidedTvAndTbcCardProps & GuidedReplacementHddCardProps;
+export type ExpressGuidedSetupMissionProps = GuidedTvAndTbcCardProps &
+  GuidedReplacementHddCardProps & {
+    readonly selectedModel?: string;
+  };
 
 export const ExpressGuidedSetupMission: React.FC<ExpressGuidedSetupMissionProps> = props => {
   const { t } = useTranslation();
+  const modelLabel = props.selectedModel?.trim() || DEFAULT_DIGA_MODEL_ID;
 
   return (
     <Card data-testid="express-mission-guided" className="border-slate-800 bg-bench-900/90 shadow-xl">
@@ -26,7 +31,9 @@ export const ExpressGuidedSetupMission: React.FC<ExpressGuidedSetupMissionProps>
               <Tv className="w-5 h-5 text-amber-400" />
               <span>{t('express.guidedSetup.title')}</span>
             </CardTitle>
-            <CardDescription className="mt-1">{t('express.guidedSetup.desc')}</CardDescription>
+            <CardDescription className="mt-1">
+              {t('express.guidedSetup.desc', { model: modelLabel })}
+            </CardDescription>
           </div>
           <Badge variant="success" className="font-mono text-[10px]">
             {t('express.guidedSetup.badgeSafe')}
@@ -36,8 +43,33 @@ export const ExpressGuidedSetupMission: React.FC<ExpressGuidedSetupMissionProps>
 
       <CardContent>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <GuidedTvAndTbcCard {...props} />
-          <GuidedReplacementHddCard {...props} />
+          <GuidedTvAndTbcCard
+            tvStandard={props.tvStandard}
+            onChangeTvStandard={props.onChangeTvStandard}
+            mainInputPath={props.mainInputPath}
+            onChangeMainInputPath={props.onChangeMainInputPath}
+            tvBusy={props.tvBusy}
+            tvAudit={props.tvAudit}
+            tvTbcResult={props.tvTbcResult}
+            tvError={props.tvError}
+            onInspectTv={props.onInspectTv}
+            onApplyTbcFix={props.onApplyTbcFix}
+          />
+          <GuidedReplacementHddCard
+            safeDisks={props.safeDisks}
+            disksLoading={props.disksLoading}
+            selectedDiskPath={props.selectedDiskPath}
+            onChangeDiskPath={props.onChangeDiskPath}
+            confirmToken={props.confirmToken}
+            onChangeConfirmToken={props.onChangeConfirmToken}
+            expectedToken={props.expectedToken}
+            hddBusy={props.hddBusy}
+            hddProgress={props.hddProgress}
+            hddReport={props.hddReport}
+            hddError={props.hddError}
+            onRefreshDisks={props.onRefreshDisks}
+            onFlashSafeHdd={props.onFlashSafeHdd}
+          />
         </div>
       </CardContent>
     </Card>

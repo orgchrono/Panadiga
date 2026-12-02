@@ -136,14 +136,13 @@ bool digaos_avdd_configure_output(digaos_tv_system_t sys, bool unmute_dac) {
 
 bool digaos_avdd_configure_geometry(digaos_tv_system_t sys, bool unmute_dac) {
     const bool is_625 = (sys == DIGAOS_TV_PAL) || (sys == DIGAOS_TV_SECAM);
-    const uint16_t clk = is_625 ? AM34_DIGAOS_AVDD_CLK_576I : AM34_DIGAOS_AVDD_CLK_480I;
     const uint32_t active_size =
         is_625 ? AM34_DIGAOS_AVDD_ACTIVE_SIZE_576I : AM34_DIGAOS_AVDD_ACTIVE_SIZE_480I;
     const uint32_t sync = is_625 ? AM34_DIGAOS_AVDD_SYNC_576I : AM34_DIGAOS_AVDD_SYNC_480I;
     const uint32_t npal_lo = (uint32_t)digaos_avdd_npal_bits(sys);
 
-    if (!digaos_avdd_write16(AM34_DIGAOS_AVDD_CLK_OFF, clk) ||
-        !am34_mmio_write32(AM34_DIGAOS_AVDD_BASE + 0x0408UL, active_size) ||
+    /* Never write +0x0402 (INTMASK0): only configure verified geometry & NPAL registers. */
+    if (!am34_mmio_write32(AM34_DIGAOS_AVDD_BASE + 0x0408UL, active_size) ||
         !am34_mmio_write32(AM34_DIGAOS_AVDD_BASE + 0x040CUL, sync) ||
         !am34_mmio_write32(
             AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_NPALCTL0_OFF,

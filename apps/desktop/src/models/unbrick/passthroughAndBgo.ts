@@ -14,6 +14,7 @@ export interface Prog061BgoInspection {
   raw_size: number;
   raw_sha256: string;
   detected_mode: string;
+  bgo_target_geometry?: string;
   bgo_sum_site: Prog061BgoSiteStatus;
   devinfo_site: Prog061BgoSiteStatus;
   bgo_init_hook_site: Prog061BgoSiteStatus;

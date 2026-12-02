@@ -59,6 +59,7 @@ pub struct LiveNvramCaptureEventDto {
     pub port: String,
     pub base_bus_address: String,
     pub captured_bytes: usize,
+    pub captured_at: String,
     pub report: panadiga_core::nvram::NvramCleanReport,
 }
 

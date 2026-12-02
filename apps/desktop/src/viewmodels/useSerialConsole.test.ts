@@ -1,8 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { updatePicoSessionSerialLogs } from '@/store/picoSessionBridge';
 import { useSerialConsole } from './useSerialConsole';
 
 describe('useSerialConsole ViewModel', () => {
+  beforeEach(() => {
+    updatePicoSessionSerialLogs([]);
+  });
+
   it('initializes with clean logs and empty command input', () => {
     const { result } = renderHook(() => useSerialConsole());
     expect(result.current.logs.length).toBe(0);
@@ -87,5 +92,19 @@ describe('useSerialConsole ViewModel', () => {
 
     expect(result.current.logs.length).toBe(5);
     expect(result.current.logs.every((entry) => entry.level === 'error')).toBe(true);
+  });
+
+  it('reflects external Redux serialLogs reset immediately without stale local state', () => {
+    const { result } = renderHook(() => useSerialConsole());
+    act(() => {
+      result.current.addLog('info', 'HOST', 'Transient entry');
+    });
+    expect(result.current.logs.length).toBe(1);
+
+    act(() => {
+      updatePicoSessionSerialLogs([]);
+    });
+
+    expect(result.current.logs).toEqual([]);
   });
 });

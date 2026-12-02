@@ -41,6 +41,7 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
       className="flex flex-col h-dvh w-screen overflow-hidden bg-bench-950 text-slate-100 font-sans"
     >
       <ExpressHeader
+        selectedModel={vm.selectedModel}
         fontScale={accessibility.fontScale}
         onToggleFontScale={() => setFontScale(accessibility.fontScale === 'large' ? 'normal' : 'large')}
         theme={accessibility.theme}
@@ -50,7 +51,7 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
         onEnterEngineering={() => onEnterEngineering()}
       />
 
-      <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+      <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 pb-16">
         <div className="max-w-6xl mx-auto space-y-5">
           <section className="rounded-2xl border border-slate-800 bg-bench-900/75 p-5 space-y-1.5 shadow-lg">
             <h2 className="text-lg font-bold font-mono text-slate-100">
@@ -151,6 +152,11 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
                 onSelectSourceMode={vm.setNorSourceMode}
                 localNorPath={vm.localNorPath}
                 onChangeLocalNorPath={vm.setLocalNorPath}
+                picoPorts={vm.picoPorts}
+                picoPortsLoading={vm.picoPortsLoading}
+                picoPortInput={vm.picoPortInput}
+                onChangePortInput={vm.setPicoPortInput}
+                onRefreshPorts={() => void vm.refreshPicoPorts()}
                 norCapturing={vm.norCapturing}
                 norProgress={vm.norProgress}
                 norDumpReport={vm.norDumpReport}
@@ -177,6 +183,7 @@ export const ExpressView: React.FC<ExpressViewProps> = ({ onEnterEngineering }) 
 
             <TabsContent value="mission-guided-setup">
               <ExpressGuidedSetupMission
+                selectedModel={vm.selectedModel}
                 tvStandard={guidedVm.tvStandard}
                 onChangeTvStandard={guidedVm.setTvStandard}
                 mainInputPath={guidedVm.mainInputPath}

@@ -1,4 +1,4 @@
-import { SAFE_PICO_IR_GPIOS } from '@/constants';
+import { DEFAULT_IR_PICO_GPIO, SAFE_PICO_IR_GPIOS } from '@/constants';
 import { translate } from '@/i18n/useTranslation';
 import { invokeCommand } from './ipc';
 import {
@@ -26,7 +26,6 @@ import type {
 
 export { SAFE_PICO_IR_GPIOS };
 
-const DEFAULT_GPIO_PIN = 6;
 const MIN_IR_REPEAT = 1;
 const MAX_IR_REPEAT = 8;
 const BYTE_MASK = 0xff;
@@ -66,7 +65,7 @@ export function formatPicoIrtxCommand(
   gpioPin: number,
   repeatCount: number,
 ): string {
-  const safeGpio = SAFE_PICO_IR_GPIOS.includes(gpioPin) ? gpioPin : DEFAULT_GPIO_PIN;
+  const safeGpio = SAFE_PICO_IR_GPIOS.includes(gpioPin) ? gpioPin : DEFAULT_IR_PICO_GPIO;
   const clampedRepeat = Math.min(MAX_IR_REPEAT, Math.max(MIN_IR_REPEAT, Math.round(repeatCount)));
   const devSub = ((device & BYTE_MASK) << BYTE_SHIFT_BITS) | (subdevice & NIBBLE_MASK);
   const lhsHex = devSub.toString(HEX_RADIX).toUpperCase().padStart(DEV_SUB_HEX_WIDTH, '0');

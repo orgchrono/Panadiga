@@ -76,7 +76,7 @@ void picofw_cmd_fmu_batch(const char *arg) {
             }
 
             if (!aborted && st.wait1_seen && (!sent) && (offset_ms != 8888U) &&
-                ((int32_t)(now_us - target_tx_us) >= 0)) {
+                ((uint32_t)(now_us - target_tx_us) < 0x80000000UL)) {
                 picofw_pio_tx_bytes(&bval, 1u, false);
                 sent = true;
                 tx_us = time_us_32();

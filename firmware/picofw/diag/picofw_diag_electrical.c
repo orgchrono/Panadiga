@@ -28,9 +28,10 @@ void picofw_diag_sample_transitions(
     bool last_xreset = ((all & (1UL << P7501_PIN_XRESET)) != 0U);
 
     const uint64_t t0_us = time_us_64();
-    const uint64_t deadline_us = t0_us + ((uint64_t)duration_ms * 1000ULL);
+    const uint64_t dur_us = (uint64_t)duration_ms * 1000ULL;
+    const uint64_t deadline_us = t0_us + dur_us;
     uint32_t wdt_iter = 0U;
-    while (time_us_64() < deadline_us) {
+    while ((uint64_t)(time_us_64() - t0_us) < dur_us) {
         if ((++wdt_iter & 0x0FFFu) == 0U) {
             if (!picofw_wdt_loop_step(t0_us, deadline_us, true, NULL)) {
                 break;

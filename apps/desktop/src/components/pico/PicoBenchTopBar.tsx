@@ -54,6 +54,17 @@ function resolveConnectLabel(
   return t('pico.topBar.connectSerialBtn');
 }
 
+function isDeviceStatusPowered(
+  deviceStatus: PicoDeviceStatus | null,
+  effectiveVddVolts: number,
+): boolean {
+  return (
+    isTargetPowered(effectiveVddVolts) &&
+    deviceStatus?.nsw5v_high !== false &&
+    deviceStatus?.fault_latch !== true
+  );
+}
+
 export const PicoBenchTopBar: React.FC<PicoBenchTopBarProps> = ({
   deviceStatus,
   latestDiagnostic,
@@ -84,7 +95,7 @@ export const PicoBenchTopBar: React.FC<PicoBenchTopBarProps> = ({
     deviceStatus?.vdd_volts,
     latestDiagnostic?.vdd_volts,
   );
-  const powered = isTargetPowered(effectiveVddVolts);
+  const powered = isDeviceStatusPowered(deviceStatus, effectiveVddVolts);
   const isConnected = Boolean(deviceStatus?.connected);
   const connectLabel = resolveConnectLabel(isConnected, isBle, isOtg, t);
 

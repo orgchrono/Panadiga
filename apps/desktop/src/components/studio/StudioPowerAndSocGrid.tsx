@@ -38,7 +38,10 @@ export const StudioPowerAndSocGrid: React.FC<StudioPowerAndSocGridProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-100">{profile.id}</span>
                   <Badge variant={profile.unlock_required ? 'warning' : 'success'}>
-                    {`${profile.uart_baud} bps UDMA${profile.sata_udma_mode}`}
+                    {t('studio.powerBaudUdmaBadge', {
+                      baud: profile.uart_baud,
+                      udma: profile.sata_udma_mode,
+                    })}
                   </Badge>
                 </div>
                 <div className="text-[11px] text-slate-400">

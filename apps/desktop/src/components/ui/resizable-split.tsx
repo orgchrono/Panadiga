@@ -8,11 +8,7 @@ import {
   PERCENT_TENTH_SCALE,
   SPLIT_KEYBOARD_STEP_PCT,
 } from '@/constants';
-import {
-  readPersistedStorageNumber,
-  useWindowPointerDrag,
-  writePersistedStorageString,
-} from '@/hooks/usePointerDrag';
+import { useWindowPointerDrag } from '@/hooks/usePointerDrag';
 import { useTranslation } from '@/i18n/useTranslation';
 import { cn } from '@/lib/utils';
 
@@ -22,7 +18,7 @@ export interface ResizableSplitPaneProps {
   readonly initialLeftPercent?: number;
   readonly minLeftPercent?: number;
   readonly maxLeftPercent?: number;
-  readonly storageKey?: string;
+  readonly onLeftPercentChange?: (percent: number) => void;
   readonly className?: string;
   readonly ariaLabel?: string;
 }
@@ -37,28 +33,24 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
   initialLeftPercent = DEFAULT_SPLIT_LEFT_PCT,
   minLeftPercent = MIN_SPLIT_LEFT_PCT,
   maxLeftPercent = MAX_SPLIT_LEFT_PCT,
-  storageKey,
+  onLeftPercentChange,
   className,
   ariaLabel,
 }) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [leftPercent, setLeftPercent] = useState<number>(() => {
-    const stored = readPersistedStorageNumber(storageKey);
-    if (stored !== null) {
-      return clampPercent(stored, minLeftPercent, maxLeftPercent);
-    }
-    return clampPercent(initialLeftPercent, minLeftPercent, maxLeftPercent);
-  });
+  const [leftPercent, setLeftPercent] = useState<number>(() =>
+    clampPercent(initialLeftPercent, minLeftPercent, maxLeftPercent),
+  );
 
   const persistPercent = useCallback(
     (next: number) => {
       const clamped = clampPercent(next, minLeftPercent, maxLeftPercent);
       setLeftPercent(clamped);
-      writePersistedStorageString(storageKey, String(clamped));
+      onLeftPercentChange?.(clamped);
     },
-    [maxLeftPercent, minLeftPercent, storageKey],
+    [maxLeftPercent, minLeftPercent, onLeftPercentChange],
   );
 
   const handleMove = useCallback(

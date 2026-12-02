@@ -20,6 +20,7 @@ export interface UsePicoPortDiscoveryParams {
   selectedPort: string;
   setSelectedPort: Dispatch<SetStateAction<string>>;
   setAvailablePorts: Dispatch<SetStateAction<string[]>>;
+  setHasScannedPorts: Dispatch<SetStateAction<boolean>>;
   modelCatalog: DigaModelProfile[];
   setModelCatalog: Dispatch<SetStateAction<DigaModelProfile[]>>;
   setSelectedModel: Dispatch<SetStateAction<string>>;
@@ -31,6 +32,7 @@ export function usePicoPortDiscovery({
   selectedPort,
   setSelectedPort,
   setAvailablePorts,
+  setHasScannedPorts,
   modelCatalog,
   setModelCatalog,
   setSelectedModel,
@@ -119,10 +121,11 @@ export function usePicoPortDiscovery({
       } catch (err) {
         logger.warn('PicoDevice', 'Failed loading system serial ports', err);
       } finally {
+        setHasScannedPorts(true);
         if (!isSilent) setIsLoading(false);
       }
     },
-    [setAvailablePorts, setIsLoading, setSelectedPort],
+    [setAvailablePorts, setHasScannedPorts, setIsLoading, setSelectedPort],
   );
 
   return {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FileCheck2, Loader2, Terminal } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
+import { AM34_SDRAM_DEMO_WRITE_CMD } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
 import { MatshitaErrorBanner } from './MatshitaErrorBanner';
 import { MATSHITA_SELECT_CLS, type MatshitaSerialFrmProps } from './matshitaTypes';
@@ -14,7 +15,7 @@ export const MatshitaSerialFrmSection: React.FC<MatshitaSerialFrmProps> = ({
   onPackFrm,
 }) => {
   const { t } = useTranslation();
-  const [serialCmd, setSerialCmd] = useState('WW 0x51800000 0xDEADBEEF');
+  const [serialCmd, setSerialCmd] = useState<string>(AM34_SDRAM_DEMO_WRITE_CMD);
   const [unlockPass, setUnlockPass] = useState(true);
   const [containerKind, setContainerKind] = useState('sd48');
   const [frmPath, setFrmPath] = useState('firmware_and_images/sd_unbrick_kit/PANA__SD.FRM');
@@ -37,7 +38,7 @@ export const MatshitaSerialFrmSection: React.FC<MatshitaSerialFrmProps> = ({
             id="matshita-serial-cmd"
             value={serialCmd}
             onChange={e => setSerialCmd(e.target.value)}
-            placeholder="WW 0x51800000 0xDEADBEEF"
+            placeholder={AM34_SDRAM_DEMO_WRITE_CMD}
           />
         </div>
         <label className="flex items-center gap-2 text-xs font-mono text-slate-300 cursor-pointer">
@@ -100,7 +101,7 @@ export const MatshitaSerialFrmSection: React.FC<MatshitaSerialFrmProps> = ({
               id="matshita-frm-out"
               value={outPath}
               onChange={e => setOutPath(e.target.value)}
-              placeholder="out/UNLOCK.FRM"
+              placeholder={t('unbrick.matshita.outPathPlaceholder')}
             />
           </div>
         </div>
@@ -112,7 +113,7 @@ export const MatshitaSerialFrmSection: React.FC<MatshitaSerialFrmProps> = ({
             id="matshita-frm-path"
             value={frmPath}
             onChange={e => setFrmPath(e.target.value)}
-            placeholder="firmware_and_images/sd_unbrick_kit/PANA__SD.FRM"
+            placeholder={t('unbrick.matshita.frmPathPlaceholder')}
           />
         </div>
         <div className="flex flex-wrap gap-2">

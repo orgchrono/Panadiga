@@ -4,12 +4,16 @@
  */
 
 import { useCallback, useState } from 'react';
+import { AM34_SDRAM_VOLATILE_PROBE_HEX } from '@/constants';
 import { useAsyncMountEffect } from '@/hooks/useAsyncMountEffect';
 import { translate } from '@/i18n/useTranslation';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import { listPicoSerialPorts } from '@/services/picoService';
 import {
   applySiliconVolatilePatch,
   captureSiliconLiveSnapshot,
+  normalizeSiliconAddrHex,
+  normalizeSiliconPatchHex,
   replaySiliconEvidenceLog,
   rollbackSiliconPatches,
   validateSiliconAddress,
@@ -49,8 +53,6 @@ export interface SiliconExplorerViewModel {
   readonly rollbackLastPatches: () => Promise<void>;
 }
 
-const DEFAULT_PORT = 'COM10';
-const DEFAULT_SDRAM_ADDR = '0x570DF34A';
 const DEFAULT_PATCH_HEX = '40F0';
 
 function estimatePatchByteLen(patchHex: string): number {
@@ -61,11 +63,11 @@ function estimatePatchByteLen(patchHex: string): number {
 const LIVE_SNAPSHOT_DEFAULT_BYTES = 16;
 
 export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
-  const [ports, setPorts] = useState<readonly string[]>([DEFAULT_PORT]);
-  const [selectedPort, setSelectedPort] = useState<string>(DEFAULT_PORT);
+  const [ports, setPorts] = useState<readonly string[]>([]);
+  const [selectedPort, setSelectedPort] = useState<string>('');
   const [replaySummary, setReplaySummary] = useState<NdbLogReplaySummary | null>(null);
   const [liveSnapshot, setLiveSnapshot] = useState<NdbDdResult | null>(null);
-  const [targetAddrHex, setTargetAddrHex] = useState<string>(DEFAULT_SDRAM_ADDR);
+  const [targetAddrHex, setTargetAddrHex] = useState<string>(AM34_SDRAM_VOLATILE_PROBE_HEX);
   const [patchHex, setPatchHex] = useState<string>(DEFAULT_PATCH_HEX);
   const [width, setWidth] = useState<SiliconPatchWidth>('u16');
   const [confirmVolatile, setConfirmVolatile] = useState<boolean>(false);
@@ -77,10 +79,12 @@ export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
 
   const applyPorts = useCallback((found: string[]) => {
     if (!Array.isArray(found) || found.length === 0) {
+      setPorts([]);
+      setSelectedPort('');
       return;
     }
     setPorts(found);
-    setSelectedPort(found[0]);
+    setSelectedPort((prev) => (prev && found.includes(prev) ? prev : found[0]));
   }, []);
 
   const isLoading = useAsyncMountEffect(listPicoSerialPorts, applyPorts);
@@ -141,12 +145,23 @@ export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
         setBarrierError(translate('silicon.errConfirmVolatile'));
         return;
       }
+      const canonicalAddr = normalizeSiliconAddrHex(targetAddrHex);
+      const canonicalPatch = normalizeSiliconPatchHex(patchHex);
+      const cleanPort = selectedPort.trim().split(/\s+/)[0] ?? '';
+      const cleanWidth = width.trim().toLowerCase();
+      const nonceId = await mintCanonicalOperationNonce(
+        'ram_probe',
+        canonicalAddr,
+        'ndb_volatile_patch',
+        `${cleanPort}:${cleanWidth}:${canonicalPatch}`,
+      );
       const report = await applySiliconVolatilePatch(
-        selectedPort,
+        cleanPort,
         targetAddrHex,
         patchHex,
         width,
         true,
+        nonceId,
       );
       setPatchReport(report);
       setStatusMessage(
@@ -166,7 +181,14 @@ export function useSiliconExplorerViewModel(): SiliconExplorerViewModel {
     setBusy(true);
     setBarrierError(null);
     try {
-      const rb = await rollbackSiliconPatches(selectedPort);
+      const cleanPort = selectedPort.trim().split(/\s+/)[0] ?? '';
+      const nonceId = await mintCanonicalOperationNonce(
+        'ram_probe',
+        'ndb_rollback',
+        'ndb_rollback',
+        cleanPort,
+      );
+      const rb = await rollbackSiliconPatches(cleanPort, nonceId);
       setRollbackReport(rb);
       setStatusMessage(
         translate('silicon.statusRollbackClean', {

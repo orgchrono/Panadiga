@@ -49,9 +49,11 @@ describe("formatters pure utility functions", () => {
       expect(isTargetPowered(2.5, 2.5)).toBe(true);
     });
 
-    it("returns false when voltage is below threshold or null", () => {
+    it("returns false when voltage is below threshold, above ceiling, or null", () => {
       expect(isTargetPowered(1.8, 2.5)).toBe(false);
       expect(isTargetPowered(0.2, 2.5)).toBe(false);
+      expect(isTargetPowered(3.55)).toBe(false);
+      expect(isTargetPowered(3.45)).toBe(true);
       expect(isTargetPowered(null)).toBe(false);
       expect(isTargetPowered(undefined)).toBe(false);
     });

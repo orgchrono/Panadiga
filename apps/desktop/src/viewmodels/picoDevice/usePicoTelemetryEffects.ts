@@ -1,9 +1,9 @@
 /**
  * @file viewmodels/picoDevice/usePicoTelemetryEffects.ts
- * @brief Reactive telemetry stream subscription, SSOT voltage alert logging, and Redux session sync effects.
+ * @brief Reactive telemetry stream subscription and SSOT voltage alert logging effects.
  */
 
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { PICO_MAX_VDD_CEILING_VOLTS, PICO_MIN_VDD_THRESHOLD_VOLTS } from '@/constants';
 import { translate } from '@/i18n/useTranslation';
 import type { PicoDeviceStatus } from '@/models';
@@ -13,12 +13,8 @@ import {
   subscribePicoPortsChanged,
   subscribePicoTelemetry,
 } from '@/services/picoService';
-import {
-  getPicoSessionSnapshot,
-  updatePicoSessionModel,
-  updatePicoSessionPort,
-  updatePicoSessionStatus,
-} from '@/store/picoSessionBridge';
+import { useActiveAppStore, useAppSelector } from '@/store/hooks';
+import { setInitialPollDone, setLastVoltageAlertLevel } from '@/store/slices/picoSessionSlice';
 import { isTargetPowered } from '@/utils/formatters';
 import { registerAsyncSubscriptions } from '@/utils/subscription';
 import {
@@ -26,15 +22,12 @@ import {
   DEFAULT_DISCONNECTED_STATUS,
   isSamePicoDeviceStatus,
   type UsePicoDeviceOptions,
-  type VoltageAlertLevel,
 } from './stateHelpers';
 
 interface UsePicoTelemetryEffectsParams {
   deviceStatus: PicoDeviceStatus | null;
   setDeviceStatus: Dispatch<SetStateAction<PicoDeviceStatus | null>>;
   isLoading: boolean;
-  selectedPort: string;
-  selectedModel: string;
   applyMeasuredVoltage: (vddVolts: number, commandId?: string, commandSuccess?: boolean) => void;
   refreshPorts: (injectedPortsOrSilent?: unknown) => Promise<void>;
   refreshModelCatalog: () => Promise<void>;
@@ -46,16 +39,17 @@ export function usePicoTelemetryEffects({
   deviceStatus,
   setDeviceStatus,
   isLoading,
-  selectedPort,
-  selectedModel,
   applyMeasuredVoltage,
   refreshPorts,
   refreshModelCatalog,
   pollDeviceStatus,
   onLog,
 }: UsePicoTelemetryEffectsParams) {
-  const [lastAlertLevel, setLastAlertLevel] = useState<VoltageAlertLevel>('ok');
-  const [didInitialPoll, setDidInitialPoll] = useState<boolean>(false);
+  const activeStore = useActiveAppStore();
+  const lastVoltageAlertLevel = useAppSelector((s) => s.picoSession.lastVoltageAlertLevel);
+  const initialPollDone = useAppSelector((s) => s.picoSession.initialPollDone);
+  const sessionConnected = useAppSelector((s) => Boolean(s.picoSession.status?.connected));
+  const sessionPort = useAppSelector((s) => s.picoSession.port);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,16 +76,20 @@ export function usePicoTelemetryEffects({
             if (incoming && typeof incoming.vdd_volts === 'number') {
               setDeviceStatus((prev) => {
                 if (!prev?.connected && !incoming.connected) return prev;
-                const preservedVdd =
-                  incoming.vdd_volts > 0
+                const standbyOrFault =
+                  !incoming.connected ||
+                  incoming.nsw5v_high === false ||
+                  incoming.fault_latch === true ||
+                  incoming.target_powered === false;
+                const preservedVdd = standbyOrFault
+                  ? incoming.vdd_volts
+                  : incoming.vdd_volts > 0
                     ? incoming.vdd_volts
                     : prev?.connected && incoming.connected && prev.vdd_volts > 0
                       ? prev.vdd_volts
                       : incoming.vdd_volts;
                 const powered =
-                  isTargetPowered(preservedVdd, PICO_MIN_VDD_THRESHOLD_VOLTS) &&
-                  incoming.nsw5v_high !== false &&
-                  incoming.fault_latch !== true;
+                  !standbyOrFault && isTargetPowered(preservedVdd, PICO_MIN_VDD_THRESHOLD_VOLTS);
                 const nextStatus: PicoDeviceStatus = {
                   ...(prev || DEFAULT_DISCONNECTED_STATUS),
                   ...incoming,
@@ -126,15 +124,16 @@ export function usePicoTelemetryEffects({
   );
 
   useEffect(() => {
-    updatePicoSessionStatus(deviceStatus);
     if (!deviceStatus) return undefined;
     const alertLevel = classifyVoltageAlert(deviceStatus.vdd_volts);
-    if (alertLevel === lastAlertLevel) return undefined;
+    if (alertLevel === lastVoltageAlertLevel) {
+      return undefined;
+    }
 
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (controller.signal.aborted) return;
-      setLastAlertLevel(alertLevel);
+      activeStore.dispatch(setLastVoltageAlertLevel(alertLevel));
       if (alertLevel === 'over') {
         onLog?.(
           'error',
@@ -156,28 +155,18 @@ export function usePicoTelemetryEffects({
       }
     });
     return () => controller.abort();
-  }, [deviceStatus, lastAlertLevel, onLog]);
+  }, [activeStore, deviceStatus, lastVoltageAlertLevel, onLog]);
 
   useEffect(() => {
-    updatePicoSessionPort(selectedPort);
-  }, [selectedPort]);
-
-  useEffect(() => {
-    updatePicoSessionModel(selectedModel);
-  }, [selectedModel]);
-
-  useEffect(() => {
-    if (didInitialPoll) return undefined;
-    const snap = getPicoSessionSnapshot();
-    if (!snap.status?.connected || !snap.port) return undefined;
+    if (initialPollDone || !sessionConnected || !sessionPort) return undefined;
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (controller.signal.aborted) return;
-      setDidInitialPoll(true);
+      activeStore.dispatch(setInitialPollDone(true));
       void pollDeviceStatus();
     });
     return () => controller.abort();
-  }, [didInitialPoll, pollDeviceStatus]);
+  }, [activeStore, initialPollDone, pollDeviceStatus, sessionConnected, sessionPort]);
 
   return { isLoading };
 }

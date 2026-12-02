@@ -4,7 +4,7 @@
  */
 
 import ptBRJson from '@/locales/pt-BR/ssot.json';
-import type { PicoCommandCategory, PicoCommandSpec } from '@/models';
+import type { PicoCommandCategory, PicoCommandSpec } from '@/models/picoSsot';
 import hardwareCatalog from '../../../../../crates/panadiga-core/src/ssot/hardware_catalog.json';
 import { resolveCatalogTemplate } from './catalogTokens';
 

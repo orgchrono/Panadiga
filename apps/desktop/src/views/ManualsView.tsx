@@ -7,6 +7,7 @@ import {
 } from '@/constants';
 import { useManualsViewModel } from '@/viewmodels/useManualsViewModel';
 import { useRagViewModel } from '@/viewmodels/useRagViewModel';
+import { useSplitterPersistence } from '@/viewmodels/useSplitterPersistence';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ResizableSplitPane } from '@/components/ui';
 import { RagAssistantPanel } from '@/components/rag';
@@ -52,6 +53,10 @@ export const ManualsView: React.FC = () => {
   } = useManualsViewModel();
 
   const ragVm = useRagViewModel();
+  const manualsSplit = useSplitterPersistence(
+    'panadiga.split.manuals',
+    MANUALS_SPLIT_INITIAL_PCT,
+  );
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12 font-mono">
@@ -90,10 +95,10 @@ export const ManualsView: React.FC = () => {
       />
 
       <ResizableSplitPane
-        initialLeftPercent={MANUALS_SPLIT_INITIAL_PCT}
+        initialLeftPercent={manualsSplit.initialLeftPercent}
         minLeftPercent={MANUALS_SPLIT_MIN_PCT}
         maxLeftPercent={MANUALS_SPLIT_MAX_PCT}
-        storageKey="panadiga.split.manuals"
+        onLeftPercentChange={manualsSplit.onLeftPercentChange}
         ariaLabel={t('manuals.meta.splitAria')}
         left={
           <ManualsResultsList

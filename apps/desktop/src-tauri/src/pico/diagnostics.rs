@@ -9,7 +9,7 @@ mod tests;
 
 pub use command::{
     BusTransitionRowDto, DumpWordRowDto, PicoDiagnosticResultDto, PincheckRowDto,
-    compose_diagnostic_command,
+    compose_and_validate_diagnostic_command, compose_diagnostic_command,
 };
 pub use exec::execute_diagnostic_on_port;
 pub use parser::{extract_pincheck_vdd, parse_diagnostic_output};

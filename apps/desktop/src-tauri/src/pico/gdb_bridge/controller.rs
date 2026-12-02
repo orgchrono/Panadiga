@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 
-use panadiga_core::constants::{AM34_FLASH_BASE, DEFAULT_GDB_LISTEN_SOCKET};
+use panadiga_core::constants::{AM34_FLASH_BASE, AM34_FLASH_SIZE, DEFAULT_GDB_LISTEN_SOCKET};
 
 use crate::state::ScopedMutex;
 
@@ -16,6 +16,7 @@ pub(super) struct GdbBridgeMutableState {
     pub port_name: String,
     pub listen_addr: String,
     pub last_event: String,
+    pub flash_bytes: u64,
     pub registers: Am34RegisterState,
     pub telemetry_ring: VecDeque<GdbPacketTelemetryEvent>,
 }
@@ -47,6 +48,7 @@ impl GdbBridgeController {
                 port_name: String::new(),
                 listen_addr: DEFAULT_GDB_LISTEN_SOCKET.to_string(),
                 last_event: "Servidor GDB offline".to_string(),
+                flash_bytes: AM34_FLASH_SIZE as u64,
                 registers: Am34RegisterState {
                     d: [0x00000000; 4],
                     a: [0x00000000, 0x00000000, 0x00000000, 0x0003FFF0],
@@ -80,7 +82,13 @@ impl GdbBridgeController {
     }
 
     pub(super) fn set_running(&self, running: bool) {
-        self.running.store(running, Ordering::Relaxed);
+        self.running.store(running, Ordering::Release);
+    }
+
+    pub(super) fn try_acquire_running(&self) -> bool {
+        self.running
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
     }
 
     pub(super) fn set_client_connected(&self, connected: bool) {
@@ -147,6 +155,11 @@ impl GdbBridgeController {
     /// Returns a cloned snapshot of the AM34 shadow register file.
     pub fn registers_snapshot(&self) -> Am34RegisterState {
         self.state.with_lock(|st| st.registers.clone())
+    }
+
+    /// Returns the configured NOR flash byte capacity for this GDB bridge session.
+    pub fn flash_bytes_snapshot(&self) -> u64 {
+        self.state.with_lock(|st| st.flash_bytes)
     }
 
     pub(super) fn store_thread_handle(&self, handle: thread::JoinHandle<()>) {

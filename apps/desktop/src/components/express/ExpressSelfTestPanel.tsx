@@ -73,6 +73,8 @@ export const ExpressSelfTestPanel: React.FC<ExpressSelfTestPanelProps> = ({
         ? t('express.selfTest.overallPass')
         : t('express.selfTest.overallAttention');
 
+  const techMetrics = report ? report.checks.filter(check => Boolean(check.technicalMetric)) : [];
+
   return (
     <Card
       data-testid="express-selftest-panel"
@@ -138,26 +140,40 @@ export const ExpressSelfTestPanel: React.FC<ExpressSelfTestPanelProps> = ({
         {!report ? (
           <EmptyState compact title={t('express.selfTest.emptyHint')} />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {report.checks.map(check => (
-              <div
-                key={check.id}
-                data-testid={`express-selftest-item-${check.id}`}
-                className="rounded-xl border border-slate-800 bg-slate-950/75 p-3 space-y-1.5 text-xs"
-              >
-                <div className="flex items-center gap-1.5 font-mono font-bold text-slate-100">
-                  {renderStatusIcon(check.status)}
-                  <span>{t(CHECK_TITLE_KEYS[check.id])}</span>
-                </div>
-                <p className="text-[11px] text-slate-300 leading-snug">{check.detail}</p>
-                {check.technicalMetric && (
-                  <div className="text-[10px] font-mono text-slate-500 break-all">
-                    {check.technicalMetric}
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {report.checks.map(check => (
+                <div
+                  key={check.id}
+                  data-testid={`express-selftest-item-${check.id}`}
+                  className="rounded-xl border border-slate-800 bg-slate-950/75 p-3 space-y-1.5 text-xs"
+                >
+                  <div className="flex items-center gap-1.5 font-mono font-bold text-slate-100">
+                    {renderStatusIcon(check.status)}
+                    <span>{t(CHECK_TITLE_KEYS[check.id])}</span>
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
+                  <p className="text-[11px] text-slate-300 leading-snug">{check.detail}</p>
+                </div>
+              ))}
+            </div>
+            {techMetrics.length > 0 && (
+              <details
+                data-testid="express-selftest-tech-details"
+                className="rounded-xl border border-slate-800/80 bg-slate-950/50 px-3 py-2 text-[11px]"
+              >
+                <summary className="cursor-pointer font-mono text-slate-400 hover:text-slate-200 select-none">
+                  {t('express.selfTest.techSummaryToggle')}
+                </summary>
+                <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[10px] text-slate-400">
+                  {techMetrics.map(check => (
+                    <div key={`metric-${check.id}`} className="break-all">
+                      {t(CHECK_TITLE_KEYS[check.id])}: {check.technicalMetric}
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+          </>
         )}
       </CardContent>
     </Card>

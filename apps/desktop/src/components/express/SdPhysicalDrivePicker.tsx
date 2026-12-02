@@ -10,6 +10,7 @@ import {
 } from '@/components/ui';
 import { useTranslation } from '@/i18n/useTranslation';
 import type { SdTargetDriveInfo } from '@/models';
+import { formatSdAdvisoryDetail, formatSdCardClassLabel } from './expressStageLabels';
 
 export interface SdPhysicalDrivePickerProps {
   readonly sdTargets: readonly SdTargetDriveInfo[];
@@ -42,7 +43,7 @@ export const SdPhysicalDrivePicker: React.FC<SdPhysicalDrivePickerProps> = ({
       >
         {sdTargets.map(drive => (
           <option key={drive.device_path} value={drive.device_path}>
-            {drive.display_name} ({drive.size_gb} GB • {drive.advisory.card_class})
+            {drive.display_name} ({drive.size_gb} GB • {formatSdCardClassLabel(drive.advisory.card_class, t)})
           </option>
         ))}
       </Select>
@@ -50,7 +51,9 @@ export const SdPhysicalDrivePicker: React.FC<SdPhysicalDrivePickerProps> = ({
         <Alert variant="warning" className="py-2">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>{t('express.sdMission.sdxcWarningTitle')}</AlertTitle>
-          <AlertDescription className="text-[11px]">{selectedSdDrive.advisory.detail}</AlertDescription>
+          <AlertDescription className="text-[11px]">
+            {formatSdAdvisoryDetail(selectedSdDrive.advisory.is_sdxc_warning, t)}
+          </AlertDescription>
         </Alert>
       )}
       {selectedSdDrive && (

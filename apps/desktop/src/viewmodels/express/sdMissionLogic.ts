@@ -12,6 +12,7 @@ import type {
   SdFlashProgressEvent,
   SdTargetDriveInfo,
 } from '@/models';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import { getDigaModelCatalog, listPicoSerialPorts } from '@/services/picoService';
 import { emitUnbrickCompletedEvent } from '@/services/systemService';
 import {
@@ -135,13 +136,23 @@ export async function runSdFlashMission(params: {
 }): Promise<void> {
   const unlisten = await subscribeSdFlashProgress(params.onProgress);
   try {
-    const report = await flashSdRecoveryCard(buildSdFlashRequest(params));
+    const req = buildSdFlashRequest(params);
+    const devPath = req.devicePath?.trim();
+    const nonceId = devPath
+      ? await mintCanonicalOperationNonce(
+          'sd_kit_build',
+          devPath,
+          'sd_flash_card',
+          req.confirmToken?.trim() || 'sd_flash',
+        )
+      : undefined;
+    const report = await flashSdRecoveryCard({ ...req, ...(nonceId ? { nonceId } : {}) });
     params.onReport(report);
     emitUnbrickCompletedEvent(true);
     params.showToast({
       type: 'success',
-      title: translate('errors.unbrick.sdFlashTag'),
-      message: translate('errors.unbrick.sdFlashDone'),
+      title: translate('express.sdMission.toastTitle'),
+      message: translate('express.sdMission.toastDone'),
     });
   } finally {
     unlisten();

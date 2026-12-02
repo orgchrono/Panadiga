@@ -109,7 +109,11 @@ void picofw_flash_cmd_target_profile(const char *arg) {
     }
     if (!picofw_flash_set_target_profile_name(arg)) {
         picofw_cli_set_result("ERR", "EINVAL");
-        printf("[TARGET_PROFILE] ERROR: Unknown model '%s'. Valid: DMR-EH55, DMR-ES35V, DMR-EZ485V, DMR-ES10\n", arg);
+        printf("[TARGET_PROFILE] ERROR: Unknown model '%s'. Valid: ", arg);
+        for (size_t i = 0u; i < PICOFW_TARGET_PROFILE_COUNT; ++i) {
+            printf("%s%s", (i > 0u) ? ", " : "", k_picofw_ssot_target_profiles[i].model_name);
+        }
+        printf("\n");
         return;
     }
     const picofw_ssot_target_profile_t *prof = picofw_flash_get_target_profile();

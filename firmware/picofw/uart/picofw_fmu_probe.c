@@ -85,7 +85,7 @@ static bool run_single_fmu_scan_mode(uint32_t fmode) {
         }
 
         if (st.wait1_seen && !sweep_done && !st.sd_started &&
-            ((int32_t)(now_us - next_tx_us) >= 0) &&
+            ((uint32_t)(now_us - next_tx_us) < 0x80000000UL) &&
             ((now_us - st.wait1_us) < 1100000UL)) {
             if ((bval == 0U) && (fmode == 1U) && (!st.sw_uart_flipped)) {
                 picofw_pio_release_sw_uart_now();
@@ -197,7 +197,7 @@ void picofw_cmd_fmu_test(const char *arg) {
         }
 
         if (st.wait1_seen && ((tx_count == 0U) || repeat_25ms) &&
-            ((int32_t)(now_us - next_tx_us) >= 0) &&
+            ((uint32_t)(now_us - next_tx_us) < 0x80000000UL) &&
             ((uint32_t)(now_us - st.wait1_us) < 1050000UL)) {
             picofw_pio_tx_bytes(tx_bytes, tx_len, !st.sw_uart_flipped);
             tx_count++;

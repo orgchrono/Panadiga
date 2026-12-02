@@ -116,6 +116,7 @@ export interface SdMediaVerificationReport {
   pana_sd_prog061_sata_bridge_fix?: string | null;
   pana_sd_prog061_hdd_autoboot?: string | null;
   pana_sd_main_sata_bridge_fix?: string | null;
+  pana_sd_main_bgo_geometry?: string | null;
   factory_unpatched_prog061_detected?: boolean;
   dual_family_parity?: DualFamilyParityReport | null;
   checks: SdUnbrickCheck[];
@@ -144,6 +145,7 @@ export interface SdUnbrickKitRequestDto {
   main_bgo_retarget?: boolean;
   nor_autoboot_capsule?: boolean;
   m6930lb_localization?: boolean;
+  localization_tv_profile?: string;
 }
 
 export interface SdUnbrickKitReport {
@@ -157,7 +159,9 @@ export interface SdUnbrickKitReport {
   hdd_capacity_applied: string | null;
   sata_bridge_reset_fix_applied?: boolean;
   m6930lb_localization_applied?: boolean;
+  localization_tv_profile_applied?: string | null;
   sata_hdd_autoboot_applied?: boolean;
+  main_bgo_retarget_applied?: boolean;
   nor_autoboot_capsule_applied?: boolean;
   digadiag_path: string;
   digadiag_sha256: string;
@@ -192,6 +196,28 @@ export interface UnbrickHardwareFact {
   evidence: string;
 }
 
+export interface WorkbenchRegionSummary {
+  dev_bin_path: string | null;
+  dev_bin_model: string | null;
+  dev_bin_oem: string | null;
+  main_build_profile: string | null;
+  main_devinfo_state: string | null;
+  recommended_tv_standard: string;
+}
+
+export interface WorkbenchBgoSummary {
+  nor_dump_path: string;
+  healthy: boolean;
+  total_sectors: number;
+  p1_active_count: number;
+  p2_present_count: number;
+  p2_missing_count: number;
+  spare_count: number;
+  corrupt_count: number;
+  nfrom_file_count: number;
+  ifodev2_model: string | null;
+}
+
 export interface UnbrickWorkspaceReport {
   workspace_root: string;
   discovered_pana_dvd: string | null;
@@ -208,6 +234,9 @@ export interface UnbrickWorkspaceReport {
   } | null;
   rsp_plan: MainPassthroughRspPlan;
   sd_verification: SdMediaVerificationReport | null;
+  recommended_recovery_profile?: string;
+  region_compat_summary?: WorkbenchRegionSummary | null;
+  bgo_audit_summary?: WorkbenchBgoSummary | null;
   hardware_facts: UnbrickHardwareFact[];
   digadiag_vs_pana_notes: string[];
 }

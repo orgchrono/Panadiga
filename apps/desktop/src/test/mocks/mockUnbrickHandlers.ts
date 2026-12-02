@@ -11,6 +11,7 @@ import type {
   SdUnbrickKitReport,
 } from '@/models';
 import { readBooleanProp, readNumberProp, readStringProp } from '@/utils/typeGuards';
+import { verifyAndConsumeMockNonce } from './mockBenchExtensionsHandlers';
 import { publishMockEvent, readMockRequest } from './mockEventBus';
 import { handleMockMatshitaCommand } from './mockMatshitaHandlers';
 import {
@@ -70,7 +71,8 @@ export function handleMockUnbrickCommand(
       const loaderProfile = (req.loader_profile as string) || 'ver061';
       const includeSd = req.include_pana_sd !== false;
       const unlockDyn = req.unlock_hdd_dynamic !== false;
-      const targetHddGb = typeof req.target_hdd_gb === 'number' ? req.target_hdd_gb : null;
+      const rawTargetHddGb = req.hdd_target_gb ?? req.hddTargetGb;
+      const targetHddGb = typeof rawTargetHddGb === 'number' ? rawTargetHddGb : null;
       const hddCapacityApplied = includeSd
         ? (targetHddGb !== null ? `${targetHddGb}GB` : unlockDyn ? 'dynamic' : null)
         : null;
@@ -212,7 +214,7 @@ export function handleMockUnbrickCommand(
           display_name: 'SanDisk SDSC 2GB USB Reader',
           size_bytes: 2 * 1024 * 1024 * 1024,
           size_gb: 2,
-          drive_role: 'SdCard',
+          drive_role: 'sd_card',
           bus_type: 'USB',
           removable: true,
           safe_sd_target: true,
@@ -230,7 +232,7 @@ export function handleMockUnbrickCommand(
           display_name: 'SanDisk Extreme SDXC 64GB',
           size_bytes: 64 * 1024 * 1024 * 1024,
           size_gb: 64,
-          drive_role: 'SdCard',
+          drive_role: 'sd_card',
           bus_type: 'USB',
           removable: true,
           safe_sd_target: true,
@@ -263,6 +265,13 @@ export function handleMockUnbrickCommand(
         if (token !== expected) {
           throw new Error(`FATAL SAFETY LOCKOUT: invalid token, expected ${expected}`);
         }
+        verifyAndConsumeMockNonce(
+          readStringProp(req, 'nonceId'),
+          'sd_kit_build',
+          devicePath.trim(),
+          'sd_flash_card',
+          token || 'sd_flash',
+        );
       }
       const targetLabel = devicePath ?? outPath;
       const isSdxc = Boolean(devicePath && devicePath.includes('PhysicalDrive4'));
@@ -300,7 +309,7 @@ export function handleMockUnbrickCommand(
             name_8_3: 'DIGADIAG.FRM',
             size_bytes: 262_144,
             first_cluster: 2,
-            sector_count: 512,
+            cluster_count: 64,
             sha256: 'deadbeef'.repeat(8),
           },
           ...(includePanaSd
@@ -309,7 +318,7 @@ export function handleMockUnbrickCommand(
                   name_8_3: 'PANA__SD.FRM',
                   size_bytes: 7_183_272,
                   first_cluster: 66,
-                  sector_count: 14_030,
+                  cluster_count: 1_754,
                   sha256: 'cafebabe'.repeat(8),
                 },
               ]

@@ -28,11 +28,13 @@ export const STORAGE_A11Y_KEY = 'panadiga.workbench.accessibility';
 export const STORAGE_RUNTIME_SETTINGS_KEY = 'panadiga.workbench.runtime_settings';
 export const STORAGE_COMPLIANCE_KEY = 'panadiga.workbench.compliance_ack_v1';
 export const STORAGE_DOCKS_KEY = 'panadiga.workbench.docks_v1';
-export const SPLIT_STORAGE_KEYS: readonly string[] = [
+export const SPLIT_STORAGE_KEYS = [
   'panadiga.split.hex',
   'panadiga.split.manuals',
   'panadiga.split.picobench',
-];
+] as const;
+
+export type SplitterStorageKey = (typeof SPLIT_STORAGE_KEYS)[number];
 
 export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = Object.freeze({
   theme: 'dark-lab',
@@ -84,6 +86,16 @@ export function readStoragePercent(
     return null;
   }
   return parsed;
+}
+
+export function readSplitterPercent(key: SplitterStorageKey): number | null {
+  if (!SPLIT_STORAGE_KEYS.includes(key)) return null;
+  return readStoragePercent(key, 0, 100);
+}
+
+export function writeSplitterPercent(key: SplitterStorageKey, value: number): void {
+  if (!SPLIT_STORAGE_KEYS.includes(key) || !Number.isFinite(value)) return;
+  writeStorageString(key, String(value));
 }
 
 export function readInitialWorkbenchMode(): WorkbenchExperienceMode {

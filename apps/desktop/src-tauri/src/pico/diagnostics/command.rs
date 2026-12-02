@@ -60,11 +60,12 @@ pub struct PicoDiagnosticResultDto {
     pub boot_class: Option<PicoBootClassFrame>,
 }
 
-/// Validates command ID & optional argument against SSOT catalog and prevents CDC injection.
-pub fn compose_diagnostic_command(
+/// Validates command ID & optional argument against SSOT catalog, interactive safety barriers
+/// (`0xC000100C`, IPL `SA0..SA10`, `CONFIRM_UPPER_NOR`, UART tunnel writes), and CDC injection.
+pub fn compose_and_validate_diagnostic_command(
     command_id: &str,
     arg: Option<&str>,
-) -> IpcResult<(String, Duration)> {
+) -> IpcResult<(String, String, Duration)> {
     let normalized = command_id.trim().to_ascii_uppercase();
     let spec = build_hardware_ssot_spec();
     let entry = spec
@@ -125,6 +126,8 @@ pub fn compose_diagnostic_command(
         Some(a) => format!("{} {}", normalized, a),
         None => normalized.clone(),
     };
+    let validated_upper = panadiga_core::pico::validate_interactive_pico_command(&raw_cmd)
+        .map_err(|e| PanadigaIpcError::validation(e.to_string()))?;
 
     // Scale wait window dynamically for variable-duration captures
     let mut timeout_ms = entry.timeout_ms;
@@ -137,5 +140,37 @@ pub fn compose_diagnostic_command(
             .clamp(DIAG_MIN_TIMEOUT_MS, DIAG_MAX_TIMEOUT_MS);
     }
 
-    Ok((raw_cmd, Duration::from_millis(timeout_ms)))
+    Ok((raw_cmd, validated_upper, Duration::from_millis(timeout_ms)))
+}
+
+/// Validates command ID & optional argument against SSOT catalog and safety barriers.
+pub fn compose_diagnostic_command(
+    command_id: &str,
+    arg: Option<&str>,
+) -> IpcResult<(String, Duration)> {
+    let (_, validated_upper, timeout) = compose_and_validate_diagnostic_command(command_id, arg)?;
+    Ok((validated_upper, timeout))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compose_and_validate_diagnostic_command;
+
+    #[test]
+    fn diagnostic_command_composer_blocks_lethal_mmio_and_ipl_writes() {
+        assert!(compose_and_validate_diagnostic_command("DUMP", Some("0xC000100C 1")).is_err());
+        assert!(
+            compose_and_validate_diagnostic_command("FAST_WRITE", Some("0x80000000 00")).is_err()
+        );
+        assert!(
+            compose_and_validate_diagnostic_command(
+                "FAST_WRITE",
+                Some("0x84000000 00 CONFIRM_UPPER_NOR")
+            )
+            .is_err()
+        );
+        assert!(compose_and_validate_diagnostic_command("UARTSEND", Some("E 84000000")).is_err());
+        assert!(compose_and_validate_diagnostic_command("STATUS", None).is_ok());
+        assert!(compose_and_validate_diagnostic_command("DUMP", Some("0x807F0000 16")).is_ok());
+    }
 }

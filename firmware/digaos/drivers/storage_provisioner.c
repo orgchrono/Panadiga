@@ -50,7 +50,9 @@ bool digaos_storage_plan_compute(
     const uint32_t fw_sectors =
         (payload_bytes / AM34_DIGAOS_SECTOR_BYTES) +
         (((payload_bytes % AM34_DIGAOS_SECTOR_BYTES) != 0UL) ? 1UL : 0UL);
-    if ((fw_sectors == 0UL) || (fw_sectors > (mirror_fw_lba - primary_fw_lba))) {
+    if ((fw_sectors == 0UL) ||
+        (fw_sectors > AM34_DIGAOS_MEIHFS_MIRROR_DELTA_LBA) ||
+        (fw_sectors > (mirror_fw_lba - primary_fw_lba))) {
         return false;
     }
 

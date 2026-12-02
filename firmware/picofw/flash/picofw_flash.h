@@ -102,6 +102,13 @@ const picofw_ssot_flash_chip_t *picofw_flash_find_chip_by_jedec(
     const uint16_t dev[3],
     uint8_t dev_cycles
 );
+bool picofw_flash_get_sector_span_at_in_session(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_size_bytes,
+    uint32_t addr,
+    uint32_t *out_base_addr,
+    uint32_t *out_size
+);
 bool picofw_flash_get_sector_span_at(
     uint32_t flash_size_bytes,
     uint32_t addr,
@@ -119,10 +126,20 @@ bool picofw_flash_is_write_blocked_in_session(
 uint32_t picofw_flash_normalize_size(uint32_t flash_size_bytes);
 uint32_t picofw_flash_get_active_size(void);
 bool picofw_flash_set_active_size(uint32_t flash_size_bytes);
+picofw_flash_geometry_t picofw_flash_get_geometry_in_session(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_size_bytes
+);
 picofw_flash_geometry_t picofw_flash_get_geometry(uint32_t flash_size_bytes);
 bool picofw_flash_is_readonly_nor_range(uint32_t flash_size_bytes,
                                        uint32_t start_addr,
                                        uint32_t total_len);
+bool picofw_flash_is_protected_ipl_range_in_session(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_size_bytes,
+    uint32_t addr,
+    size_t len
+);
 bool picofw_flash_is_protected_ipl_range_for_flash(uint32_t flash_size_bytes, uint32_t addr, size_t len);
 bool picofw_flash_is_protected_ipl_range(uint32_t addr, size_t len);
 bool picofw_flash_is_critical_boot_ipl_range(uint32_t addr, size_t len);

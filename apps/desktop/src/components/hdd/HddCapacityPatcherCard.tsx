@@ -108,7 +108,7 @@ export const HddCapacityPatcherCard: React.FC<HddCapacityPatcherCardProps> = ({
                 type="text"
                 value={inputPath}
                 onChange={(e) => setInputPath(e.target.value)}
-                placeholder="firmware_and_images/extracted_partitions/hdd_partition_firmware_0x02000000.bin"
+                placeholder={t('hdd.capacity.inputPlaceholder')}
                 className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
               />
               <button

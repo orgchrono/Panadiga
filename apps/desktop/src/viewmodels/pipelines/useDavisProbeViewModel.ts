@@ -8,6 +8,7 @@ import type {
   PicoProbeDavisIdeResponse,
   PipelineStepDescriptor,
 } from '@/models';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import { picoProbeDavisIde, subscribeDavisProbeResult } from '@/services/pipelineService';
 import { isDavisEh55Compatible, mapDavisReportToRegisters } from './benchHelpers';
 import { usePipelineRunner } from './usePipelineRunner';
@@ -48,11 +49,15 @@ export function useDavisProbeViewModel(options?: UseDavisProbeViewModelOptions) 
     subscribeProgress: subscribeProbe,
     validateFn: () => (!portName.trim() ? translate('pipelines.davisProbe.portRequired') : null),
     executeFn: async () => {
+      const cleanPort = portName.trim().split(/\s+/)[0] ?? '';
+      const targetDrive = drive.trim() || 'master';
+      const nonceId = await mintCanonicalOperationNonce('ram_probe', targetDrive, 'davis_probe', cleanPort);
       const res = await picoProbeDavisIde({
-        portName: portName.trim(),
+        portName: cleanPort,
         drive,
         bootMode,
         bootTimeoutMs: DEFAULT_BGO_BOOTTRACE_MS,
+        nonceId,
       });
       showToast({ type: 'success', title: translate('errors.pipelines.davisProbeComplete') });
       return res;

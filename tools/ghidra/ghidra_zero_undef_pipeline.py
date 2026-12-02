@@ -1,13 +1,13 @@
 r"""Panadiga 4-pass zero-``??`` Ghidra recovery pipeline (CPython 3 + PyGhidra).
 
 Operates ONLY on isolated/cloned Ghidra projects (default ``Panadiga_MN103S_ZeroUndef``)
-and the patched Ghidra install clone (``C:\ghidra\staging\ghidra_12.1.4_PATCHED``);
+and the patched Ghidra install dir configured via ``PANADIGA_GHIDRA_PATCHED``;
 the original ``Panadiga_MN103S`` project and stock ``GhidraMn10300`` language are never touched.
 
 Usage (from repo root)::
 
-    C:\ghidra\.venv\Scripts\python.exe tools\ghidra\ghidra_zero_undef_pipeline.py <stage> [--only NAME]
-    C:\ghidra\.venv\Scripts\python.exe tools\ghidra\ghidra_zero_undef_pipeline.py all --binary path\to\fw.bin --model DMR-EH55
+    python tools/ghidra/ghidra_zero_undef_pipeline.py <stage> [--only NAME]
+    python tools/ghidra/ghidra_zero_undef_pipeline.py all --binary path/to/fw.bin --model DMR-EH55
 
 Stages: ``import-loader``, ``baseline``, ``pass2``, ``pass3``, ``pass4``, ``verify``, ``all``.
 """
@@ -28,122 +28,67 @@ TOOLS = REPO / "tools" / "ghidra"
 # tools/ghidra/java would shadow JPype's top-level `java` package until JPype boots.
 sys.path[:] = [p for p in sys.path if os.path.normcase(os.path.abspath(p or os.getcwd())) != os.path.normcase(str(TOOLS))]
 
-GHIDRA_PATCHED = pathlib.Path(os.environ.get("PANADIGA_GHIDRA_PATCHED", r"C:\ghidra\staging\ghidra_12.1.4_PATCHED"))
-PROJECT_DIR = os.environ.get("PANADIGA_GHIDRA_PROJECT_DIR", r"C:\ghidra\projects")
+_GHIDRA_PATCHED_RAW = (os.environ.get("PANADIGA_GHIDRA_PATCHED") or os.environ.get("GHIDRA_INSTALL_DIR") or "").strip()
+GHIDRA_PATCHED = pathlib.Path(_GHIDRA_PATCHED_RAW) if _GHIDRA_PATCHED_RAW else None
+PROJECT_DIR = os.environ.get("PANADIGA_GHIDRA_PROJECT_DIR", str(REPO / "tmp" / "ghidra_projects"))
 PROJECT_NAME = "Panadiga_MN103S_ZeroUndef"
 SOURCE_PROJECT_NAME = "Panadiga_MN103S"
 REPORT_DIR = pathlib.Path(os.environ.get("PANADIGA_ZERO_UNDEF_REPORTS", str(REPO / "docs" / "audits" / "zero_undef")))
-WORK_DIR = pathlib.Path(os.environ.get("PANADIGA_ZERO_UNDEF_WORK", r"C:\ghidra\staging\zero_undef_work"))
+WORK_DIR = pathlib.Path(os.environ.get("PANADIGA_ZERO_UNDEF_WORK", str(REPO / "tmp" / "zero_undef_work")))
 SSOT_MAPS_PATH = TOOLS / "ghidra_ssot_maps.json"
 
-DEFAULT_LANGUAGE_ID = "mn10300:LE:32:default"
-DEFAULT_COMPILER_ID = "default"
-DEFAULT_MODEL = "DMR-EH55"
 LOADER_NAME = "eh55_loader_ver061_256k.bin"
 LOADER_SRC = REPO / "firmware_and_images" / LOADER_NAME
 LOADER_BASE = 0x44000000
 
-_BUILTIN_STAGES = {
-    "BOOT.BIN": ("/BOOT.BIN", pathlib.Path(r"C:\ghidra\binaries\BOOT.BIN")),
-    LOADER_NAME: ("/" + LOADER_NAME, LOADER_SRC),
-    "eh55_frm_PROG061_BOOT.bin": ("/eh55_frm_PROG061_BOOT.bin", pathlib.Path(r"C:\ghidra\binaries\unpacked\eh55_frm_PROG061_BOOT.bin")),
-    "DRV_decomp.bin": ("/DRV_decomp.bin", pathlib.Path(r"C:\ghidra\binaries\DRV_decomp.bin")),
-    "EH55_DRV_S211.bin": ("/EH55_DRV_S211.bin", pathlib.Path(r"C:\ghidra\binaries\unpacked\EH55_DRV_S211.bin")),
-    "EH55_MAIN_3410PQ.bin": ("/EH55_MAIN_3410PQ.bin", pathlib.Path(r"C:\ghidra\binaries\unpacked\EH55_MAIN_3410PQ.bin")),
-}
-_BUILTIN_STAGE_BASES = {
-    "BOOT.BIN": 0x44000000,
-    LOADER_NAME: 0x44000000,
-    "eh55_frm_PROG061_BOOT.bin": 0x50400000,
-    "DRV_decomp.bin": 0x40000000,
-    "EH55_DRV_S211.bin": 0x40000000,
-    "EH55_MAIN_3410PQ.bin": 0x57000000,
-}
-_BUILTIN_ENTRY_SEEDS = {
-    "BOOT.BIN": (0x44000000, 0x4400C696, 0x4400D32F, 0x440236ED),
-    LOADER_NAME: (0x44000000, 0x44000008, 0x44000014, 0x4402A2AE, 0x4400159A, 0x440242B7),
-    "eh55_frm_PROG061_BOOT.bin": (
-        0x50400000, 0x50400008, 0x50400014, 0x5042D236, 0x50401F3C,
-        0x5040A294, 0x5040EA20, 0x50423540, 0x5042358B, 0x504313E6, 0x504009E4,
-    ),
-    "DRV_decomp.bin": (0x40000000, 0x40000014, 0x40030080),
-    "EH55_DRV_S211.bin": (0x40000000, 0x40000014, 0x40001000, 0x40030080, 0x40130EFA),
-    "EH55_MAIN_3410PQ.bin": (0x57000000, 0x57000010, 0x57000044, 0x574B5A99, 0x57000D2C, 0x574DD208, 0x5771ABFB),
-}
-_BUILTIN_MMIO_WINDOWS = (
-    ("PANADIGA_MMIO_10", 0x10000000, 0x100FFFFF),
-    ("PANADIGA_NOR_CS1_CFI", 0x84000000, 0x847FFFFF),
-    ("PANADIGA_AIOF_88", 0x88000000, 0x88FFFFFF),
-    ("PANADIGA_ASIC_C0", 0xC0000000, 0xC0FFFFFF),
-    ("PANADIGA_ATA_SC0_D4", 0xD4000000, 0xD4FFFFFF),
-)
-_BUILTIN_TAINTED = (0x50423540, 0x5042358B, 0x5771ABFB, 0x4400C696, 0x4400D32F, 0x440236ED)
-_BUILTIN_SPOT_CHECKS = {
-    LOADER_NAME: (0x440242B7, 0x4400159A),
-    "eh55_frm_PROG061_BOOT.bin": (0x504313E6, 0x504009E4, 0x5040EA2F),
-    "EH55_MAIN_3410PQ.bin": (0x57000D2C,),
-}
-_BUILTIN_GENERIC_RULES = {
-    "filename_base_hints": [
-        {"pattern": "MAIN", "base_va": "0x57000000"},
-        {"pattern": "PROG", "base_va": "0x50400000"},
-        {"pattern": "BOOT", "base_va": "0x44000000"},
-        {"pattern": "LOADER", "base_va": "0x44000000"},
-        {"pattern": "DRV", "base_va": "0x40000000"},
-        {"pattern": "NOR", "base_va": "0x80000000"},
-        {"pattern": "FLASH", "base_va": "0x80000000"},
-    ],
-    "default_fallback_base_va": "0x40000000",
-    "header_probe_offsets": [0, 4, 8, 12, 16, 20, 24, 28, 32, 48, 64],
-}
 
-
-def _load_ssot_maps(path: pathlib.Path = SSOT_MAPS_PATH) -> dict:
+def _load_ssot_maps(path: pathlib.Path = SSOT_MAPS_PATH, *, strict: bool = False) -> dict:
     if not path.is_file():
+        if strict:
+            raise SystemExit("Missing SSOT Ghidra maps manifest: %s (run `panadiga ghidra export-all --dir tools/ghidra`)" % path)
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
+        if not isinstance(data, dict) or not data.get("stages"):
+            raise ValueError("SSOT Ghidra maps JSON missing required 'stages' key")
+        return data
+    except Exception as exc:
+        if strict:
+            raise SystemExit("Invalid SSOT Ghidra maps manifest %s: %s" % (path, exc))
         return {}
 
 
-_SSOT = _load_ssot_maps()
-LANGUAGE_ID = _SSOT.get("language_id", DEFAULT_LANGUAGE_ID)
-COMPILER_ID = _SSOT.get("compiler_id", DEFAULT_COMPILER_ID)
-MODEL_MEMORY_MAPS = _SSOT.get("model_memory_maps", {})
-GENERIC_STAGE_RULES = _SSOT.get("generic_stage_rules", _BUILTIN_GENERIC_RULES)
-if _SSOT.get("stages"):
-    STAGES = {
-        s["key"]: (
-            s["program_path"],
-            (REPO / s["repo_relative_binary"]) if s.get("repo_relative_binary") else pathlib.Path(s["default_binary"]),
-        )
-        for s in _SSOT["stages"]
-    }
-    STAGE_BASES = {s["key"]: int(s["base_va"], 0) for s in _SSOT["stages"]}
-    STAGE_ENTRY_SEEDS = {s["key"]: tuple(int(v, 0) for v in s.get("entry_seeds", ())) for s in _SSOT["stages"]}
-    SPOT_CHECK_OPCODES = {
-        s["key"]: tuple(int(v, 0) for v in s["spot_check_opcodes"])
-        for s in _SSOT["stages"]
-        if s.get("spot_check_opcodes")
-    }
-else:
-    STAGES = dict(_BUILTIN_STAGES)
-    STAGE_BASES = dict(_BUILTIN_STAGE_BASES)
-    STAGE_ENTRY_SEEDS = dict(_BUILTIN_ENTRY_SEEDS)
-    SPOT_CHECK_OPCODES = dict(_BUILTIN_SPOT_CHECKS)
+def _require_ssot_maps() -> dict:
+    if _SSOT.get("stages"):
+        return _SSOT
+    return _load_ssot_maps(SSOT_MAPS_PATH, strict=True)
 
-MMIO_WINDOWS = (
-    tuple((w["name"], int(w["start"], 0), int(w["end"], 0)) for w in _SSOT["volatile_mmio_windows"])
-    if _SSOT.get("volatile_mmio_windows")
-    else _BUILTIN_MMIO_WINDOWS
+
+_SSOT = _load_ssot_maps()
+LANGUAGE_ID = _SSOT.get("language_id", "mn10300:LE:32:default")
+COMPILER_ID = _SSOT.get("compiler_id", "default")
+DEFAULT_MODEL = _SSOT.get("default_model", "DMR-EH55")
+MODEL_MEMORY_MAPS = _SSOT.get("model_memory_maps", {})
+GENERIC_STAGE_RULES = _SSOT.get("generic_stage_rules", {})
+STAGES = {
+    s["key"]: (
+        s["program_path"],
+        (REPO / s["repo_relative_binary"]) if s.get("repo_relative_binary") else pathlib.Path(s.get("default_binary", s["key"])),
+    )
+    for s in _SSOT.get("stages", ())
+}
+STAGE_BASES = {s["key"]: int(s["base_va"], 0) for s in _SSOT.get("stages", ())}
+STAGE_ENTRY_SEEDS = {s["key"]: tuple(int(v, 0) for v in s.get("entry_seeds", ())) for s in _SSOT.get("stages", ())}
+SPOT_CHECK_OPCODES = {
+    s["key"]: tuple(int(v, 0) for v in s["spot_check_opcodes"])
+    for s in _SSOT.get("stages", ())
+    if s.get("spot_check_opcodes")
+}
+MMIO_WINDOWS = tuple(
+    (w["name"], int(w["start"], 0), int(w["end"], 0))
+    for w in _SSOT.get("volatile_mmio_windows", ())
 )
-TAINTED_FUNCTIONS = (
-    tuple(int(v, 0) for v in _SSOT["tainted_functions"])
-    if _SSOT.get("tainted_functions")
-    else _BUILTIN_TAINTED
-)
+TAINTED_FUNCTIONS = tuple(int(v, 0) for v in _SSOT.get("tainted_functions", ()))
 
 DECOMP_BAD_TOKENS = ("mn_todo", "halt_baddata", "Bad instruction", "BAD_INSTRUCTION")
 PAD_BYTES = (0x00, 0xFF)
@@ -162,7 +107,7 @@ MIN_PAD_RUN = 16
 MAX_TINY_PAD = 31
 LARGE_IMAGE_BYTES = 2 * 1024 * 1024
 
-ALLOWED_TEXT_BYTES = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _-[]/:.,()%!+=*?<>'\"\t\r\n")
+ALLOWED_TEXT_BYTES = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _-[]/:.,()%!+=*?<>'\"\t\r\n")
 KNOWN_TEXT_PREFIXES = (b"[nfrom]", b"[RTSC]", b"[DAVIS]", b"[SDDIAG]", b"[SDCD]", b"src/")
 STRONG_PROLOGUE_RE = re.compile(rb"\xCF[\x00-\xFF]\x3F?\xF8\xFE[\x80-\xFF]", re.S)
 STRING_RE = re.compile(rb"(?<![\x20-\x7e\t\r\n])[\x20-\x7e\t\r\n]{5,}\x00")
@@ -172,6 +117,10 @@ FLOW_FROM_RE = re.compile(r"flow from ([0-9a-fA-F]+)")
 
 
 def start_ghidra():
+    if GHIDRA_PATCHED is None or not GHIDRA_PATCHED.is_dir():
+        raise SystemExit(
+            "PANADIGA_GHIDRA_PATCHED (or GHIDRA_INSTALL_DIR) must point to a valid patched Ghidra directory"
+        )
     import pyghidra
 
     pyghidra.start(install_dir=GHIDRA_PATCHED)
@@ -426,20 +375,16 @@ def import_binary(
     language_id: str = LANGUAGE_ID,
     compiler_id: str = COMPILER_ID,
 ) -> bool:
-    from generic.stl import Pair
     from ghidra.app.util.importer import ProgramLoader
     from ghidra.app.util.opinion import BinaryLoader
     from ghidra.util.task import TaskMonitor
     from java.io import File
-    from java.util import ArrayList
 
     if project.getProjectData().getFile(prog_path) is not None:
         print("[pass1] %s already present in %s" % (prog_path, project.getName()))
         return False
     folder_path = prog_path.rsplit("/", 1)[0] or "/"
     prog_name = prog_path.rsplit("/", 1)[-1]
-    args = ArrayList()
-    args.add(Pair("Base Address", "0x%X" % base_va))
     loaded = (
         ProgramLoader.builder()
         .source(File(str(bin_path)))
@@ -449,7 +394,7 @@ def import_binary(
         .language(language_id)
         .compiler(compiler_id)
         .loaders(BinaryLoader)
-        .loaderArgs(args)
+        .addLoaderArg("-loader-baseAddr", "0x%X" % base_va)
         .monitor(TaskMonitor.DUMMY)
         .load()
     )
@@ -611,7 +556,7 @@ def feistel_crypt_edges(raw: bytes, span: int, rk: tuple, decrypt: bool = True) 
 
 
 def strip_panasonic_outer_header(raw: bytes) -> bytes:
-    if len(raw) >= 48 and raw[:12] == b"PANASONIC\x00\x00\x00" and raw[0x2C:0x30] == b"\x00\x00\x00\x00":
+    if len(raw) >= 48 + 8 and raw[:12] == b"PANASONIC\x00\x00\x00":
         return raw[48:]
     return raw
 
@@ -662,6 +607,8 @@ def lzss_decompress_pana(data: bytes, expected_size: int) -> bytes:
                 if expected_size > 0 and len(dst) >= expected_size:
                     return bytes(dst)
         else:
+            if src_i >= end:
+                break
             c = data[src_i]
             src_i += 1
             dst.append(c)
@@ -685,21 +632,41 @@ def detect_feistel_key(raw: bytes):
     return None, None
 
 
+MAX_EXTRHEAD_DECOMPRESSED_BYTES = 128 * 1024 * 1024
+
+
 def _decompress_payload(payload: bytes, algo: int, expected_size: int) -> bytes:
     import gzip
+    import io
     import lzma
     import zlib
 
+    if expected_size > MAX_EXTRHEAD_DECOMPRESSED_BYTES:
+        raise ValueError("EXTRHEAD expected size exceeds safety cap")
     if algo == 0:
-        return zlib.decompress(payload)
+        d_z = zlib.decompressobj()
+        out = d_z.decompress(payload, MAX_EXTRHEAD_DECOMPRESSED_BYTES + 1)
+        if len(out) > MAX_EXTRHEAD_DECOMPRESSED_BYTES or d_z.unconsumed_tail:
+            raise ValueError("EXTRHEAD zlib payload exceeds safety cap")
+        return out
     if algo == 1:
-        return gzip.decompress(payload)
+        with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz:
+            out = gz.read(MAX_EXTRHEAD_DECOMPRESSED_BYTES + 1)
+        if len(out) > MAX_EXTRHEAD_DECOMPRESSED_BYTES:
+            raise ValueError("EXTRHEAD gzip payload exceeds safety cap")
+        return out
     if algo == 2:
-        return lzss_decompress_pana(payload, expected_size)
+        return lzss_decompress_pana(payload, min(expected_size, MAX_EXTRHEAD_DECOMPRESSED_BYTES))
     if algo == 3:
         for fmt in (lzma.FORMAT_AUTO, lzma.FORMAT_ALONE, lzma.FORMAT_RAW):
             try:
-                return lzma.decompress(payload, format=fmt)
+                d_l = lzma.LZMADecompressor(format=fmt)
+                out = d_l.decompress(payload, max_length=MAX_EXTRHEAD_DECOMPRESSED_BYTES + 1)
+                if len(out) > MAX_EXTRHEAD_DECOMPRESSED_BYTES:
+                    raise ValueError("EXTRHEAD lzma payload exceeds safety cap")
+                return out
+            except ValueError:
+                raise
             except Exception:
                 continue
         raise ValueError("LZMA decompression failed")
@@ -880,7 +847,7 @@ def scan_dynamic_bench_anchors(raw: bytes, base_va: int, stage_name: str, model_
         pos = raw.find(S_BOX_SIGNATURE, pos + 1)
     reg_up = (region_code or "").strip().upper()
     tv_std = "PAL-M" if reg_up in ("LB", "LBS") else ("PAL/SECAM" if reg_up == "EE" else ("NTSC" if reg_up in ("P", "VP", "PC", "VPC") else "PAL"))
-    vmodesel = "0x0002" if tv_std == "PAL-M" else ("0x0000" if tv_std.startswith("NTSC") else "0x0001")
+    vmodesel = "0x8021" if tv_std == "PAL-M" else ("0x8020" if tv_std.startswith("NTSC") else "0x8027")
     return {
         "stage_key": stage_name,
         "base_va": "0x%08X" % base_va,
@@ -2153,6 +2120,7 @@ def main() -> int:
     ap.add_argument("--no-save", action="store_true", help="dry run: do not save the program")
     ap.add_argument("--no-switches", action="store_true", help="pass4: skip decompiler switch recovery")
     opts = ap.parse_args()
+    _require_ssot_maps()
     if opts.stage == "decrypt-runtime":
         src_arg = opts.frm or opts.binary
         if not src_arg:

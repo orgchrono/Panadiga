@@ -16,7 +16,20 @@ pub async fn pico_start_sc0_bridge(
     port_name: String,
     baud_rate: Option<u32>,
     boot_mode: Option<String>,
+    nonce_id: Option<String>,
 ) -> IpcResult<Sc0BridgeStatusDto> {
+    let baud = baud_rate.unwrap_or(115_200).clamp(1200, 460_800);
+    let parsed_boot =
+        crate::pico::bridge_session::codec::parse_sc0_bridge_boot_mode(boot_mode.as_deref())?;
+    let payload = format!("{baud}:{}", parsed_boot.label());
+    super::hardware::authorize_port_operation_nonce(
+        state.inner(),
+        &port_name,
+        nonce_id.as_deref(),
+        panadiga_core::bench::OpKind::RamProbe,
+        "sc0_bridge",
+        &payload,
+    )?;
     let backend = state.inner().clone();
     run_blocking(move || start_sc0_bridge_session(&backend, app, port_name, baud_rate, boot_mode))
         .await

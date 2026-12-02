@@ -3,6 +3,8 @@
  */
 
 import { PartitionExtractionManifest } from '@/models';
+import { readStringProp } from '@/utils/typeGuards';
+import { verifyAndConsumeMockNonce } from './mockBenchExtensionsHandlers';
 import {
   mockHddAnalysisReport,
   mockMeihdfsAllocationReport,
@@ -129,12 +131,41 @@ export function handleMockHddCommand(
       return mockAll;
     }
 
-    case 'unmount_physical_drive':
-      return [`${String(args?.devicePath ?? '\\\\.\\PhysicalDrive2')} (unmounted)`];
+    case 'unmount_physical_drive': {
+      const devPath = (readStringProp(args ?? {}, 'devicePath') ?? '').trim();
+      verifyAndConsumeMockNonce(
+        readStringProp(args ?? {}, 'nonceId'),
+        'nor_write',
+        devPath,
+        'hdd_unmount',
+        devPath,
+      );
+      return [`${devPath || '\\\\.\\PhysicalDrive2'} (unmounted)`];
+    }
 
     case 'format_hdd_meihdfs':
     case 'write_hdd_image':
-    case 'restore_hdd_mirrors':
+    case 'restore_hdd_mirrors': {
+      const devPath = (readStringProp(args ?? {}, 'devicePath') ?? '').trim();
+      const domain =
+        cmd === 'format_hdd_meihdfs'
+          ? 'hdd_format_meihdfs'
+          : cmd === 'write_hdd_image'
+            ? 'hdd_write_image'
+            : 'hdd_restore_mirrors';
+      const payload =
+        cmd === 'format_hdd_meihdfs'
+          ? String(args?.totalSectors ?? 0)
+          : cmd === 'write_hdd_image'
+            ? readStringProp(args ?? {}, 'imagePath')?.trim() || 'default_hdd_image'
+            : devPath;
+      verifyAndConsumeMockNonce(
+        readStringProp(args ?? {}, 'nonceId'),
+        'nor_write',
+        devPath,
+        domain,
+        payload,
+      );
       return {
         device_path: (args?.devicePath as string) || '\\\\.\\PhysicalDrive1',
         operation: cmd,
@@ -143,6 +174,7 @@ export function handleMockHddCommand(
         success: true,
         message: 'Operação física de gravação MEIHDFS executada com sucesso.',
       };
+    }
 
     case 'inspect_hdd_capacity_patch':
       return {

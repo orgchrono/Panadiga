@@ -17,7 +17,7 @@ use panadiga_core::re::nor_dumper::{NorSliceCaptureReport, NorSlicePreset};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::error::{IpcResult, PanadigaIpcError};
-use crate::commands::frm_pack::resolve_write_path;
+use crate::commands::frm_pack::{resolve_write_path, validate_ipc_path_input};
 use crate::commands::unbrick_dto::{opt_trimmed, resolve_dir_target};
 use crate::state::PanadigaBackendState;
 
@@ -51,12 +51,20 @@ pub(crate) fn resolve_auto_backup_file(
 
 /// Resolves an explicit backup directory or auto-generates a timestamped folder under `<writable_root>/backups/`.
 pub(crate) fn resolve_auto_backup_dir(explicit: Option<&str>, prefix: &str) -> IpcResult<PathBuf> {
-    if let Some(raw) = explicit.map(str::trim).filter(|s| !s.is_empty()) {
-        return resolve_dir_target(raw);
-    }
-    let dir = resolve_writable_data_root()
-        .join("backups")
-        .join(format!("{prefix}_{}", epoch_secs_now()));
+    let dir = if let Some(raw) = explicit.map(str::trim).filter(|s| !s.is_empty()) {
+        let validated = validate_ipc_path_input(raw)?;
+        let p = PathBuf::from(&validated);
+        if p.is_absolute() {
+            resolve_dir_target(&validated)?
+        } else {
+            let candidate = resolve_writable_data_root().join(p);
+            resolve_dir_target(&candidate.to_string_lossy())?
+        }
+    } else {
+        resolve_writable_data_root()
+            .join("backups")
+            .join(format!("{prefix}_{}", epoch_secs_now()))
+    };
     std::fs::create_dir_all(&dir).map_err(|e| {
         PanadigaIpcError::io(format!(
             "Falha criando diretório de backup '{}': {e}",
@@ -167,6 +175,34 @@ where
     })
     .await
     .map_err(|e| PanadigaIpcError::internal(format!("Falha assíncrona {op_label}: {e}")))?
+}
+
+/// Validates and canonicalizes a serial port argument, rejecting control characters and shell delimiters.
+pub fn sanitize_clean_pico_port(port_name: Option<&str>, error_msg: &str) -> IpcResult<String> {
+    let raw = port_name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| PanadigaIpcError::validation(error_msg))?;
+    if raw
+        .chars()
+        .any(|c| c.is_control() || matches!(c, ';' | '|' | '&' | '$' | '`'))
+    {
+        return Err(PanadigaIpcError::validation(format!(
+            "Porta serial inválida com caracteres de controle/delimitadores: '{raw}'."
+        )));
+    }
+    let clean = crate::pico::types::extract_port_name(raw);
+    if clean.is_empty() {
+        return Err(PanadigaIpcError::validation(error_msg));
+    }
+    Ok(clean)
+}
+
+pub(crate) fn require_clean_pico_port(
+    port_name: &Option<String>,
+    error_msg: &str,
+) -> IpcResult<String> {
+    sanitize_clean_pico_port(port_name.as_deref(), error_msg)
 }
 
 pub(crate) fn parse_nor_slice_preset(

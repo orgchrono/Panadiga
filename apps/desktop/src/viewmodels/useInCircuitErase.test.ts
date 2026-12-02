@@ -31,6 +31,9 @@ describe('useInCircuitErase ViewModel', () => {
       'HOST',
       expect.stringMatching(/Triggering surgical sequence|Disparando sequência cirúrgica/),
     );
+    expect(result.current.state.status).toBe('success');
+    expect(result.current.eraseResult).not.toBeNull();
+    expect(onSuccess).toHaveBeenCalledTimes(1);
     expect(result.current.isErasing).toBe(false);
   });
 });

@@ -87,14 +87,15 @@ void picofw_cmd_piologic(const char *arg) {
     uint64_t sample_idx = 0u;
     const uint64_t reset_release_sample = (uint64_t)sample_khz; /* Release XRESET at +1 ms inside capture */
     const uint64_t hold_samples = (uint64_t)boot.jig_hold_ms * (uint64_t)sample_khz;
-    const uint64_t hard_deadline_us = time_us_64() + ((uint64_t)boot.window_ms * 1000ULL) + 50000ULL;
+    const uint64_t t0_us = time_us_64();
+    const uint64_t hard_dur_us = ((uint64_t)boot.window_ms * 1000ULL) + 50000ULL;
 
     pio_sm_clear_fifos(pio0, sm);
     pio0->fdebug = (1u << (PIO_FDEBUG_RXSTALL_LSB + sm));
     pio_sm_set_enabled(pio0, sm, true);
 
     picofw_wdt_set_stage(PICOFW_WDT_STAGE_RX_WAIT);
-    while (sample_idx < total_samples && time_us_64() < hard_deadline_us) {
+    while (sample_idx < total_samples && (uint64_t)(time_us_64() - t0_us) < hard_dur_us) {
         if (release_xreset_pending && sample_idx >= reset_release_sample) {
             picofw_hw_reset_release();
             release_xreset_pending = false;

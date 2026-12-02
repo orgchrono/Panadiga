@@ -106,6 +106,7 @@ void gdb_rsp_ctx_init(gdb_rsp_ctx_t *ctx) {
     memset(ctx, 0, sizeof(*ctx));
     ctx->parser_state = GDB_STATE_IDLE;
     ctx->flash_size_bytes = PICOFW_FLASH_SIZE_8MB;
+    ctx->wireless_nor_allowed = true;
     if (ctx == &s_default_gdb_ctx) {
         picofw_session_ctx_reset(picofw_session_default_ctx());
     }

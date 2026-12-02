@@ -1,11 +1,11 @@
-import React, { useCallback, Suspense, lazy } from 'react';
+import React, { useCallback } from 'react';
 import { Provider } from 'react-redux';
 import { motion, MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import { HEADER_VIEW_Y_OFFSET_PX, VIEW_TRANSITION_DURATION_SEC } from './constants';
-import { isAndroidCommanderEnabled } from './config/platform';
 import { Sidebar, MobileSidebarDrawer, type ViewKey } from './components/Sidebar';
 import { Header } from './components/Header';
+import { ActiveViewSwitch } from './views/ActiveViewSwitch';
 import { ExpressView } from './views/ExpressView';
 import { ErrorBoundary } from './components/ui/error-boundary';
 import {
@@ -25,57 +25,6 @@ import { useAppDispatch, useAppSelector } from './store/hooks';
 import { setCurrentView, setMobileNavOpen } from './store/slices/shellSlice';
 import { useHardwareSsot, useShellTelemetryListener } from './viewmodels/useHardwareSsot';
 import { useWorkbenchDocksViewModel } from './viewmodels/useWorkbenchDocksViewModel';
-
-const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })));
-const NvramView = lazy(() => import('./views/NvramView').then((m) => ({ default: m.NvramView })));
-const HddStorageView = lazy(() => import('./views/HddStorageView').then((m) => ({ default: m.HddStorageView })));
-const PicoBenchView = lazy(() => import('./views/PicoBenchView').then((m) => ({ default: m.PicoBenchView })));
-const SsotStudioView = lazy(() => import('./views/SsotStudioView').then((m) => ({ default: m.SsotStudioView })));
-const SiliconExplorerView = lazy(() => import('./views/SiliconExplorerView').then((m) => ({ default: m.SiliconExplorerView })));
-const FrmCryptoView = lazy(() => import('./views/FrmCryptoView').then((m) => ({ default: m.FrmCryptoView })));
-const ManualsView = lazy(() => import('./views/ManualsView').then((m) => ({ default: m.ManualsView })));
-const HexInspectorView = lazy(() => import('./views/HexInspectorView').then((m) => ({ default: m.HexInspectorView })));
-const UnbrickView = lazy(() => import('./views/UnbrickView').then((m) => ({ default: m.UnbrickView })));
-const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
-const IrCommanderView =
-  import.meta.env.MODE === 'android' || !import.meta.env.PROD
-    ? lazy(() => import('./views/IrCommanderView').then((m) => ({ default: m.IrCommanderView })))
-    : null;
-
-const ViewLoadingFallback: React.FC = () => {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col items-center justify-center min-h-[400px] h-full gap-3 text-slate-400">
-      <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
-      <span className="text-sm font-mono tracking-wide animate-pulse">{t('app.loading')}</span>
-    </div>
-  );
-};
-
-interface ActiveViewSwitchProps {
-  readonly currentView: ViewKey;
-  readonly onNavigate: (view: ViewKey) => void;
-}
-
-const ActiveViewSwitch: React.FC<ActiveViewSwitchProps> = ({ currentView, onNavigate }) => {
-  if (IrCommanderView && isAndroidCommanderEnabled() && currentView === 'ircommander') {
-    return <IrCommanderView />;
-  }
-  switch (currentView) {
-    case 'dashboard': return <DashboardView onNavigate={onNavigate} />;
-    case 'nvram': return <NvramView onNavigate={onNavigate} />;
-    case 'hdd': return <HddStorageView onNavigate={onNavigate} />;
-    case 'picobench': return <PicoBenchView onNavigate={onNavigate} />;
-    case 'ssotstudio': return <SsotStudioView />;
-    case 'siliconexplorer': return <SiliconExplorerView />;
-    case 'frmcrypto': return <FrmCryptoView />;
-    case 'manuals': return <ManualsView />;
-    case 'hexinspector': return <HexInspectorView />;
-    case 'unbrick': return <UnbrickView />;
-    case 'settings': return <SettingsView />;
-    default: return null;
-  }
-};
 
 const AppShell: React.FC = () => {
   const { t } = useTranslation();
@@ -164,6 +113,7 @@ const AppShell: React.FC = () => {
         <Header
           currentView={currentView}
           currentViewTitle={activeViewTitle}
+          selectedModel={docksVm.selectedModel}
           mode={mode}
           onToggleMode={toggleMode}
           onOpenMobileNav={() => handleMobileNavChange(true)}
@@ -211,18 +161,18 @@ const AppShell: React.FC = () => {
               />
             </div>
 
-            <ErrorBoundary fallbackTitle={t('shell.boundaryFailure', { title: activeViewTitle })}>
-              <Suspense fallback={<ViewLoadingFallback />}>
-                <motion.div
-                  key={currentView}
-                  initial={{ opacity: 0, y: HEADER_VIEW_Y_OFFSET_PX }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: VIEW_TRANSITION_DURATION_SEC }}
-                >
-                  <ActiveViewSwitch currentView={currentView} onNavigate={handleSelectView} />
-                </motion.div>
-              </Suspense>
-            </ErrorBoundary>
+            <motion.div
+              key={currentView}
+              initial={{ opacity: 0, y: HEADER_VIEW_Y_OFFSET_PX }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: VIEW_TRANSITION_DURATION_SEC }}
+            >
+              <ActiveViewSwitch
+                currentView={currentView}
+                onNavigate={handleSelectView}
+                fallbackTitle={t('shell.boundaryFailure', { title: activeViewTitle })}
+              />
+            </motion.div>
           </main>
 
           <RightTelemetryDock

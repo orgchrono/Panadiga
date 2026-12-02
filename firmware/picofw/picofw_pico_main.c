@@ -139,8 +139,8 @@ int main(void) {
         picofw_ble_nus_poll();
         if (!gdb_rsp_is_active() && (line_idx == 0U)) {
             picofw_bootsel_poll();
-            picofw_hw_poll_rail_recovery();
             (void)picofw_probe_dispatch_event(PICOFW_EV_TICK, false);
+            picofw_hw_poll_rail_recovery();
             const picofw_ps_t ps = picofw_probe_get_state();
             if ((ps == PICOFW_PS_ENGAGED) || (ps == PICOFW_PS_ACTIVE_OP)) {
                 picofw_tbus_keepalive_poll();

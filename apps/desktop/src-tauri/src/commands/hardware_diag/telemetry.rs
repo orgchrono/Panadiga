@@ -79,7 +79,10 @@ pub fn set_pico_telemetry_stream(
                             pub_ref.set_state(
                                 panadiga_core::bench::BenchState::Idle {
                                     port: status.port.clone(),
-                                    fw_contract_hash: status.firmware_version.clone(),
+                                    fw_contract_hash: status
+                                        .ssot_contract_hash
+                                        .clone()
+                                        .unwrap_or_else(|| "UNVERIFIED".to_string()),
                                 },
                                 now_ms,
                             );

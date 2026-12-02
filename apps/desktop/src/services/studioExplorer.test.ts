@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DIGAOS_CONFIG } from '@/models/generated/digaos';
 import { handleMockCommand } from '@/test/mocks/mockDispatcher';
+import { mintCanonicalOperationNonce } from './benchStreamService';
 import {
   applySiliconVolatilePatch,
   normalizeSiliconAddrHex,
   normalizeSiliconPatchHex,
+  rollbackSiliconPatches,
 } from './siliconExplorerService';
 import {
+  fetchSsotStudioBundle,
   rgb565ToCssHex,
   saveSsotCustomConfig,
   validateSsotCustomConfig,
@@ -33,11 +36,61 @@ describe('DigaOS SSOT Studio & Silicon Explorer helpers', () => {
   });
 
   it('normalizes volatile addresses and payloads before nonce binding and recomputes FNV-1a SSOT hashes', async () => {
-    expect(normalizeSiliconAddrHex('570df34a')).toBe('0x570DF34A');
-    expect(normalizeSiliconPatchHex(' 40f0 ')).toBe('40F0');
+    const canonicalAddr = normalizeSiliconAddrHex('570df34a');
+    const canonicalPatch = normalizeSiliconPatchHex(' 40f0 ');
+    expect(canonicalAddr).toBe('0x570DF34A');
+    expect(canonicalPatch).toBe('40F0');
 
-    const diff = await applySiliconVolatilePatch('COM10', '570df34a', ' 40f0 ', 'u16', true);
+    const preRbNonce = await mintCanonicalOperationNonce(
+      'ram_probe',
+      'ndb_rollback',
+      'ndb_rollback',
+      'COM10',
+    );
+    await expect(rollbackSiliconPatches('COM10', preRbNonce)).rejects.toThrow(/No live volatile/i);
+
+    await expect(
+      applySiliconVolatilePatch('COM10', '570df34a', ' 40f0 ', 'u16', true),
+    ).rejects.toThrow(/nonce/i);
+
+    const patchNonce = await mintCanonicalOperationNonce(
+      'ram_probe',
+      canonicalAddr,
+      'ndb_volatile_patch',
+      `COM10:u16:${canonicalPatch}`,
+    );
+    const diff = await applySiliconVolatilePatch(
+      'COM10',
+      '570df34a',
+      ' 40f0 ',
+      'u16',
+      true,
+      patchNonce,
+    );
     expect(diff.changes.length).toBe(2);
+
+    const rbNonce = await mintCanonicalOperationNonce(
+      'ram_probe',
+      'ndb_rollback',
+      'ndb_rollback',
+      'COM10',
+    );
+    const rb = await rollbackSiliconPatches('COM10', rbNonce);
+    expect(rb.restored_ops).toBe(1);
+    expect(rb.restored_bytes).toBe(2);
+    expect(rb.verified_clean).toBe(true);
+
+    const bundle = await fetchSsotStudioBundle();
+    expect(bundle.rawJson.endsWith('\n')).toBe(true);
+
+    const badGuard = {
+      ...DIGAOS_CONFIG,
+      power_profiles: DIGAOS_CONFIG.power_profiles.map((p, idx) =>
+        idx === 0 ? { ...p, lethal_mmio_guard: false } : p,
+      ),
+    };
+    const badVal = await validateSsotCustomConfig(JSON.stringify(badGuard));
+    expect(badVal.valid).toBe(false);
 
     const modified = {
       ...DIGAOS_CONFIG,
@@ -48,9 +101,16 @@ describe('DigaOS SSOT Studio & Silicon Explorer helpers', () => {
     expect(val.valid).toBe(true);
     expect(val.contractHashHex).not.toBe('0x8B2A9983');
 
-    const saved = await saveSsotCustomConfig(raw, val.contractHashHex);
+    const ssotNonce = await mintCanonicalOperationNonce(
+      'profile_promote',
+      'digaos_ssot',
+      'digaos_ssot',
+      val.contractHashHex,
+    );
+    const saved = await saveSsotCustomConfig(raw, ssotNonce);
     expect(saved.saved).toBe(true);
     expect(saved.contractHashHex).toBe(val.contractHashHex);
+    expect(saved.updatedPaths).toContain('firmware/digaos/generated/digaos_ssot.h');
 
     await expect(
       handleMockCommand('ssot_studio_save_custom_config', { configJson: raw }),

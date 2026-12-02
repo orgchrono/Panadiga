@@ -86,8 +86,9 @@ static picofw_bus_deny_t fast_check_common_bgo_guard(
     const char *extra_fail_reason,
     const char **out_reason
 ) {
+    const uint32_t eff_size = (ctx != NULL) ? ctx->active_flash_size : picofw_flash_get_active_size();
     const picofw_bus_deny_t deny = picofw_bus_check_access(
-        ctx, PICOFW_FLASH_SIZE_8MB, addr, (size_t)(len > 0u ? len : 1u),
+        ctx, eff_size, addr, (size_t)(len > 0u ? len : 1u),
         true, is_erase, upper_nor_unlocked
     );
     if (deny != PICOFW_BUS_ALLOW) {
@@ -102,9 +103,17 @@ static picofw_bus_deny_t fast_check_common_bgo_guard(
         }
         return PICOFW_BUS_DENY_PROTECTED_RO;
     }
-    if ((addr < PICOFW_FAST_BGO_START_VA) ||
-        ((addr - PICOFW_FAST_BGO_START_VA) > PICOFW_FAST_BGO_SPAN_BYTES) ||
-        (len > (PICOFW_FAST_BGO_SPAN_BYTES - (addr - PICOFW_FAST_BGO_START_VA)))) {
+    const picofw_flash_geometry_t geo = picofw_flash_get_geometry_in_session(ctx, eff_size);
+    if (geo.bgo_sector_count == 0u) {
+        if (out_reason != NULL) {
+            *out_reason = "NO_BGO_PARTITION";
+        }
+        return PICOFW_BUS_DENY_PROTECTED_RO;
+    }
+    const uint32_t bgo_span = geo.bgo_sector_count * 0x10000UL;
+    if ((addr < geo.bgo_hw_base) ||
+        ((addr - geo.bgo_hw_base) > bgo_span) ||
+        (len > (bgo_span - (addr - geo.bgo_hw_base)))) {
         if (out_reason != NULL) {
             *out_reason = "OUTSIDE_BGO_WINDOW";
         }
@@ -181,7 +190,11 @@ size_t picofw_fast_format_prog_line(
         " crc32=0x%08" PRIX32 " vdd_mv=%" PRIu32,
         phase, (unsigned)sa, done, total, crc32, vdd_mv
     );
-    return (n > 0) ? (size_t)n : 0u;
+    if ((n < 0) || ((size_t)n >= cap)) {
+        out[0] = '\0';
+        return 0u;
+    }
+    return (size_t)n;
 }
 
 static size_t encode_cmd_u32_u16(char cmd, uint32_t arg32, uint16_t arg16, uint8_t out7[7]) {
@@ -226,16 +239,19 @@ size_t picofw_fast_encode_write_hdr(uint32_t addr, uint16_t pay_len, uint8_t out
 }
 
 bool picofw_fast_compute_page_window(uint32_t addr, uint32_t pay_len, picofw_fast_page_window_t *out) {
-    if ((out == NULL) || (pay_len == 0u) || ((UINT32_MAX - addr) < pay_len)) {
+    if ((out == NULL) || (pay_len == 0u)) {
         return false;
     }
-    const uint32_t mask = (uint32_t)PICOFW_FAST_STUB_PAGE_BYTES - 1u;
-    const uint32_t page_base = addr & ~mask;
-    const uint32_t end_va = addr + pay_len;
-    const uint32_t page_end = (end_va + mask) & ~mask;
-    out->page_base = page_base;
-    out->rel_off = addr - page_base;
-    out->span_pages = (page_end - page_base) / PICOFW_FAST_STUB_PAGE_BYTES;
+    const uint64_t mask = (uint64_t)PICOFW_FAST_STUB_PAGE_BYTES - 1ULL;
+    const uint64_t page_base = (uint64_t)addr & ~mask;
+    const uint64_t end_va = (uint64_t)addr + (uint64_t)pay_len;
+    const uint64_t page_end = (end_va + mask) & ~mask;
+    if ((end_va > 0x100000000ULL) || (page_end > 0x100000000ULL)) {
+        return false;
+    }
+    out->page_base = (uint32_t)page_base;
+    out->rel_off = (uint32_t)((uint64_t)addr - page_base);
+    out->span_pages = (uint32_t)((page_end - page_base) / (uint64_t)PICOFW_FAST_STUB_PAGE_BYTES);
     return true;
 }
 

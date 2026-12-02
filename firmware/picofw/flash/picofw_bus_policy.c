@@ -45,15 +45,16 @@ static bool flash_range_overlaps_off_span(
     uint32_t off_start,
     uint32_t off_end
 ) {
-    if ((len == 0u) || (off_end <= off_start)) {
+    if (off_end <= off_start) {
         return false;
     }
+    const size_t span = (len > 0u) ? len : 1u;
     const uint64_t c_lo = (uint64_t)PICOFW_SSOT_CS0_CACHED_BASE + (uint64_t)off_start;
     const uint64_t c_hi = (uint64_t)PICOFW_SSOT_CS0_CACHED_BASE + (uint64_t)off_end;
     const uint64_t h_lo = (uint64_t)PICOFW_SSOT_CS0_UNCACHED_BASE + (uint64_t)off_start;
     const uint64_t h_hi = (uint64_t)PICOFW_SSOT_CS0_UNCACHED_BASE + (uint64_t)off_end;
-    return range_overlaps_u64(addr, len, c_lo, c_hi) ||
-           range_overlaps_u64(addr, len, h_lo, h_hi);
+    return range_overlaps_u64(addr, span, c_lo, c_hi) ||
+           range_overlaps_u64(addr, span, h_lo, h_hi);
 }
 
 bool picofw_bus_is_lethal_mmio_range(uint32_t addr, size_t len) {
@@ -129,16 +130,27 @@ bool picofw_flash_is_readonly_nor_range(
            ((s64 >= hw_lo) && (e64 <= hw_hi));
 }
 
+bool picofw_flash_is_protected_ipl_range_in_session(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_size_bytes,
+    uint32_t addr,
+    size_t len
+) {
+    const picofw_flash_geometry_t geo = picofw_flash_get_geometry_in_session(ctx, flash_size_bytes);
+    if ((geo.nvram_size == 0UL) || (geo.nvram_base < PICOFW_SSOT_CS0_CACHED_BASE)) {
+        return flash_range_overlaps_off_span(addr, len, 0UL, geo.bytes);
+    }
+    return flash_range_overlaps_off_span(addr, len, 0UL, geo.nvram_base - PICOFW_SSOT_CS0_CACHED_BASE);
+}
+
 bool picofw_flash_is_protected_ipl_range_for_flash(
     uint32_t flash_size_bytes,
     uint32_t addr,
     size_t len
 ) {
-    const picofw_flash_geometry_t geo = picofw_flash_get_geometry(flash_size_bytes);
-    if ((geo.nvram_size == 0UL) || (geo.nvram_base < PICOFW_SSOT_CS0_CACHED_BASE)) {
-        return flash_range_overlaps_off_span(addr, len, 0UL, geo.bytes);
-    }
-    return flash_range_overlaps_off_span(addr, len, 0UL, geo.nvram_base - PICOFW_SSOT_CS0_CACHED_BASE);
+    return picofw_flash_is_protected_ipl_range_in_session(
+        picofw_session_default_ctx(), flash_size_bytes, addr, len
+    );
 }
 
 bool picofw_flash_is_protected_ipl_range(uint32_t addr, size_t len) {
@@ -179,14 +191,15 @@ void picofw_flash_apply_policy_req(picofw_policy_req_t req) {
     }
 }
 
-picofw_bus_deny_t picofw_bus_check_access(
+picofw_bus_deny_t picofw_bus_check_access_pure(
     const picofw_session_ctx_t *ctx,
     uint32_t flash_size_bytes,
     uint32_t addr,
     size_t len,
     bool is_write,
     bool is_erase,
-    bool upper_nor_unlocked
+    bool upper_nor_unlocked,
+    bool wireless_nor_allowed
 ) {
     if (picofw_bus_is_lethal_mmio_range(addr, len)) {
         return PICOFW_BUS_DENY_LETHAL_MMIO;
@@ -198,10 +211,9 @@ picofw_bus_deny_t picofw_bus_check_access(
         return PICOFW_BUS_ALLOW;
     }
 
-    const picofw_session_ctx_t *eff = (ctx != NULL) ? ctx : picofw_session_default_ctx();
     const uint32_t eff_size = picofw_flash_normalize_size(flash_size_bytes);
 
-    if (!picofw_wireless_nor_write_allowed(picofw_wireless_global_state())) {
+    if (!wireless_nor_allowed) {
         return PICOFW_BUS_DENY_WIRELESS_F14;
     }
 
@@ -214,7 +226,8 @@ picofw_bus_deny_t picofw_bus_check_access(
         }
         uint32_t sec_base = 0UL;
         uint32_t sec_size = 0UL;
-        if (!picofw_flash_get_sector_span_at(eff_size, addr, &sec_base, &sec_size) || (sec_size == 0UL)) {
+        if (!picofw_flash_get_sector_span_at_in_session(ctx, eff_size, addr, &sec_base, &sec_size) ||
+            (sec_size == 0UL)) {
             return PICOFW_BUS_DENY_CS0_MIRROR;
         }
         const uint64_t req_end = (uint64_t)addr + (uint64_t)check_len;
@@ -234,8 +247,9 @@ picofw_bus_deny_t picofw_bus_check_access(
         return PICOFW_BUS_DENY_IPL_LAYER1;
     }
 
-    if (eff->profile_selected && ((size_t)eff->active_profile < PICOFW_TARGET_PROFILE_COUNT)) {
-        const picofw_ssot_target_profile_t *prof = &k_picofw_ssot_target_profiles[eff->active_profile];
+    if ((ctx != NULL) && ctx->profile_selected &&
+        ((size_t)ctx->active_profile < PICOFW_TARGET_PROFILE_COUNT)) {
+        const picofw_ssot_target_profile_t *prof = &k_picofw_ssot_target_profiles[ctx->active_profile];
         const uint32_t prof_span = (prof->total_bytes > eff_size) ? prof->total_bytes : eff_size;
         if (prof->full_nor_readonly || !prof->writable_nvram) {
             if (flash_range_overlaps_off_span(check_addr, check_len, 0UL, prof_span)) {
@@ -253,16 +267,38 @@ picofw_bus_deny_t picofw_bus_check_access(
         }
     }
 
-    const picofw_ssot_flash_chip_t *chip = picofw_flash_find_chip_for_session(eff, eff_size);
+    const picofw_ssot_flash_chip_t *chip = picofw_flash_find_chip_for_session(ctx, eff_size);
     if (!chip->writable && flash_range_overlaps_off_span(check_addr, check_len, 0UL, eff_size)) {
         return PICOFW_BUS_DENY_FULL_RO;
     }
 
     if (!upper_nor_unlocked &&
-        picofw_flash_is_protected_ipl_range_for_flash(eff_size, check_addr, check_len)) {
+        picofw_flash_is_protected_ipl_range_in_session(ctx, eff_size, check_addr, check_len)) {
         return PICOFW_BUS_DENY_UPPER_LOCKED;
     }
     return PICOFW_BUS_ALLOW;
+}
+
+picofw_bus_deny_t picofw_bus_check_access(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_size_bytes,
+    uint32_t addr,
+    size_t len,
+    bool is_write,
+    bool is_erase,
+    bool upper_nor_unlocked
+) {
+    const bool wireless_ok = picofw_wireless_nor_write_allowed(picofw_wireless_global_state());
+    return picofw_bus_check_access_pure(
+        ctx,
+        flash_size_bytes,
+        addr,
+        len,
+        is_write,
+        is_erase,
+        upper_nor_unlocked,
+        wireless_ok
+    );
 }
 
 bool picofw_flash_is_write_blocked_in_session(

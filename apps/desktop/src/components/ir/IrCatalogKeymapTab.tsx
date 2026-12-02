@@ -19,7 +19,7 @@ interface IrCatalogKeymapTabProps {
   isTransmitting: boolean;
   editMode: boolean;
   activeProfile: DynamicKeymapProfile | null;
-  savedProfiles: DynamicKeymapProfile[];
+  savedProfiles: readonly DynamicKeymapProfile[];
   exportedIrplusXml: string | null;
   onSearchQueryChange: (q: string) => void;
   onCategoryChange: (cat: PanasonicCategory) => void;

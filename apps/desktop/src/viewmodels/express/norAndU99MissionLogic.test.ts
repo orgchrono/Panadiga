@@ -50,8 +50,8 @@ describe('norAndU99MissionLogic A6 guards', () => {
       cowOutPath: null,
       liveReport: null,
       plan: {
-        bgo_window_start_va: 0x801a_0000,
-        bgo_window_end_va: 0x8047_0000,
+        bgo_window_start_va: 0x8013_0000,
+        bgo_window_end_va: 0x8040_0000,
         target_sectors: [],
         source_nor_sha256: 'abc',
         source_bgo_sha256: 'def',

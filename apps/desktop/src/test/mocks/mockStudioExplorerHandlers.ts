@@ -44,6 +44,12 @@ const mockStudioState: { config: DigaOsConfigSpec; hashHex: string } = {
 
 const mockSiliconUndoStack: UndoMockEntry[] = [];
 
+export function resetMockStudioExplorerState(): void {
+  mockStudioState.config = DIGAOS_CONFIG;
+  mockStudioState.hashHex = `0x${DIGAOS_SSOT_CONTRACT_HASH_STR}`;
+  mockSiliconUndoStack.splice(0, mockSiliconUndoStack.length);
+}
+
 function checkSafeAddress(addr: number, byteLen: number, accessKind: string): SiliconBarrierCheck {
   const end = addr + Math.max(1, byteLen);
   const normalizedAddrHex = `0x${(addr >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
@@ -86,7 +92,55 @@ function validateConfigJson(raw: string): {
 } {
   try {
     const parsed = JSON.parse(raw) as DigaOsConfigSpec;
-    for (const prof of parsed.power_profiles ?? []) {
+    if (parsed.prompt !== 'DIGAOS>') {
+      return { valid: false, errors: ["DigaOsConfigSpec.prompt must be 'DIGAOS>'."] };
+    }
+    if (
+      !parsed.menus?.length ||
+      !parsed.themes?.length ||
+      !parsed.power_profiles?.length ||
+      !parsed.soc_targets?.length
+    ) {
+      return {
+        valid: false,
+        errors: ['DigaOsConfigSpec must define non-empty menus, themes, power_profiles, and soc_targets.'],
+      };
+    }
+    const socVerified = new Map<string, boolean>();
+    let primaryCount = 0;
+    for (const target of parsed.soc_targets) {
+      if (!target.soc_core_id?.trim() || socVerified.has(target.soc_core_id)) {
+        return { valid: false, errors: [`Invalid or duplicate soc_core_id '${target.soc_core_id}'.`] };
+      }
+      if (!target.logic_voltage_mv || target.logic_voltage_mv > 3300) {
+        return { valid: false, errors: [`Target '${target.soc_core_id}' exceeds 3300 mV LVTTL invariant.`] };
+      }
+      if (target.is_primary_executable && !target.mmio_verified) {
+        return {
+          valid: false,
+          errors: [`Target '${target.soc_core_id}' cannot be primary when mmio_verified=false (UNVERIFIED_MMIO).`],
+        };
+      }
+      if (target.is_primary_executable) primaryCount += 1;
+      socVerified.set(target.soc_core_id, Boolean(target.mmio_verified));
+    }
+    if (primaryCount !== 1) {
+      return { valid: false, errors: [`DigaOS must declare exactly 1 primary SoC target (found ${primaryCount}).`] };
+    }
+    for (const prof of parsed.power_profiles) {
+      const mmioOk = socVerified.get(prof.soc_core_id);
+      if (mmioOk === undefined) {
+        return { valid: false, errors: [`Profile '${prof.id}' references unknown soc_core_id '${prof.soc_core_id}'.`] };
+      }
+      if (!mmioOk && (prof.allowed_mmio_writes?.length ?? 0) > 0) {
+        return {
+          valid: false,
+          errors: [`Profile '${prof.id}' cannot declare MMIO writes on UNVERIFIED_MMIO SoC '${prof.soc_core_id}'.`],
+        };
+      }
+      if (!prof.lethal_mmio_guard || !prof.ipl_ro_guard || !prof.uart_baud || prof.uart_baud <= 0) {
+        return { valid: false, errors: [`Profile '${prof.id}' failed safety guard or baud validation.`] };
+      }
       for (const rng of prof.allowed_mmio_writes ?? []) {
         const addr = Number.parseInt(String(rng.start).replace(/^0x/i, ''), 16);
         const check = checkSafeAddress(addr, Number(rng.size ?? 4), 'write');
@@ -113,7 +167,7 @@ export function handleMockStudioExplorerCommand(
         contractHash: Number.parseInt(mockStudioState.hashHex.replace(/^0x/i, ''), 16),
         contractHashHex: mockStudioState.hashHex,
         config: mockStudioState.config,
-        rawJson: JSON.stringify(mockStudioState.config, null, 2),
+        rawJson: `${JSON.stringify(mockStudioState.config, null, 2)}\n`,
         configPath: 'profiles/digaos/default_digaos_config.json',
       };
       return bundle;
@@ -140,7 +194,8 @@ export function handleMockStudioExplorerCommand(
       }
       verifyAndConsumeMockNonce(
         readStringProp(req, 'nonceId'),
-        'ram_probe',
+        'profile_promote',
+        'digaos_ssot',
         'digaos_ssot',
         checked.hashHex,
       );
@@ -153,6 +208,8 @@ export function handleMockStudioExplorerCommand(
         updatedPaths: [
           'profiles/digaos/default_digaos_config.json',
           'apps/desktop/src/models/generated/digaos.ts',
+          'firmware/digaos/generated/digaos_ssot.h',
+          'firmware/digaos/generated/digaos_ssot_tables.c',
         ],
         message: `Saved DigaOS SSOT configuration cleanly (DIGAOS_SSOT_CONTRACT_HASH ${mockStudioState.hashHex}).`,
       };
@@ -216,6 +273,8 @@ export function handleMockStudioExplorerCommand(
       const addrStr = readStringProp(req, 'addrHex') ?? '0x570DF34A';
       const rawPatchInput = (readStringProp(req, 'patchHex') ?? '40F0').trim().toUpperCase() || '00';
       const patchHex = rawPatchInput.replace(/^0x/i, '').replace(/[\s_]/g, '');
+      const cleanPort = (readStringProp(req, 'portName') ?? '').trim().split(/\s+/)[0] ?? '';
+      const cleanWidth = (readStringProp(req, 'width') ?? 'bytes').trim().toLowerCase();
       const addr = Number.parseInt(addrStr.replace(/^0x/i, ''), 16);
       const afterBytes: number[] = [];
       for (let i = 0; i < patchHex.length; i += 2) {
@@ -229,7 +288,8 @@ export function handleMockStudioExplorerCommand(
         readStringProp(req, 'nonceId'),
         'ram_probe',
         barrier.normalizedAddrHex,
-        rawPatchInput,
+        'ndb_volatile_patch',
+        `${cleanPort}:${cleanWidth}:${rawPatchInput}`,
       );
       const beforeBytes = afterBytes.map((_, idx) => (idx === 0 ? 0xf0 : 0xfc));
       mockSiliconUndoStack.push({ addr, before: beforeBytes, after: afterBytes });
@@ -249,16 +309,21 @@ export function handleMockStudioExplorerCommand(
     }
 
     case 'silicon_explorer_rollback': {
+      if (mockSiliconUndoStack.length === 0) {
+        throw new Error('No live volatile SDRAM/MMIO patches recorded to rollback in this session.');
+      }
+      const portName = (readStringProp(req, 'portName') ?? '').trim().split(/\s+/)[0] ?? '';
       verifyAndConsumeMockNonce(
         readStringProp(req, 'nonceId'),
         'ram_probe',
         'ndb_rollback',
-        'reverse_undo',
+        'ndb_rollback',
+        portName,
       );
       const popped = mockSiliconUndoStack.splice(0, mockSiliconUndoStack.length);
-      const restoredBytes = popped.reduce((sum, entry) => sum + entry.before.length, 0) || 2;
+      const restoredBytes = popped.reduce((sum, entry) => sum + entry.before.length, 0);
       const report: RollbackReport = {
-        restored_ops: popped.length || 1,
+        restored_ops: popped.length,
         restored_bytes: restoredBytes,
         verified_clean: true,
       };

@@ -31,24 +31,51 @@ export function getFileInfo(context) {
   return { inSrc: true, rel, layer, isTest };
 }
 
+function normalizeInternalSubpath(subpath) {
+  return subpath
+    .replace(/\.(?:[cm]?[jt]sx?)$/i, '')
+    .replace(/\/index$/i, '');
+}
+
 export function resolveInternalLayer(currentRel, specifier) {
   if (specifier.startsWith('@/')) {
-    const sub = specifier.slice(2);
+    const sub = normalizeInternalSubpath(specifier.slice(2));
     const seg = sub.includes('/') ? sub.split('/')[0] : sub;
     const layer = KNOWN_LAYERS.has(seg) ? seg : 'root';
     return { internal: true, externalRepoAsset: false, targetPath: sub, targetLayer: layer };
   }
   if (specifier.startsWith('.')) {
     const dir = path.posix.dirname(currentRel);
-    const joined = path.posix.normalize(path.posix.join(dir, specifier));
-    if (joined.startsWith('..')) {
-      return { internal: false, externalRepoAsset: true, targetPath: joined, targetLayer: null };
+    const joinedRaw = path.posix.normalize(path.posix.join(dir, specifier));
+    if (joinedRaw.startsWith('..')) {
+      return { internal: false, externalRepoAsset: true, targetPath: joinedRaw, targetLayer: null };
     }
+    const joined = normalizeInternalSubpath(joinedRaw);
     const seg = joined.includes('/') ? joined.split('/')[0] : joined;
     const layer = KNOWN_LAYERS.has(seg) ? seg : 'root';
     return { internal: true, externalRepoAsset: false, targetPath: joined, targetLayer: layer };
   }
   return { internal: false, externalRepoAsset: false, targetPath: specifier, targetLayer: null };
+}
+
+export function getStaticPropertyName(memberExpr) {
+  if (!memberExpr || memberExpr.type !== 'MemberExpression') return null;
+  if (!memberExpr.computed) {
+    return memberExpr.property?.type === 'Identifier' ? memberExpr.property.name : null;
+  }
+  const prop = memberExpr.property;
+  if (prop?.type === 'Literal' && typeof prop.value === 'string') {
+    return prop.value;
+  }
+  if (
+    prop?.type === 'TemplateLiteral' &&
+    (prop.expressions?.length ?? 0) === 0 &&
+    Array.isArray(prop.quasis) &&
+    prop.quasis.length === 1
+  ) {
+    return prop.quasis[0]?.value?.cooked ?? prop.quasis[0]?.value?.raw ?? null;
+  }
+  return null;
 }
 
 export function isLocalShadowed(context, node) {
@@ -160,11 +187,22 @@ function findImmediateEnclosingFunction(node) {
   return { loopFound: false, fnNode: null };
 }
 
+export function isInsideFunctionScope(node) {
+  let cur = node?.parent ?? null;
+  while (cur) {
+    if (FUNCTION_NODE_TYPES.has(cur.type)) {
+      return true;
+    }
+    cur = cur.parent ?? null;
+  }
+  return false;
+}
+
 export function isAllowedFactoryLetDeclaration(node, info) {
   if (node?.kind !== 'let') return false;
   const { loopFound, fnNode } = findImmediateEnclosingFunction(node);
   if (loopFound || !fnNode) return false;
-  return isClosedFactoryFunction(fnNode, info);
+  return node.parent === fnNode.body && isClosedFactoryFunction(fnNode, info);
 }
 
 function blockContainsLetBinding(fnNode, varName) {
@@ -239,6 +277,35 @@ export function looksLikeProseLiteral(text) {
   return /[a-zA-ZÀ-ÿ]{2,}\s+[a-zA-ZÀ-ÿ]{2,}/.test(text);
 }
 
+export function hasAriaSingleWordProse(text) {
+  return /(?:^|[\s\-:/])(?:[A-ZÀ-Ý]?[a-zà-ÿ]{2,}|[a-zà-ÿ]{3,})(?:$|[\s\-:/])|[À-ÿ]/.test(text);
+}
+
+export function isUserFacingSetterName(name) {
+  return (
+    typeof name === 'string' &&
+    /^set[A-Z].*(Error|Status|Message|Warning|Notice|Feedback|Hint|Banner)$/.test(name)
+  );
+}
+
+export function findHardwareHexToken(text, tokens) {
+  const lower = text.toLowerCase();
+  return tokens.find(tok => lower.includes(tok)) ?? null;
+}
+
+const PROSE_OBJECT_KEYS = new Set([
+  'title',
+  'message',
+  'description',
+  'error',
+  'output',
+  'errorTitle',
+  'summary',
+  'detail',
+  'vfdPrimary',
+  'vfdSecondary',
+]);
+
 export function inspectProseInArg(arg) {
   if (!arg) return null;
   if (isAllowedErrorTranslationCall(arg)) return null;
@@ -249,17 +316,25 @@ export function inspectProseInArg(arg) {
     const rawText = (arg.quasis ?? []).map(q => q.value?.raw ?? '').join(' ');
     if (looksLikeProseLiteral(rawText)) return arg;
   }
+  if (arg.type === 'LogicalExpression' || arg.type === 'BinaryExpression') {
+    return inspectProseInArg(arg.left) || inspectProseInArg(arg.right);
+  }
+  if (arg.type === 'ConditionalExpression') {
+    return inspectProseInArg(arg.consequent) || inspectProseInArg(arg.alternate);
+  }
+  if (arg.type === 'ArrayExpression') {
+    for (const el of arg.elements ?? []) {
+      const hit = inspectProseInArg(el);
+      if (hit) return hit;
+    }
+    return null;
+  }
   if (arg.type === 'ObjectExpression') {
     for (const prop of arg.properties ?? []) {
       if (
         (prop.type === 'Property' || prop.type === 'ObjectProperty') &&
         prop.key?.type === 'Identifier' &&
-        (prop.key.name === 'title' ||
-          prop.key.name === 'message' ||
-          prop.key.name === 'description' ||
-          prop.key.name === 'error' ||
-          prop.key.name === 'output' ||
-          prop.key.name === 'errorTitle')
+        PROSE_OBJECT_KEYS.has(prop.key.name)
       ) {
         const hit = inspectProseInArg(prop.value);
         if (hit) return hit;

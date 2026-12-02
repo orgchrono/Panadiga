@@ -21,48 +21,61 @@ export function useFrmCryptoViewModel(initialFrmPath = DEFAULT_FRM_CONTAINER_PAT
   const [error, setError] = useState<string | null>(null);
   const [codebookFilter, setCodebookFilter] = useState<string>('');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [cryptOutcome, tocOutcome, codebookOutcome] = await analyzeFrmBundle(frmPath);
+  const loadData = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [cryptOutcome, tocOutcome, codebookOutcome] = await analyzeFrmBundle(frmPath);
+        if (signal?.aborted) return;
 
-      if (cryptOutcome.status === 'fulfilled') {
-        setCryptReport(cryptOutcome.value);
-      } else {
-        setCryptReport(null);
-        logger.error('FrmCryptoViewModel', 'Failed analyzing FRM entropy', cryptOutcome.reason);
-        setError(
-          cryptOutcome.reason instanceof Error
-            ? cryptOutcome.reason.message
-            : String(cryptOutcome.reason),
-        );
-      }
+        if (cryptOutcome.status === 'fulfilled') {
+          setCryptReport(cryptOutcome.value);
+        } else {
+          setCryptReport(null);
+          logger.error('FrmCryptoViewModel', 'Failed analyzing FRM entropy', cryptOutcome.reason);
+          setError(
+            cryptOutcome.reason instanceof Error
+              ? cryptOutcome.reason.message
+              : String(cryptOutcome.reason),
+          );
+        }
 
-      if (tocOutcome.status === 'fulfilled') {
-        setTocReport(tocOutcome.value);
-      } else {
-        setTocReport(null);
-        logger.error('FrmCryptoViewModel', 'Failed dumping FRM TOC', tocOutcome.reason);
-      }
+        if (tocOutcome.status === 'fulfilled') {
+          setTocReport(tocOutcome.value);
+        } else {
+          setTocReport(null);
+          logger.error('FrmCryptoViewModel', 'Failed dumping FRM TOC', tocOutcome.reason);
+        }
 
-      if (codebookOutcome.status === 'fulfilled') {
-        setCodebookReport(codebookOutcome.value);
-      } else {
-        setCodebookReport(null);
-        logger.error('FrmCryptoViewModel', 'Failed getting codebook', codebookOutcome.reason);
+        if (codebookOutcome.status === 'fulfilled') {
+          setCodebookReport(codebookOutcome.value);
+        } else {
+          setCodebookReport(null);
+          logger.error('FrmCryptoViewModel', 'Failed getting codebook', codebookOutcome.reason);
+        }
+      } catch (err) {
+        if (signal?.aborted) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(msg);
+        logger.error('FrmCryptoViewModel', 'Failed loading crypto forensic reports', err);
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      logger.error('FrmCryptoViewModel', 'Failed loading crypto forensic reports', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [frmPath]);
+    },
+    [frmPath],
+  );
 
   useEffect(() => {
-    void Promise.resolve().then(() => loadData());
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        void loadData(controller.signal);
+      }
+    });
+    return () => controller.abort();
   }, [loadData]);
 
   const filteredCodebook = useMemo(() => {
@@ -91,6 +104,6 @@ export function useFrmCryptoViewModel(initialFrmPath = DEFAULT_FRM_CONTAINER_PAT
     error,
     codebookFilter,
     setCodebookFilter,
-    refresh: loadData,
+    refresh: () => loadData(),
   };
 }

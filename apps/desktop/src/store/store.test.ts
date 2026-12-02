@@ -83,6 +83,33 @@ describe('Panadiga Redux Store Architecture', () => {
       vdd_volts: 3.29,
     });
 
+    // Dropping into Standby / fault latch / nsw5v_high=false must clear stale VDD immediately
+    testStore.dispatch(
+      applyTelemetryStatus({
+        connected: true,
+        port: 'COM10',
+        baudRate: 115200,
+        vdd_volts: 0.0,
+        target_powered: false,
+        nsw5v_high: false,
+        breakin_mode: 2,
+        core_state: 'DISCONNECTED',
+        bus_freq_hz: 0,
+        firmware_version: 'P7501',
+        chip_id: 'RP2040',
+        total_probes: 0,
+        hits_detected: 0,
+        open_bus_high: 0,
+        open_bus_low: 0,
+        ram_loader_injected: false,
+        last_keepalive: 'STANDBY',
+      }),
+    );
+    expect(testStore.getState().shell.hardwareStatus).toEqual({
+      connected: true,
+      vdd_volts: 0.0,
+    });
+
     await testStore.dispatch(fetchHardwareSsot(false));
     expect(testStore.getState().shell.ssotLoaded).toBe(true);
     expect(testStore.getState().shell.ssot?.pico_commands.length).toBeGreaterThanOrEqual(25);

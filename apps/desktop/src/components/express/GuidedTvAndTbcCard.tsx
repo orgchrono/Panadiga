@@ -19,6 +19,17 @@ function parseTvStandardSelection(raw: string): TvStandardSlug {
   return 'ntsc';
 }
 
+function formatTvPresetLabel(
+  preset: string,
+  t: ReturnType<typeof useTranslation>['t'],
+): string {
+  const lower = preset.toLowerCase();
+  if (lower.includes('pal_m')) return t('express.guidedSetup.stdPalM');
+  if (lower.includes('ntsc')) return t('express.guidedSetup.stdNtsc');
+  if (lower.includes('pal')) return t('express.guidedSetup.stdPal');
+  return preset;
+}
+
 export interface GuidedTvAndTbcCardProps {
   readonly tvStandard: TvStandardSlug;
   readonly onChangeTvStandard: (next: TvStandardSlug) => void;
@@ -129,7 +140,7 @@ export const GuidedTvAndTbcCard: React.FC<GuidedTvAndTbcCardProps> = ({
           className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 p-2.5 text-[11px] font-mono text-cyan-200"
         >
           {t('express.guidedSetup.tvAuditReady', {
-            preset: tvAudit.profile.preset,
+            preset: formatTvPresetLabel(tvAudit.profile.preset, t),
             chassis: tvAudit.profile.chassis_family,
             ops: tvAudit.profile.mmio_plan.length,
           })}

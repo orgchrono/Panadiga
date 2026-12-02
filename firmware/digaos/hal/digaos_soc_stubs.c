@@ -48,13 +48,13 @@ bool digaos_soc_mmio_guard(
         }
         return false;
     }
-    if (am34_mmio_is_forbidden(addr)) {
+    if (am34_mmio_span_is_forbidden(addr, 4u)) {
         if (out_err != NULL) {
             *out_err = "LETHAL_MMIO_LOCKED";
         }
         return false;
     }
-    if (is_write && !am34_mmio_write_allowed(addr)) {
+    if (is_write && !am34_mmio_write_span_allowed(addr, 4u)) {
         if (out_err != NULL) {
             *out_err = "IPL_RO_E05";
         }

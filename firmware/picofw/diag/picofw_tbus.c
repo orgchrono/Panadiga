@@ -106,7 +106,7 @@ void picofw_tbus_keepalive_poll(void) {
         return;
     }
     const uint64_t now_us = time_us_64();
-    if (now_us < s_m0_next_due_us) {
+    if ((int64_t)(now_us - s_m0_next_due_us) < 0) {
         return;
     }
     /* Passive NSW5V sense avoids pulling GP26 (SW_UART) LOW during active sessions. */

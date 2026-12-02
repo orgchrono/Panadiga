@@ -16,8 +16,8 @@ use tauri::Emitter;
 
 use super::eh55_bgo_dto::{
     NorDumpProgressEventDto, PicoEh55BgoAuditRequestDto, PicoEh55NorDumpRequestDto,
-    PicoEh55NorDumpResponseDto, parse_nor_slice_preset, resolve_auto_backup_file,
-    run_exclusive_panamon1,
+    PicoEh55NorDumpResponseDto, parse_nor_slice_preset, require_clean_pico_port,
+    resolve_auto_backup_file, run_exclusive_panamon1,
 };
 use crate::commands::constants::EVENT_NOR_DUMP_PROGRESS;
 use crate::commands::error::{IpcResult, PanadigaIpcError};
@@ -39,7 +39,7 @@ where
         PanadigaIpcError::internal(format!("Falha init NorCaptureOrchestrator: {e}"))
     })?;
     let mut client = Panamon1Client::new(transport);
-    let port_label = req.port_name.trim().to_string();
+    let port_label = crate::pico::types::extract_port_name(&req.port_name);
     let (start_va, total_bytes_u32) = preset
         .bounds()
         .map_err(|e| PanadigaIpcError::validation(format!("Intervalo NOR inválido: {e}")))?;
@@ -101,7 +101,12 @@ pub async fn pico_eh55_nor_dump_command(
     )?;
     let resolved_out =
         resolve_auto_backup_file(opt_trimmed(&request.output_path), "eh55_nor_dump", "bin")?;
-    let clean_port = request.port_name.trim().to_string();
+    let clean_port = crate::pico::types::extract_port_name(&request.port_name);
+    if clean_port.is_empty() {
+        return Err(PanadigaIpcError::validation(
+            "portName obrigatório para captura NOR via Pico.",
+        ));
+    }
     let backend = state.inner().clone();
     let app_clone = app.clone();
     let mut req_clone = request.clone();
@@ -171,11 +176,10 @@ pub async fn pico_eh55_bgo_audit_command(
     if !request.source_mode.trim().eq_ignore_ascii_case("LIVE_PICO") {
         return run_eh55_bgo_audit_with_transport::<SerialPanamon1Transport>(&request, None);
     }
-    let clean_port = opt_trimmed(&request.port_name)
-        .ok_or_else(|| {
-            PanadigaIpcError::validation("portName obrigatório quando sourceMode='LIVE_PICO'.")
-        })?
-        .to_string();
+    let clean_port = require_clean_pico_port(
+        &request.port_name,
+        "portName obrigatório quando sourceMode='LIVE_PICO'.",
+    )?;
     let backend = state.inner().clone();
     let req_clone = request.clone();
     run_exclusive_panamon1(backend, clean_port, "BGO audit", move |t| {

@@ -5,12 +5,12 @@
 //! deterministic mock RSP emulation with IPL hardware write-protection invariants.
 
 use panadiga_core::constants::{
-    AM34_FLASH_BASE, AM34_FLASH_IPL_SIZE, AM34_FLASH_SIZE, AM34_FLASH_UNCACHED_BASE,
-    AM34_NVRAM_BASE, PANA_FRM_GLOBAL_HEADER, SPANSION_NVRAM_SIZE_BYTES,
+    AM34_FLASH_BASE, AM34_FLASH_SIZE, AM34_FLASH_UNCACHED_BASE, PANA_FRM_GLOBAL_HEADER,
 };
 use panadiga_core::pico::async_gdb_proxy::{is_lethal_am34_register, parse_rsp_addr_len};
 use panadiga_core::pico::rsp_codec::{
-    NorWritePolicy, build_am34_gdb_memory_map_xml, is_nor_write_blocked_with_policy,
+    NorWritePolicy, build_am34_gdb_memory_map_xml_for_flash, is_nor_write_blocked_for_flash,
+    nor_nvram_offset_for_flash, normalize_flash_bytes,
 };
 
 use super::types::Am34RegisterState;
@@ -35,10 +35,10 @@ pub fn verify_and_classify_rsp_packet(packet: &str) -> (String, bool) {
 
     let payload = parts[0];
     let expected_csum_str = parts[1];
-    let expected_csum = u8::from_str_radix(expected_csum_str, 16).unwrap_or(0);
-
-    let actual_csum = panadiga_core::pico::rsp_codec::rsp_checksum(payload.as_bytes());
-    let checksum_valid = actual_csum == expected_csum;
+    let checksum_valid = panadiga_core::pico::rsp_codec::verify_rsp_frame_checksum(
+        payload.as_bytes(),
+        expected_csum_str.as_bytes(),
+    );
 
     let cmd_type = if payload.starts_with("qSupported") {
         "qSupported"
@@ -137,16 +137,36 @@ pub fn compute_mock_rsp_response_pure(cmd: &str, current_regs: &Am34RegisterStat
     compute_mock_rsp_response_with_policy(cmd, current_regs, &mut default_policy)
 }
 
-/// Stateful responder for GDB RSP packets tracking session `NorWritePolicy`.
+/// Stateful responder for GDB RSP packets tracking session `NorWritePolicy` (8 MiB default).
 pub fn compute_mock_rsp_response_with_policy(
     cmd: &str,
     current_regs: &Am34RegisterState,
     policy: &mut NorWritePolicy,
 ) -> Vec<u8> {
+    compute_mock_rsp_response_with_policy_and_flash(
+        cmd,
+        current_regs,
+        policy,
+        AM34_FLASH_SIZE as u64,
+    )
+}
+
+/// Stateful responder for GDB RSP packets tracking session `NorWritePolicy` and explicit `flash_bytes` capacity.
+pub fn compute_mock_rsp_response_with_policy_and_flash(
+    cmd: &str,
+    current_regs: &Am34RegisterState,
+    policy: &mut NorWritePolicy,
+    flash_bytes: u64,
+) -> Vec<u8> {
+    let total_flash = normalize_flash_bytes(flash_bytes) as u32;
+    let nvram_offset = nor_nvram_offset_for_flash(flash_bytes) as u32;
     if cmd.starts_with("qSupported") {
         build_rsp_packet("PacketSize=800;qXfer:memory-map:read+")
     } else if cmd.starts_with("qXfer:memory-map:read::") {
-        let xml = format!("l{}", build_am34_gdb_memory_map_xml(false, true));
+        let xml = format!(
+            "l{}",
+            build_am34_gdb_memory_map_xml_for_flash(flash_bytes, false, false)
+        );
         build_rsp_packet(&xml)
     } else if cmd == "qPanadigaNorUnlock:CONFIRM_UPPER_NOR" {
         *policy = NorWritePolicy::UpperNorAppUnlocked;
@@ -175,21 +195,20 @@ pub fn compute_mock_rsp_response_with_policy(
         {
             return build_rsp_packet("E05");
         }
+        let hdr_end = AM34_FLASH_BASE + PANA_FRM_GLOBAL_HEADER.len() as u32;
+        let ipl_end = AM34_FLASH_BASE + nvram_offset;
+        let flash_end = AM34_FLASH_BASE + total_flash;
         let mut hex_out = String::with_capacity(len * 2);
         for i in 0..len {
             let cur = addr.wrapping_add(i as u32);
-            let canonical = if (AM34_FLASH_UNCACHED_BASE
-                ..AM34_FLASH_UNCACHED_BASE + AM34_FLASH_SIZE)
+            let canonical = if (AM34_FLASH_UNCACHED_BASE..AM34_FLASH_UNCACHED_BASE + total_flash)
                 .contains(&cur)
             {
                 cur - (AM34_FLASH_UNCACHED_BASE - AM34_FLASH_BASE)
             } else {
                 cur
             };
-            let hdr_end = AM34_FLASH_BASE + PANA_FRM_GLOBAL_HEADER.len() as u32;
-            let nvram_end = AM34_NVRAM_BASE + SPANSION_NVRAM_SIZE_BYTES as u32;
-            let ipl_end = AM34_FLASH_BASE + AM34_FLASH_IPL_SIZE;
-            let byte_val: u8 = if (AM34_NVRAM_BASE..nvram_end).contains(&canonical) {
+            let byte_val: u8 = if (ipl_end..flash_end).contains(&canonical) {
                 0xFF // Virgin / erased NVRAM sector state
             } else if (AM34_FLASH_BASE..hdr_end).contains(&canonical) {
                 PANA_FRM_GLOBAL_HEADER[(canonical - AM34_FLASH_BASE) as usize]
@@ -209,10 +228,10 @@ pub fn compute_mock_rsp_response_with_policy(
         let Some((addr, len)) = parse_rsp_addr_len(hdr) else {
             return build_rsp_packet("E01");
         };
-        // Hardware safety invariant: IPL/Upper NOR (`0x80000000..0x807EFFFF` and uncached mirror `0x84000000..0x847EFFFF`),
+        // Hardware safety invariant: IPL/Upper NOR (`0x80000000..nvram-1` and uncached mirror),
         // permanent `SA0..SA10` IPL boot, and lethal register `0xC000100C..0xC000100F` return `E05` per active policy.
         if is_lethal_am34_register(addr, len)
-            || is_nor_write_blocked_with_policy(addr, len, *policy)
+            || is_nor_write_blocked_for_flash(addr, len, flash_bytes, *policy)
         {
             build_rsp_packet("E05")
         } else {

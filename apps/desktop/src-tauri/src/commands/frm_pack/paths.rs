@@ -93,16 +93,18 @@ pub(crate) fn validate_ipc_path_input(raw: &str) -> IpcResult<String> {
         ));
     }
     let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("\\\\.\\")
-        || lower.starts_with("\\\\?\\")
-        || lower.starts_with("\\device\\")
-        || lower.starts_with("//./")
-        || lower.starts_with("//?/")
+    if lower.starts_with(r"\\")
+        || lower.starts_with("//")
+        || lower.starts_with(r"/\")
+        || lower.starts_with(r"\/")
+        || lower.starts_with('\\')
+        || lower.starts_with(r"\device\")
+        || lower.starts_with(r"\??\")
         || lower == "/dev"
         || lower.starts_with("/dev/")
     {
         return Err(PanadigaIpcError::validation(format!(
-            "Acesso direto a namespace de dispositivo '{}' é bloqueado via IPC.",
+            "Acesso direto a namespace de dispositivo ou UNC '{}' é bloqueado via IPC.",
             trimmed
         )));
     }
@@ -186,12 +188,41 @@ fn ensure_safe_write_target(resolved: &Path) -> IpcResult<()> {
         )));
     }
     if let Ok(ws_canon) = resolve_workspace_root().canonicalize() {
-        let schema_dir = format!("{}/profiles/schema", normalize_path_for_guard(&ws_canon));
-        if norm == schema_dir || norm.starts_with(&format!("{schema_dir}/")) {
+        let ws_norm = normalize_path_for_guard(&ws_canon);
+        if norm == ws_norm {
             return Err(PanadigaIpcError::validation(format!(
-                "Escrita direta em schemas SSOT bloqueada via IPC: '{}'.",
+                "Escrita na raiz do workspace bloqueada via IPC: '{}'.",
                 resolved.display()
             )));
+        }
+        let ws_prefix = format!("{ws_norm}/");
+        if let Some(rel_ws) = norm.strip_prefix(&ws_prefix) {
+            const ALLOWED_WS_WRITE_DIRS: &[&str] = &[
+                "out",
+                "dist",
+                "target",
+                "vault",
+                "backups",
+                "hdd_extracted",
+                "unbrick_out",
+                "tmp",
+                "firmware_and_images/out",
+                "firmware_and_images/recompiled",
+                "firmware_and_images/sd_unbrick_kit",
+            ];
+            let allowed_ws = ALLOWED_WS_WRITE_DIRS.iter().any(|dir| {
+                rel_ws == *dir
+                    || rel_ws.starts_with(&format!("{dir}/"))
+                    || (*dir == "firmware_and_images/sd_unbrick_kit"
+                        && (rel_ws.starts_with("firmware_and_images/sd_unbrick_kit_")
+                            || rel_ws.starts_with("firmware_and_images/sd_unbrick_kit-")))
+            });
+            if !allowed_ws {
+                return Err(PanadigaIpcError::validation(format!(
+                    "Escrita IPC restrita aos subdiretórios de saída permitidos (out, backups, vault, hdd_extracted, unbrick_out, firmware_and_images/recompiled, firmware_and_images/sd_unbrick_kit*): '{}'.",
+                    resolved.display()
+                )));
+            }
         }
     }
     Ok(())
@@ -239,21 +270,14 @@ pub(crate) fn resolve_safe_write_dir(raw: &str) -> IpcResult<PathBuf> {
     let resolved = if path.is_absolute() {
         path
     } else {
-        resolve_workspace_root().join(path)
+        resolve_writable_data_root().join(path)
     };
     ensure_safe_write_target(&resolved)?;
     Ok(resolved)
 }
 
 pub(crate) fn resolve_write_path(raw: &str) -> IpcResult<PathBuf> {
-    let trimmed = validate_ipc_path_input(raw)?;
-    let path = PathBuf::from(&trimmed);
-    let resolved = if path.is_absolute() {
-        path
-    } else {
-        resolve_writable_data_root().join(path)
-    };
-    ensure_safe_write_target(&resolved)?;
+    let resolved = resolve_safe_write_dir(raw)?;
     if let Some(parent) = resolved.parent()
         && !parent.as_os_str().is_empty()
     {

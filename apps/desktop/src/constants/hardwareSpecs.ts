@@ -5,6 +5,7 @@
 
 export * from './hardwareSpecs/catalogTokens';
 export * from './hardwareSpecs/physicalConstants';
+export * from './hardwareSpecs/probeDefaults';
 export {
   buildCanonicalHardwareSsotSpec,
   CANONICAL_HARDWARE_SSOT_SPEC,

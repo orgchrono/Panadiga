@@ -6,6 +6,8 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { translate } from '@/i18n/useTranslation';
 import type { DigaModelProfile, PicoDeviceStatus } from '@/models';
+import { useActiveAppStore } from '@/store/hooks';
+import { setAutoAttemptedPort } from '@/store/slices/picoSessionSlice';
 import {
   pickPreferredSerialPort,
   PICO_PORT_PATTERN,
@@ -21,6 +23,7 @@ interface UsePicoTransportParams {
   setIsLoading: Dispatch<SetStateAction<boolean>>;
   availablePorts: string[];
   setAvailablePorts: Dispatch<SetStateAction<string[]>>;
+  setHasScannedPorts: Dispatch<SetStateAction<boolean>>;
   selectedPort: string;
   setSelectedPort: Dispatch<SetStateAction<string>>;
   modelCatalog: DigaModelProfile[];
@@ -36,6 +39,7 @@ export function usePicoTransport({
   setIsLoading,
   availablePorts,
   setAvailablePorts,
+  setHasScannedPorts,
   selectedPort,
   setSelectedPort,
   modelCatalog,
@@ -43,9 +47,9 @@ export function usePicoTransport({
   setSelectedModel,
   onLog,
 }: UsePicoTransportParams) {
+  const activeStore = useActiveAppStore();
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [manualDisconnect, setManualDisconnect] = useState<boolean>(false);
-  const [autoAttemptedPort, setAutoAttemptedPort] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
 
   const { pollDeviceStatus, changeBreakinMode, toggleConnection } = usePicoConnectionOps({
@@ -63,6 +67,7 @@ export function usePicoTransport({
     selectedPort,
     setSelectedPort,
     setAvailablePorts,
+    setHasScannedPorts,
     modelCatalog,
     setModelCatalog,
     setSelectedModel,
@@ -72,6 +77,7 @@ export function usePicoTransport({
 
   useEffect(() => {
     const targetDefault = pickPreferredSerialPort(availablePorts);
+    const autoAttemptedPort = activeStore.getState().picoSession.autoAttemptedPort;
     if (
       !targetDefault ||
       !PICO_PORT_PATTERN.test(targetDefault) ||
@@ -86,7 +92,7 @@ export function usePicoTransport({
     const controller = new AbortController();
     void Promise.resolve().then(async () => {
       if (controller.signal.aborted) return;
-      setAutoAttemptedPort(targetDefault);
+      activeStore.dispatch(setAutoAttemptedPort(targetDefault));
       onLog?.('info', 'HOST', translate('errors.pico.autoDetectedPort', { port: targetDefault }));
       try {
         setError(null);
@@ -97,8 +103,8 @@ export function usePicoTransport({
     });
     return () => controller.abort();
   }, [
+    activeStore,
     availablePorts,
-    autoAttemptedPort,
     deviceStatus?.connected,
     isConnecting,
     manualDisconnect,

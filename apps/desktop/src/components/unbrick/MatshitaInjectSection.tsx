@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Loader2, ShieldAlert } from 'lucide-react';
-import type { MatshitaInjectWriteResult } from '@/models';
 import { Button, Input } from '@/components/ui';
+import { AM34_SDRAM_STUB_RAW_HEX } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
+import type { MatshitaInjectWriteResult } from '@/models';
 import { MatshitaErrorBanner } from './MatshitaErrorBanner';
 import type { MatshitaAsyncSlice } from './matshitaTypes';
 
@@ -22,7 +23,7 @@ export const MatshitaInjectSection: React.FC<MatshitaInjectSectionProps> = ({
   onInjectWrite,
 }) => {
   const { t } = useTranslation();
-  const [targetVa, setTargetVa] = useState('0x51800000');
+  const [targetVa, setTargetVa] = useState<string>(AM34_SDRAM_STUB_RAW_HEX);
   const [payloadHex, setPayloadHex] = useState('DEADBEEF');
   const [useVendorEd, setUseVendorEd] = useState(false);
 
@@ -41,7 +42,7 @@ export const MatshitaInjectSection: React.FC<MatshitaInjectSectionProps> = ({
             id="matshita-target-va"
             value={targetVa}
             onChange={e => setTargetVa(e.target.value)}
-            placeholder="0x51800000"
+            placeholder={AM34_SDRAM_STUB_RAW_HEX}
           />
         </div>
         <div className="space-y-1">
@@ -52,7 +53,7 @@ export const MatshitaInjectSection: React.FC<MatshitaInjectSectionProps> = ({
             id="matshita-payload-hex"
             value={payloadHex}
             onChange={e => setPayloadHex(e.target.value)}
-            placeholder="DEADBEEF"
+            placeholder={t('unbrick.matshita.payloadHexPlaceholder')}
           />
         </div>
       </div>

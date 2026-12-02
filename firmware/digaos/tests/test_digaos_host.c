@@ -294,7 +294,8 @@ int main(void) {
     assert(AM34_DIGAOS_AIOF_VMODESEL_OFF == 0x0000UL);
     assert(am34_mmio_is_forbidden(0xC000100CUL));
     assert(am34_mmio_is_forbidden(0xDC0F0000UL));
-    assert(am34_mmio_is_forbidden(0xDC0F0FFCUL));
+    assert(am34_mmio_is_forbidden(0xDC0F000CUL));
+    assert(!am34_mmio_is_forbidden(0xDC0F0080UL));
     assert(am34_mmio_span_is_forbidden(0xC000100AUL, 4UL));
     assert(am34_mmio_span_is_forbidden(0xFFFFFFFFUL, 4UL));
     assert(!am34_mmio_write_span_allowed(0x8003FFFEUL, 4UL));
@@ -308,12 +309,16 @@ int main(void) {
     assert(!am34_mmio_write32(0xC000100CUL, 0x12345678UL));
     assert(!am34_mmio_write32(0xC000100AUL, 0x12345678UL));
     assert(!am34_mmio_write16(0xC000100BUL, 0x1234u));
-    assert(!am34_mmio_write32(0xDC0F0FFCUL, 0x12345678UL));
+    assert(!am34_mmio_write32(0xDC0F000CUL, 0x12345678UL));
     assert(!am34_mmio_write32(0x80000000UL, 0xDEADBEEFUL));
     assert(!am34_mmio_write32(0x8003FFFEUL, 0xDEADBEEFUL));
     assert(!am34_mmio_write16(0x8003FFFFUL, 0xBEEFu));
     assert(!am34_mmio_write32(0x8403FFFCUL, 0xDEADBEEFUL));
     assert(!am34_mmio_write32(0xFFFFFFFFUL, 0xDEADBEEFUL));
+    assert(!am34_mmio_write16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_CLK_OFF, 0x4FB3u));
+    assert(!am34_mmio_write16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_INTMASK0_OFF, 0u));
+    assert(!am34_mmio_write16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_INTMASK1_OFF, 0u));
+    assert(am34_mmio_read16(AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_CLK_OFF, &dummy16));
     assert(!g_mock.forbidden_touched);
 
     /* 2. Verify IC7501 TBUS 255s frame, VFD builder, and BR IC7501 safe-opcode guard */
@@ -347,8 +352,32 @@ int main(void) {
     assert(!digaos_tbus_send_frame_checked(bad_csum16));
     assert(g_mock.tbus_tx_count == 0u);
 
-    /* 3. Execute digaos_kernel_entry() and verify NTSC+TBC + SW_GUARDS + VFD + 300ms DAVIS CH1 */
+    /* 3. Verify initial fail-closed adapt state BEFORE explicitly adapting DMR-EH55 */
+    {
+        const digaos_hw_plan_t *init_plan = digaos_adapt_active_plan();
+        digaos_unbrick_status_t st_iso;
+        assert((init_plan != NULL) && !init_plan->allow_am34_mmio && !init_plan->bgo.supported);
+        assert(!digaos_nor_inspect_with_plan(NULL, &st_iso) && (st_iso.bgo_p1_sa == 0xFFFFu));
+        assert(!digaos_nor_inspect_with_plan(init_plan, &st_iso) && (st_iso.bgo_p1_sa == 0xFFFFu));
+        assert(strcmp(init_plan->adaptation_reason, "UNVERIFIED_UNINITIALIZED_FAIL_CLOSED") == 0);
+        assert_am34_mmio_isolated_shell();
+
+        g_mock.uart_len = 0u;
+        g_mock.uart_log[0] = '\0';
+        digaos_kernel_entry_once();
+        assert(!g_mock.forbidden_touched);
+        assert(g_mock.tbus_ctrl == 0u);
+        assert(g_mock.tbus_tx_count == 0u);
+        assert(g_mock.aiof_v == 0u);
+        assert(g_mock.slept_ms_total == 0u);
+        assert(strstr(g_mock.uart_log, "UNVERIFIED_MMIO target: skipping AM34 MMIO bring-up") != NULL);
+        g_mock.uart_len = 0u;
+        g_mock.uart_log[0] = '\0';
+    }
+
+    /* 4. Execute digaos_kernel_entry() and verify DMR-EH55 adaptation, NTSC+TBC, SW_GUARDS, VFD & 300ms DAVIS CH1 */
     digaos_kernel_entry();
+    assert(digaos_adapt_active_plan()->allow_am34_mmio);
     assert(!g_mock.forbidden_touched);
     assert(g_mock.tbus_ctrl == 0x10u);
     assert(g_mock.tbus_tx_count == 2u);
@@ -361,16 +390,6 @@ int main(void) {
     assert(strstr(g_mock.uart_log, "SW_GUARDS: 0xC000100C=LOCKED") != NULL);
     assert(strstr(g_mock.uart_log, "[DIGAOS] M0..M3 bring-up OK (TV=NTSC, SATA_WAIT=300ms, IPL=RO_E05)") != NULL);
     assert(strstr(g_mock.uart_log, "DIGAOS> ") != NULL);
-
-    /* 4. Verify initial fail-closed adapt state BEFORE explicitly adapting DMR-EH55 */
-    {
-        const digaos_hw_plan_t *init_plan = digaos_adapt_active_plan();
-        assert((init_plan != NULL) && !init_plan->allow_am34_mmio && !init_plan->bgo.supported);
-        assert(strcmp(init_plan->adaptation_reason, "UNVERIFIED_UNINITIALIZED_FAIL_CLOSED") == 0);
-        assert_am34_mmio_isolated_shell();
-        assert(digaos_adapt_set_active_model("DMR-EH55", 0UL, 0u));
-        assert(digaos_adapt_active_plan()->allow_am34_mmio);
-    }
 
     /* 4b. Verify NFROM ID0117 + TBC + SECAM/SSOT/declarative shell dispatcher */
     assert(digaos_tv_from_nfrom_id0117(0u) == DIGAOS_TV_NTSC);
@@ -444,7 +463,7 @@ int main(void) {
     g_mock.iic1_write_count = 0u;
     assert(digaos_shell_exec_line("video ec"));
     assert(g_mock.avdd_npalctl0 == 0x0002U);
-    assert(g_mock.avdd_clk == AM34_DIGAOS_AVDD_CLK_576I);
+    assert(g_mock.avdd_clk == 0u);
     assert(g_mock.avdd_active_size == AM34_DIGAOS_AVDD_ACTIVE_SIZE_576I);
     assert(g_mock.avdd_sync == AM34_DIGAOS_AVDD_SYNC_576I);
     assert(digaos_shell_exec_line("dac off"));
@@ -458,7 +477,7 @@ int main(void) {
     g_mock.iic0_write_count = 0u;
     assert(digaos_shell_exec_line("video br"));
     assert(g_mock.avdd_npalctl0 == 0x0000U);
-    assert(g_mock.avdd_clk == AM34_DIGAOS_AVDD_CLK_480I);
+    assert(g_mock.avdd_clk == 0u);
     assert(g_mock.avdd_dacout1 == 0x0DDFU);
     static const uint8_t k_expected_iic0_av[12] = {
         0x90u, 0x10u, 0x08u, 0x07u, 0x63u, 0xC0u, 0x30u,
@@ -549,7 +568,7 @@ int main(void) {
     g_mock.iic1_write_count = 0u;
     assert(digaos_shell_exec_line("video gpio"));
     assert(g_mock.iic1_write_count == 0u);
-    assert(g_mock.avdd_clk == AM34_DIGAOS_AVDD_CLK_480I);
+    assert(g_mock.avdd_clk == 0u);
     assert(g_mock.avdd_active_size == AM34_DIGAOS_AVDD_ACTIVE_SIZE_480I);
     assert(g_mock.avdd_sync == AM34_DIGAOS_AVDD_SYNC_480I);
     assert(g_mock.avdd_npalctl0_32 == AM34_DIGAOS_AVDD_NPALCTL0_HI_KEEP);
@@ -592,7 +611,7 @@ int main(void) {
     g_mock.iic1_nack_all = true;
     assert(digaos_video_auto_bringup(DIGAOS_TV_NTSC, &auto_ic));
     assert(auto_ic == DIGAOS_VIDEO_IC_BH7629KS2_GPIO_M6930LB);
-    assert(g_mock.avdd_clk == AM34_DIGAOS_AVDD_CLK_480I);
+    assert(g_mock.avdd_clk == 0u);
     assert(g_mock.avdd_dacout1 == AM34_DIGAOS_AVDD_DACOUT1_ENABLE);
     g_mock.iic1_nack_all = false;
 
@@ -765,6 +784,13 @@ int main(void) {
         assert(!digaos_nor_inspect_aperture(&plan_bw500.bgo, &ap_st));
         assert(strcmp(plan_bw500.adaptation_reason, "UNVERIFIED_AM34_MISSING_TRAIN_AND_LAYOUT") == 0);
 
+        /* M-03: BGO aperture 32-bit VA wraparound boundary must fail closed */
+        digaos_bgo_aperture_t wrap_ap = plan_eh55.bgo;
+        wrap_ap.bgo_uncached_base_va = 0xFFFF0000UL;
+        wrap_ap.sector_bytes = 0x10000UL;
+        wrap_ap.sector_count = 2u;
+        assert(!digaos_nor_inspect_aperture(&wrap_ap, &ap_st));
+
         const digaos_hw_probe_t probe_isolated = { first_non_am34_model, 0UL, 0u, NULL };
         digaos_hw_plan_t plan_isolated;
         assert(digaos_resolve_hw_adaptation(&probe_isolated, &plan_isolated));
@@ -803,10 +829,46 @@ int main(void) {
         assert(!digaos_adapt_active_plan()->allow_am34_mmio);
         assert(!digaos_shell_exec_line("bgo"));
 
+        /* Non-AM34 target skips kernel bring-up MMIO and idle keepalives fail-closed */
+        g_mock.forbidden_touched = false;
+        g_mock.uart_len = 0u;
+        digaos_kernel_entry_once();
+        assert(strstr(g_mock.uart_log, "UNVERIFIED_MMIO target: skipping AM34 MMIO bring-up") != NULL);
+        assert(!g_mock.forbidden_touched);
+        digaos_shell_state_t unv_sh;
+        digaos_shell_init(&unv_sh);
+        for (uint32_t p = 0u; p < 65536UL; ++p) {
+            (void)digaos_shell_poll_once(&unv_sh, NULL);
+        }
+        assert(unv_sh.keepalives_sent == 0UL);
+
         assert(!digaos_shell_exec_line("profile UNKNOWN_XYZ_999"));
         assert(!digaos_shell_exec_line("adapt UNKNOWN_XYZ_999"));
         assert(digaos_shell_exec_line("adapt DMR-EH55"));
         assert(digaos_adapt_active_plan()->allow_am34_mmio);
+
+        uint32_t tmp_val = 0u;
+        const char *span_err = NULL;
+        assert(!digaos_soc_read32("mn10300_am34", 0xC000100AUL, &tmp_val, &span_err));
+        assert(strcmp(span_err, "LETHAL_MMIO_LOCKED") == 0);
+        assert(!digaos_soc_read32("mn10300_am34", 0xFFFFFFFEUL, &tmp_val, &span_err));
+        assert(strcmp(span_err, "LETHAL_MMIO_LOCKED") == 0);
+        assert(!digaos_soc_write32("mn10300_am34", 0x7FFFFFFEUL, 0x12345678UL, &span_err));
+        assert(strcmp(span_err, "IPL_RO_E05") == 0);
+
+        /* Reject mirror firmware LBA overrun in storage_provisioner & preserve XIP guard under 4 MiB probe */
+        digaos_storage_plan_t ov_plan;
+        assert(!digaos_storage_plan_compute(
+            AM34_DIGAOS_MEIHFS_MIN_DISK_LBA,
+            (AM34_DIGAOS_MEIHFS_MIRROR_DELTA_LBA + 1UL) * AM34_DIGAOS_SECTOR_BYTES,
+            0xCAFEBABEUL,
+            &ov_plan
+        ));
+        const digaos_hw_probe_t probe_xip_4m = { first_xip_model, 0x00400000UL, 0u, NULL };
+        digaos_hw_plan_t plan_xip_4m;
+        assert(digaos_resolve_hw_adaptation(&probe_xip_4m, &plan_xip_4m));
+        assert(plan_xip_4m.bgo.xip_main_guard);
+        assert(strcmp(plan_xip_4m.adaptation_reason, "AM34_PROBED_4MB_TOPBOOT_BGO31") != 0);
     }
 
     printf("[PASS] test_digaos_host: MMIO barriers, multi-SoC UNVERIFIED_MMIO stubs, SECAM/TBC, SSOT tables, storage, SDCD/BGO RO & DIGAOS> shell verified.\n");

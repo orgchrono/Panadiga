@@ -17,14 +17,19 @@ import type { PicoDeviceStatus } from '@/models';
 import {
   connectAndroidUsbOtg,
   disconnectAndroidUsbOtg,
+  requestAndroidNativeNonce,
   sendAndroidUsbOtgCommand,
 } from '@/services/androidBridge';
 import { bleService } from '@/services/bleService';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
+import { guardPicoClientCommand } from '@/services/picoClientGuard';
 import {
   connectAndTestPicoPort,
   sendPicoSerialCommand,
   setPicoTelemetryStream,
 } from '@/services/picoService';
+import { interactivePicoCommandRequiresNonce } from '@/utils/picoCommandGuard';
+import { extractCanonicalPortTarget } from '@/utils/portName';
 import {
   buildMobileDeviceStatus,
   DEFAULT_DISCONNECTED_STATUS,
@@ -36,15 +41,37 @@ export async function sendDirectRawCommandForPort(
   port: string,
   command: string,
 ): Promise<string> {
+  const guarded = guardPicoClientCommand(command);
+  if (!guarded.ok) {
+    throw new Error(guarded.errorMessage);
+  }
+  const requiresNonce = interactivePicoCommandRequiresNonce(guarded.command);
   if (port.startsWith('ANDROID-USB-OTG')) {
-    const res = sendAndroidUsbOtgCommand(command, PICO_OTG_SHORT_TIMEOUT_MS);
+    const nativeNonce = requiresNonce
+      ? requestAndroidNativeNonce('nor_write', port, 'android_otg', guarded.command)
+      : undefined;
+    const res = sendAndroidUsbOtgCommand(guarded.command, PICO_OTG_SHORT_TIMEOUT_MS, nativeNonce);
     if (!res.ok) throw new Error(res.output || translate('errors.pico.usbOtgNotConnected'));
     return res.output;
   }
-  if (port.startsWith('BLE_') && bleService.isConnected()) {
-    return bleService.sendAndAwaitReply(command, PICO_BLE_COMMAND_TIMEOUT_MS);
+  if (port.startsWith('BLE_')) {
+    if (!bleService.isConnected()) {
+      throw new Error(translate('errors.ble.channelNotConnected'));
+    }
+    const nativeNonce = requiresNonce
+      ? requestAndroidNativeNonce('nor_write', port, 'android_ble', guarded.command)
+      : undefined;
+    return bleService.sendAndAwaitReply(guarded.command, PICO_BLE_COMMAND_TIMEOUT_MS, nativeNonce);
   }
-  return sendPicoSerialCommand(port, command);
+  const nonceId = requiresNonce
+    ? await mintCanonicalOperationNonce(
+        'nor_write',
+        extractCanonicalPortTarget(port),
+        'serial_interactive',
+        guarded.command,
+      )
+    : undefined;
+  return sendPicoSerialCommand(port, guarded.command, nonceId);
 }
 
 async function measureBleHandshakeVdd(): Promise<number> {

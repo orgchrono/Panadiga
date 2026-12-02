@@ -14,6 +14,7 @@ import type {
   VaultBucket,
 } from '@/models';
 import { readBooleanProp, readStringProp } from '@/utils/typeGuards';
+import { verifyAndConsumeMockNonce } from './mockBenchExtensionsHandlers';
 import { publishMockEvent, readMockRequest } from './mockEventBus';
 import {
   MOCK_BIN_BYTES,
@@ -120,15 +121,29 @@ export function handleMockVaultCommand(
 
     case 'flash_composed_hdd_safe_command': {
       const devPath = readStringProp(req, 'devicePath') ?? '';
-      if (!devPath || devPath.includes('PhysicalDrive0')) {
-        throw new Error('FATAL SAFETY LOCKOUT: PhysicalDrive0 is permanently blocked.');
+      const normDev = devPath.trim().toLowerCase();
+      if (
+        !normDev ||
+        normDev.includes('physicaldrive0') ||
+        normDev.includes('physicaldrive1') ||
+        normDev === '/dev/sda'
+      ) {
+        throw new Error(`FATAL SAFETY LOCKOUT: Target disk '${devPath}' is permanently blocked.`);
       }
       const token = (readStringProp(req, 'confirmDiskModelToken') ?? '').trim();
-      const shortDev = devPath.replace(/^\\\\.\\/, '');
+      const shortDev = devPath.replace(/^\\\\\.\\/, '');
       const expected = `CONFIRM-${shortDev}`;
-      if (token !== expected && token !== shortDev) {
+      if (token !== expected) {
         throw new Error(`FATAL SAFETY LOCKOUT: expected ${expected}`);
       }
+      verifyAndConsumeMockNonce(
+        readStringProp(req, 'nonceId'),
+        'nor_write',
+        devPath.trim(),
+        'hdd_flash_composed',
+        readStringProp(req, 'mainSourcePath')?.trim() || 'composed_hdd',
+      );
+      const backupDir = readStringProp(req, 'backupDir') ?? 'backups';
       publishMockEvent('hdd://flash-progress', {
         devicePath: devPath,
         stage: 'done',
@@ -142,8 +157,8 @@ export function handleMockVaultCommand(
         totalSectors: MOCK_HDD_SECTORS,
         busTypeId: 7,
         mirrorMainLba: MOCK_HDD_MIRROR_LBA,
-        backupBinPath: 'backups/cow_64k_backup.bin',
-        backupManifestPath: 'backups/cow_64k_manifest.json',
+        backupBinPath: `${backupDir}/pre_flash_64k_backup.bin`,
+        backupManifestPath: `${backupDir}/pre_flash_backup_sha256.json`,
         backup64kSha256: MOCK_SHA_C,
         layoutSha256: MOCK_SHA_A,
         p1MainBytesWritten: MOCK_MAIN_WRITTEN_BYTES,
@@ -175,11 +190,20 @@ export function handleMockVaultCommand(
     }
 
     case 'create_dvd_recovery_disc_command': {
-      const burnerId = readStringProp(req, 'burnerId');
+      const burnerId = readStringProp(req, 'burnerId')?.trim();
       if (burnerId) {
         const expected = `CONFIRM-${burnerId.replace(/^\/dev\//, '')}`;
         if ((readStringProp(req, 'confirmToken') ?? '').trim() !== expected) {
           throw new Error(`DVD SAFETY LOCKOUT: confirm_token must equal '${expected}'`);
+        }
+        if (!readBooleanProp(req, 'dryRun')) {
+          verifyAndConsumeMockNonce(
+            readStringProp(req, 'nonceId'),
+            'sd_kit_build',
+            burnerId,
+            'dvd_burn_disc',
+            readStringProp(req, 'confirmToken')?.trim() || 'dvd_burn',
+          );
         }
       }
       const target = burnerId ?? (readStringProp(req, 'outputIsoPath') ?? 'backups/eh55_dvd_recovery_iso9660.iso');
@@ -240,8 +264,25 @@ export function handleMockVaultCommand(
     case 'list_hardware_profiles_command':
       return [buildEh55ResolvedProfile()];
 
-    case 'get_resolved_model_profile_command':
-      return buildEh55ResolvedProfile();
+    case 'get_resolved_model_profile_command': {
+      const base = buildEh55ResolvedProfile();
+      const requestedModel = (
+        readStringProp(args ?? {}, 'modelId') ??
+        readStringProp(req, 'modelId') ??
+        ''
+      ).trim();
+      if (!requestedModel) {
+        return base;
+      }
+      return {
+        ...base,
+        manifest: {
+          ...base.manifest,
+          model_id: requestedModel,
+          family_label: requestedModel,
+        },
+      };
+    }
 
     case 'validate_hardware_profiles_command': {
       const val: RegistryValidationReport = {
@@ -278,10 +319,12 @@ export function handleMockVaultCommand(
         rawCap === 'critical_ipl_or_lethal_mmio'
           ? rawCap
           : 'inspect_read_only';
+      const normalizedModel = modelId.trim().toUpperCase();
       const blocked =
-        modelId === 'DMR-EZ485V' ||
-        modelId === 'DMR-ES10' ||
-        capability === 'critical_ipl_or_lethal_mmio';
+        capability === 'critical_ipl_or_lethal_mmio' ||
+        normalizedModel === 'DMR-EZ485V' ||
+        normalizedModel === 'DMR-ES10' ||
+        (capability !== 'inspect_read_only' && normalizedModel !== 'DMR-EH55');
       const outcome: ProfileAuthorizationOutcome = blocked
         ? {
             allowed: false,

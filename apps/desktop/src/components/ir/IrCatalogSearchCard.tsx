@@ -26,7 +26,7 @@ interface IrCatalogSearchCardProps {
   searchResults: PanasonicCatalogSummary[];
   isSearching: boolean;
   activeProfileId: string | null;
-  savedProfiles: DynamicKeymapProfile[];
+  savedProfiles: readonly DynamicKeymapProfile[];
   onSearchQueryChange: (q: string) => void;
   onCategoryChange: (cat: PanasonicCategory) => void;
   onSelectCodeset: (codesetId: string) => void;

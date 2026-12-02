@@ -80,7 +80,12 @@ bool picofw_wireless_handle_usb_auth_cmd(
         if (!picofw_ascii_is_digits(tok2)) {
             return false;
         }
-        ops = picofw_parse_uint32_clamped(tok2, PICOFW_BLE_NOR_DEFAULT_OPS, 1u, PICOFW_BLE_NOR_MAX_OPS);
+        ops = picofw_parse_uint32_clamped(tok2, PICOFW_BLE_NOR_DEFAULT_OPS, 0u, PICOFW_BLE_NOR_MAX_OPS);
+        if (ops == 0u) {
+            st->ble_nor_write_granted = false;
+            st->ble_nor_grant_remaining_ops = 0u;
+            return false;
+        }
     }
     st->ble_nor_write_granted = true;
     st->ble_nor_grant_remaining_ops = ops;
@@ -96,6 +101,9 @@ void picofw_wireless_consume_nor_op(picofw_wireless_auth_state_t *st) {
     }
     if (st->ble_nor_grant_remaining_ops == 0u) {
         st->ble_nor_write_granted = false;
+        if (st == picofw_wireless_global_state()) {
+            picofw_flash_set_upper_nor_unlocked(false);
+        }
     }
 }
 

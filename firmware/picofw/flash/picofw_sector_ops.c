@@ -183,13 +183,198 @@ static bool resolve_sig_pattern(const char *tok, uint8_t *out, size_t cap, size_
     return picofw_decode_hex_bytes(tok, out, cap, out_len) && (*out_len > 0u);
 }
 
-void picofw_cmd_sector(const char *arg) {
-    if ((arg == NULL) || (*arg == '\0')) {
+static void sector_subcmd_info(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_sz,
+    bool upper_ok,
+    const char *addr_tok
+) {
+    uint32_t addr = 0u;
+    picofw_sector_info_t info;
+    if (!picofw_dumpnor_parse_hex_tok(addr_tok, &addr) ||
+        !picofw_sector_describe(ctx, flash_sz, addr, upper_ok, &info)) {
         picofw_cli_set_result("ERR", "EINVAL");
-        printf("SECTOR: ERROR (Usage: SECTOR INFO <addr> | READ <addr> [len] | FIND <SIG|hex> [start] [len] | PATCH <addr> <hex> CONFIRM)\n");
+        printf("SECTOR: ERROR (address outside active %u MiB CS0 NOR window)\n",
+               (unsigned)(flash_sz / (1024UL * 1024UL)));
+        return;
+    }
+    char *const msg = (char *)&g_picofw_cmd_arena.raw[4864];
+    (void)snprintf(
+        msg, 256u,
+        "va=0x%08" PRIX32 " sa=%" PRId32 " base=0x%08" PRIX32 " size=0x%" PRIX32
+        " off=0x%" PRIX32 " zone=%s write_policy=%s trap=%s",
+        info.uncached_addr,
+        info.sa_index,
+        info.sector_base,
+        info.sector_size,
+        info.offset_in_sector,
+        info.zone,
+        info.write_audit.bus_deny,
+        (info.write_audit.trap != NULL) ? info.write_audit.trap->id : "NONE"
+    );
+    (void)picofw_push_emit_str("SECTOR", msg);
+    (void)picofw_push_flush_global();
+    printf("[SECTOR] %s\n", msg);
+}
+
+static void sector_subcmd_read(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_sz,
+    bool upper_ok,
+    const char *const *toks,
+    size_t n
+) {
+    uint32_t addr = 0u;
+    uint32_t rlen = 64u;
+    if (!picofw_dumpnor_parse_hex_tok(toks[1], &addr) ||
+        ((n == 3u) && !picofw_parse_u32_auto(toks[2], &rlen)) ||
+        (rlen == 0u) || (rlen > 128u)) {
+        picofw_cli_set_result("ERR", "EINVAL");
+        printf("SECTOR: ERROR (Usage: SECTOR READ <addr_hex> [1..128])\n");
+        return;
+    }
+    picofw_trap_audit_result_t audit;
+    (void)picofw_trap_check_full(ctx, flash_sz, addr, rlen, PICOFW_SSOT_TRAP_R, upper_ok, &audit);
+    if (audit.verdict == PICOFW_TRAP_DENY) {
+        picofw_cli_set_result("ERR", "E05");
+        printf("SECTOR: DENIED (%s)\n", audit.bus_deny);
+        return;
+    }
+    uint8_t *const buf = g_picofw_cmd_arena.raw;
+    if (!picofw_hw_is_target_online() || !picofw_hw_read_block_checked(addr, buf, (size_t)rlen, true)) {
+        picofw_cli_set_result("ERR", "EOFFLINE");
+        printf("SECTOR: ERROR (target offline or PANAMON1> read failed)\n");
+        return;
+    }
+    char *const hex_out = (char *)&g_picofw_cmd_arena.raw[256];
+    char *const hdr = (char *)&g_picofw_cmd_arena.raw[1024];
+    (void)picofw_fast_format_page_hex(buf, (size_t)rlen, hex_out, 512u);
+    const int hdr_len = snprintf(hdr, 64u, "op=READ va=0x%08" PRIX32 " len=%" PRIu32 " data=", addr, rlen);
+    (void)picofw_push_emit_prefix_and_str("SECTOR", hdr, 512u, hdr_len, hex_out, 256u);
+    (void)picofw_push_flush_global();
+    printf("[SECTOR READ] 0x%08" PRIX32 " (%u B): %s\n", addr, (unsigned)rlen, hex_out);
+}
+
+static void sector_subcmd_find(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_sz,
+    bool upper_ok,
+    const char *const *toks,
+    size_t n
+) {
+    uint8_t *const needle = &g_picofw_cmd_arena.raw[4608];
+    size_t needle_len = 0u;
+    uint32_t start_va = PICOFW_SSOT_CS0_UNCACHED_BASE;
+    uint32_t span = 0x100000UL;
+    if (!resolve_sig_pattern(toks[1], needle, 32u, &needle_len) ||
+        ((n >= 3u) && !picofw_dumpnor_parse_hex_tok(toks[2], &start_va)) ||
+        ((n >= 4u) && !picofw_dumpnor_parse_hex_tok(toks[3], &span)) ||
+        (span == 0u)) {
+        picofw_cli_set_result("ERR", "EINVAL");
+        printf("SECTOR: ERROR (Usage: SECTOR FIND <SIG|hex> [start_va] [len_hex])\n");
+        return;
+    }
+    if (!picofw_hw_is_target_online()) {
+        picofw_cli_set_result("ERR", "EOFFLINE");
+        printf("SECTOR: ERROR (target monitor offline)\n");
         return;
     }
 
+    uint8_t *const chunk = g_picofw_cmd_arena.raw;
+    uint32_t hits[8];
+    picofw_trap_audit_result_t audit;
+    char *const msg = (char *)&g_picofw_cmd_arena.raw[4800];
+    uint32_t total_hits = 0u;
+    for (uint32_t off = 0u; off < span; ) {
+        picofw_wdt_kick();
+        if (picofw_wdt_poll_abort()) {
+            picofw_cli_set_result("ERR", "EABORT");
+            printf("SECTOR FIND: aborted\n");
+            return;
+        }
+        const uint32_t cur_va = start_va + off;
+        const uint32_t step = ((span - off) > 4096u) ? 4096u : (span - off);
+        (void)picofw_trap_check_full(ctx, flash_sz, cur_va, step, PICOFW_SSOT_TRAP_R, upper_ok, &audit);
+        if (audit.verdict == PICOFW_TRAP_DENY) {
+            break;
+        }
+        if (!picofw_hw_read_block_checked(cur_va, chunk, (size_t)step, true)) {
+            picofw_cli_set_result("ERR", "EIO");
+            printf("SECTOR FIND: read failed @ 0x%08" PRIX32 "\n", cur_va);
+            return;
+        }
+        const size_t h = picofw_sig_find_in_buf(chunk, (size_t)step, cur_va, needle, needle_len, hits, 8u);
+        for (size_t i = 0u; (i < h) && (i < 8u); ++i) {
+            (void)snprintf(msg, 128u, "sig=%s va=0x%08" PRIX32, toks[1], hits[i]);
+            (void)picofw_push_emit_str("SIG_HIT", msg);
+            printf("[SECTOR FIND] hit %s\n", msg);
+        }
+        if ((h == 0u) && (step >= 8u) && picofw_ascii_ieq(toks[1], "EXTRHEAD")) {
+            uint8_t plain8[8];
+            size_t kidx = 0u;
+            if (picofw_feistel_autodetect_key(chunk, plain8, &kidx)) {
+                (void)snprintf(
+                    msg, 128u,
+                    "sig=FEISTEL_EXTRHEAD va=0x%08" PRIX32 " key=%s",
+                    cur_va, k_picofw_ssot_feistel_keys[kidx].name
+                );
+                (void)picofw_push_emit_str("SIG_HIT", msg);
+                printf("[SECTOR FIND] hit %s\n", msg);
+                total_hits += 1u;
+            }
+        }
+        total_hits += (uint32_t)h;
+        off += step;
+    }
+    (void)picofw_push_flush_global();
+    printf("SECTOR FIND: OK (hits=%" PRIu32 ")\n", total_hits);
+}
+
+static void sector_subcmd_patch(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_sz,
+    bool upper_ok,
+    const char *const *toks,
+    size_t n
+) {
+    uint32_t addr = 0u;
+    uint8_t *const tgt = &g_picofw_cmd_arena.raw[0];
+    uint8_t *const cur = &g_picofw_cmd_arena.raw[PICOFW_SSOT_MAX_FAST_WRITE_BYTES];
+    size_t pay_len = 0u;
+    const bool confirmed = (n == 4u) &&
+        (picofw_ascii_ieq(toks[3], "CONFIRM_UPPER_NOR") || picofw_ascii_ieq(toks[3], "CONFIRM"));
+    if (!picofw_dumpnor_parse_hex_tok(toks[1], &addr) ||
+        !picofw_decode_hex_bytes(toks[2], tgt, PICOFW_SSOT_MAX_FAST_WRITE_BYTES, &pay_len) ||
+        (pay_len == 0u)) {
+        picofw_cli_set_result("ERR", "EINVAL");
+        printf("SECTOR: ERROR (Usage: SECTOR PATCH <addr_hex> <hex> CONFIRM_UPPER_NOR)\n");
+        return;
+    }
+    if (!confirmed) {
+        picofw_cli_set_result("ERR", "ECONFIRM");
+        printf("SECTOR PATCH: ERROR (missing CONFIRM_UPPER_NOR token)\n");
+        return;
+    }
+    if (!picofw_hw_is_target_online() || !picofw_hw_read_block_checked(addr, cur, pay_len, true)) {
+        picofw_cli_set_result("ERR", "EOFFLINE");
+        printf("SECTOR PATCH: ERROR (target offline or pre-read failed)\n");
+        return;
+    }
+    picofw_sector_patch_plan_t plan;
+    if (!picofw_sector_plan_patch(ctx, flash_sz, upper_ok, addr, cur, tgt, pay_len, &plan) || !plan.allowed) {
+        picofw_cli_set_result("ERR", plan.needs_erase ? "ENEED_ERASE" : "E05");
+        printf("SECTOR PATCH: DENIED (policy=%s needs_erase=%u bad_off=%u)\n",
+               plan.audit.bus_deny, plan.needs_erase ? 1u : 0u, (unsigned)plan.first_bad_offset);
+        return;
+    }
+    if (!picofw_fast_write_bytes_hw("SECTOR_PATCH", addr, tgt, pay_len, true)) {
+        picofw_cli_set_result("ERR", "EIO");
+        return;
+    }
+    printf("SECTOR PATCH: OK (0x%08" PRIX32 ", %u B)\n", addr, (unsigned)pay_len);
+}
+
+static void picofw_cmd_sector_locked(const char *arg) {
     char *const copy = (char *)&g_picofw_cmd_arena.raw[4096];
     (void)snprintf(copy, 320u, "%s", arg);
     char *toks[4] = { NULL, NULL, NULL, NULL };
@@ -198,183 +383,42 @@ void picofw_cmd_sector(const char *arg) {
     const picofw_session_ctx_t *const ctx = picofw_session_default_ctx();
     const uint32_t flash_sz = picofw_flash_get_active_size();
     const bool upper_ok = picofw_flash_is_upper_nor_unlocked();
+    const char *const *ctoks = (const char *const *)toks;
 
     if ((n == 2u) && picofw_ascii_ieq(toks[0], "INFO")) {
-        uint32_t addr = 0u;
-        picofw_sector_info_t *const info = (picofw_sector_info_t *)(void *)&g_picofw_cmd_arena.raw[4608];
-        if (!picofw_dumpnor_parse_hex_tok(toks[1], &addr) ||
-            !picofw_sector_describe(ctx, flash_sz, addr, upper_ok, info)) {
-            picofw_cli_set_result("ERR", "EINVAL");
-            printf("SECTOR: ERROR (address outside active %u MiB CS0 NOR window)\n",
-                   (unsigned)(flash_sz / (1024UL * 1024UL)));
-            return;
-        }
-        char *const msg = (char *)&g_picofw_cmd_arena.raw[4864];
-        (void)snprintf(
-            msg, 256u,
-            "va=0x%08" PRIX32 " sa=%" PRId32 " base=0x%08" PRIX32 " size=0x%" PRIX32
-            " off=0x%" PRIX32 " zone=%s write_policy=%s trap=%s",
-            info->uncached_addr,
-            info->sa_index,
-            info->sector_base,
-            info->sector_size,
-            info->offset_in_sector,
-            info->zone,
-            info->write_audit.bus_deny,
-            (info->write_audit.trap != NULL) ? info->write_audit.trap->id : "NONE"
-        );
-        (void)picofw_push_emit_str("SECTOR", msg);
-        (void)picofw_push_flush_global();
-        printf("[SECTOR] %s\n", msg);
+        sector_subcmd_info(ctx, flash_sz, upper_ok, toks[1]);
         return;
     }
-
     if ((n >= 2u) && (n <= 3u) && picofw_ascii_ieq(toks[0], "READ")) {
-        uint32_t addr = 0u;
-        uint32_t rlen = 64u;
-        if (!picofw_dumpnor_parse_hex_tok(toks[1], &addr) ||
-            ((n == 3u) && !picofw_parse_u32_auto(toks[2], &rlen)) ||
-            (rlen == 0u) || (rlen > 128u)) {
-            picofw_cli_set_result("ERR", "EINVAL");
-            printf("SECTOR: ERROR (Usage: SECTOR READ <addr_hex> [1..128])\n");
-            return;
-        }
-        picofw_trap_audit_result_t *const audit =
-            (picofw_trap_audit_result_t *)(void *)&g_picofw_cmd_arena.raw[4608];
-        (void)picofw_trap_check_full(ctx, flash_sz, addr, rlen, PICOFW_SSOT_TRAP_R, upper_ok, audit);
-        if (audit->verdict == PICOFW_TRAP_DENY) {
-            picofw_cli_set_result("ERR", "E05");
-            printf("SECTOR: DENIED (%s)\n", audit->bus_deny);
-            return;
-        }
-        uint8_t *const buf = g_picofw_cmd_arena.raw;
-        if (!picofw_hw_is_target_online() || !picofw_hw_read_block_checked(addr, buf, (size_t)rlen, true)) {
-            picofw_cli_set_result("ERR", "EOFFLINE");
-            printf("SECTOR: ERROR (target offline or PANAMON1> read failed)\n");
-            return;
-        }
-        char *const hex_out = (char *)&g_picofw_cmd_arena.raw[256];
-        char *const hdr = (char *)&g_picofw_cmd_arena.raw[1024];
-        (void)picofw_fast_format_page_hex(buf, (size_t)rlen, hex_out, 512u);
-        (void)snprintf(hdr, 512u, "op=READ va=0x%08" PRIX32 " len=%" PRIu32 " data=%s", addr, rlen, hex_out);
-        (void)picofw_push_emit_str("SECTOR", hdr);
-        (void)picofw_push_flush_global();
-        printf("[SECTOR READ] 0x%08" PRIX32 " (%u B): %s\n", addr, (unsigned)rlen, hex_out);
+        sector_subcmd_read(ctx, flash_sz, upper_ok, ctoks, n);
         return;
     }
-
     if ((n >= 2u) && (n <= 4u) && picofw_ascii_ieq(toks[0], "FIND")) {
-        uint8_t *const needle = &g_picofw_cmd_arena.raw[4608];
-        size_t needle_len = 0u;
-        uint32_t start_va = PICOFW_SSOT_CS0_UNCACHED_BASE;
-        uint32_t span = 0x100000UL;
-        if (!resolve_sig_pattern(toks[1], needle, 32u, &needle_len) ||
-            ((n >= 3u) && !picofw_dumpnor_parse_hex_tok(toks[2], &start_va)) ||
-            ((n >= 4u) && !picofw_dumpnor_parse_hex_tok(toks[3], &span)) ||
-            (span == 0u)) {
-            picofw_cli_set_result("ERR", "EINVAL");
-            printf("SECTOR: ERROR (Usage: SECTOR FIND <SIG|hex> [start_va] [len_hex])\n");
-            return;
-        }
-        if (!picofw_hw_is_target_online()) {
-            picofw_cli_set_result("ERR", "EOFFLINE");
-            printf("SECTOR: ERROR (target monitor offline)\n");
-            return;
-        }
-
-        uint8_t *const chunk = g_picofw_cmd_arena.raw;
-        uint32_t *const hits = (uint32_t *)(void *)&g_picofw_cmd_arena.raw[4672];
-        picofw_trap_audit_result_t *const audit =
-            (picofw_trap_audit_result_t *)(void *)&g_picofw_cmd_arena.raw[4736];
-        char *const msg = (char *)&g_picofw_cmd_arena.raw[4800];
-        uint32_t total_hits = 0u;
-        for (uint32_t off = 0u; off < span; ) {
-            picofw_wdt_kick();
-            if (picofw_wdt_poll_abort()) {
-                picofw_cli_set_result("ERR", "EABORT");
-                printf("SECTOR FIND: aborted\n");
-                return;
-            }
-            const uint32_t cur_va = start_va + off;
-            const uint32_t step = ((span - off) > 4096u) ? 4096u : (span - off);
-            (void)picofw_trap_check_full(ctx, flash_sz, cur_va, step, PICOFW_SSOT_TRAP_R, upper_ok, audit);
-            if (audit->verdict == PICOFW_TRAP_DENY) {
-                break;
-            }
-            if (!picofw_hw_read_block_checked(cur_va, chunk, (size_t)step, true)) {
-                picofw_cli_set_result("ERR", "EIO");
-                printf("SECTOR FIND: read failed @ 0x%08" PRIX32 "\n", cur_va);
-                return;
-            }
-            const size_t h = picofw_sig_find_in_buf(chunk, (size_t)step, cur_va, needle, needle_len, hits, 8u);
-            for (size_t i = 0u; (i < h) && (i < 8u); ++i) {
-                (void)snprintf(msg, 128u, "sig=%s va=0x%08" PRIX32, toks[1], hits[i]);
-                (void)picofw_push_emit_str("SIG_HIT", msg);
-                printf("[SECTOR FIND] hit %s\n", msg);
-            }
-            if ((h == 0u) && (step >= 8u) && picofw_ascii_ieq(toks[1], "EXTRHEAD")) {
-                uint8_t plain8[8];
-                size_t kidx = 0u;
-                if (picofw_feistel_autodetect_key(chunk, plain8, &kidx)) {
-                    (void)snprintf(
-                        msg, 128u,
-                        "sig=FEISTEL_EXTRHEAD va=0x%08" PRIX32 " key=%s",
-                        cur_va, k_picofw_ssot_feistel_keys[kidx].name
-                    );
-                    (void)picofw_push_emit_str("SIG_HIT", msg);
-                    printf("[SECTOR FIND] hit %s\n", msg);
-                    total_hits += 1u;
-                }
-            }
-            total_hits += (uint32_t)h;
-            off += step;
-        }
-        (void)picofw_push_flush_global();
-        printf("SECTOR FIND: OK (hits=%" PRIu32 ")\n", total_hits);
+        sector_subcmd_find(ctx, flash_sz, upper_ok, ctoks, n);
         return;
     }
-
     if ((n >= 3u) && (n <= 4u) && picofw_ascii_ieq(toks[0], "PATCH")) {
-        uint32_t addr = 0u;
-        uint8_t *const tgt = &g_picofw_cmd_arena.raw[0];
-        uint8_t *const cur = &g_picofw_cmd_arena.raw[PICOFW_SSOT_MAX_FAST_WRITE_BYTES];
-        size_t pay_len = 0u;
-        const bool confirmed = (n == 4u) && picofw_ascii_ieq(toks[3], "CONFIRM");
-        if (!picofw_dumpnor_parse_hex_tok(toks[1], &addr) ||
-            !picofw_decode_hex_bytes(toks[2], tgt, PICOFW_SSOT_MAX_FAST_WRITE_BYTES, &pay_len) ||
-            (pay_len == 0u)) {
-            picofw_cli_set_result("ERR", "EINVAL");
-            printf("SECTOR: ERROR (Usage: SECTOR PATCH <addr_hex> <hex> CONFIRM)\n");
-            return;
-        }
-        if (!confirmed) {
-            picofw_cli_set_result("ERR", "ECONFIRM");
-            printf("SECTOR PATCH: ERROR (missing CONFIRM token)\n");
-            return;
-        }
-        if (!picofw_hw_is_target_online() || !picofw_hw_read_block_checked(addr, cur, pay_len, true)) {
-            picofw_cli_set_result("ERR", "EOFFLINE");
-            printf("SECTOR PATCH: ERROR (target offline or pre-read failed)\n");
-            return;
-        }
-        picofw_sector_patch_plan_t *const plan =
-            (picofw_sector_patch_plan_t *)(void *)&g_picofw_cmd_arena.raw[4608];
-        if (!picofw_sector_plan_patch(ctx, flash_sz, upper_ok, addr, cur, tgt, pay_len, plan) || !plan->allowed) {
-            picofw_cli_set_result("ERR", plan->needs_erase ? "ENEED_ERASE" : "E05");
-            printf("SECTOR PATCH: DENIED (policy=%s needs_erase=%u bad_off=%u)\n",
-                   plan->audit.bus_deny, plan->needs_erase ? 1u : 0u, (unsigned)plan->first_bad_offset);
-            return;
-        }
-        if (!picofw_fast_write_bytes_hw("SECTOR_PATCH", addr, tgt, pay_len, true)) {
-            picofw_cli_set_result("ERR", "EIO");
-            return;
-        }
-        printf("SECTOR PATCH: OK (0x%08" PRIX32 ", %u B)\n", addr, (unsigned)pay_len);
+        sector_subcmd_patch(ctx, flash_sz, upper_ok, ctoks, n);
         return;
     }
 
     picofw_cli_set_result("ERR", "EINVAL");
     printf("SECTOR: ERROR (unknown subcommand '%s')\n", toks[0]);
+}
+
+void picofw_cmd_sector(const char *arg) {
+    if ((arg == NULL) || (*arg == '\0')) {
+        picofw_cli_set_result("ERR", "EINVAL");
+        printf("SECTOR: ERROR (Usage: SECTOR INFO <addr> | READ <addr> [len] | FIND <SIG|hex> [start] [len] | PATCH <addr> <hex> CONFIRM)\n");
+        return;
+    }
+    if (!picofw_arena_try_acquire(PICOFW_ARENA_OWNER_FAST_STREAM)) {
+        picofw_cli_set_result("ERR", "EBUSY");
+        printf("SECTOR: ERROR (command arena busy)\n");
+        return;
+    }
+    picofw_cmd_sector_locked(arg);
+    picofw_arena_release(PICOFW_ARENA_OWNER_FAST_STREAM);
 }
 
 #endif /* !PICO_HOST_TEST */

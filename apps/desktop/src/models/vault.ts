@@ -6,7 +6,10 @@
 
 import type { SafeTargetDiskInfo } from './hddFlashModels';
 import type { PicoUf2Variant } from './pico';
-import type { SdLoaderProfile } from './unbrick';
+import type { PreWriteCheckItem, PreWriteGateReport } from './preWriteGate';
+import type { SdLoaderProfile } from './unbrick/sdInspectionAndKit';
+
+export type { PreWriteCheckItem, PreWriteGateReport };
 
 export type VaultBucket = 'raw' | 'frm' | 'recompiled';
 
@@ -17,23 +20,6 @@ export type StrictWorkflowStep =
   | 'capture_and_backup'
   | 'organize_and_recompile'
   | 'emulate_and_flash';
-
-export interface PreWriteCheckItem {
-  readonly id: string;
-  readonly passed: boolean;
-  readonly detail: string;
-}
-
-export interface PreWriteGateReport {
-  readonly passed: boolean;
-  readonly artifactKind: string;
-  readonly artifactSha256: string;
-  readonly iplUntouched: boolean;
-  readonly lethalMmioBlocked: boolean;
-  readonly executedSteps: number;
-  readonly checks: readonly PreWriteCheckItem[];
-  readonly notes: readonly string[];
-}
 
 export interface VaultArtifactRecord {
   readonly id: string;
@@ -126,80 +112,21 @@ export interface ComposedHddFlashReport {
   readonly readbackVerified: boolean;
 }
 
-export type DvdCreatorStage =
-  | 'synthesize_iso'
-  | 'emu_gate_verify'
-  | 'inspect_iso9660'
-  | 'lockout_verify'
-  | 'burn_optical1x'
-  | 'readback_verify';
+import type {
+  DvdBurnProgressEvent,
+  DvdCreatorReport,
+  OpticalBurnerDriveInfo,
+} from './dvdCreator';
 
-export interface DvdBurnProgressEvent {
-  readonly target: string;
-  readonly stage: DvdCreatorStage;
-  readonly percent: number;
-  readonly detail: string;
-}
-
-export interface OpticalBurnerDriveInfo {
-  readonly deviceId: string;
-  readonly displayName: string;
-  readonly osBackend: string;
-  readonly supportedWriteSpeedsKbps: readonly number[];
-  readonly minWriteSpeedKbps: number;
-  readonly minWriteSpeedLabel: string;
-  readonly safeOpticalTarget: boolean;
-  readonly expectedConfirmToken: string;
-}
-
-export interface Iso9660PlacedFileReport {
-  readonly name_8_3: string;
-  readonly extent_lba: number;
-  readonly size_bytes: number;
-  readonly sector_count: number;
-  readonly sha256: string;
-}
-
-export interface Iso9660InspectionReport {
-  readonly valid_pvd: boolean;
-  readonly valid_terminator: boolean;
-  readonly volume_id: string;
-  readonly logical_block_size: number;
-  readonly volume_space_sectors: number;
-  readonly files: readonly Iso9660PlacedFileReport[];
-  readonly overall_status: string;
-}
-
-export interface CreateDvdRecoveryDiscRequest {
-  readonly burnerId?: string;
-  readonly confirmToken?: string;
-  readonly outputIsoPath?: string;
-  readonly model?: string;
-  readonly volumeLabel?: string;
-  readonly loaderProfile?: SdLoaderProfile;
-  readonly digadiagPath?: string;
-  readonly panaDvdPath?: string;
-  readonly cleanroomOnly?: boolean;
-  readonly dryRun?: boolean;
-  readonly sessionId?: string;
-  readonly nonceId?: string;
-}
-
-export interface DvdCreatorReport {
-  readonly target: string;
-  readonly targetKind: string;
-  readonly model: string;
-  readonly volumeLabel: string;
-  readonly cleanroomOnly: boolean;
-  readonly bytesWritten: number;
-  readonly isoSha256: string;
-  readonly writeSpeedPolicy: string;
-  readonly burnCommandPreview: string | null;
-  readonly files: readonly Iso9660PlacedFileReport[];
-  readonly emuGate: PreWriteGateReport;
-  readonly inspection: Iso9660InspectionReport;
-  readonly nextSteps: readonly string[];
-}
+export type {
+  CreateDvdRecoveryDiscRequest,
+  DvdBurnProgressEvent,
+  DvdCreatorReport,
+  DvdCreatorStage,
+  Iso9660InspectionReport,
+  Iso9660PlacedFileReport,
+  OpticalBurnerDriveInfo,
+} from './dvdCreator';
 
 import type { ResolvedModelProfile } from './generated/profiles';
 

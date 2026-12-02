@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import { IR_MAX_REPEAT_COUNT } from '@/constants';
+import { DEFAULT_IR_PICO_GPIO, IR_MAX_REPEAT_COUNT } from '@/constants';
 import type {
   DynamicKeymapProfile,
   IrTimingOverride,
@@ -9,38 +9,36 @@ import type {
   RemoteUnitSet,
 } from '@/models/ir';
 
-const DEFAULT_IR_GPIO_PIN = 6;
-
 export interface IrCommanderState {
-  mode: RemoteMode;
-  remoteUnit: RemoteUnitSet;
-  transport: IrTransportKind;
-  picoGpioPin: number;
-  timingUnitOverride: IrTimingOverride;
-  repeatCount: number;
-  editMode: boolean;
-  searchQuery: string;
-  selectedCategory: PanasonicCategory;
-  activeProfile: DynamicKeymapProfile | null;
-  savedProfiles: DynamicKeymapProfile[];
-  activeMacroId: string | null;
-  macroStepIndex: number;
-  macroTotalSteps: number;
-  isTransmitting: boolean;
-  isBeaconRunning: boolean;
-  vfdPrimary: string;
-  vfdSecondary: string;
-  lastWireHex: string;
-  lastProntoHex: string;
-  lastBackendUsed: string;
-  error: string | null;
+  readonly mode: RemoteMode;
+  readonly remoteUnit: RemoteUnitSet;
+  readonly transport: IrTransportKind;
+  readonly picoGpioPin: number;
+  readonly timingUnitOverride: IrTimingOverride;
+  readonly repeatCount: number;
+  readonly editMode: boolean;
+  readonly searchQuery: string;
+  readonly selectedCategory: PanasonicCategory;
+  readonly activeProfile: DynamicKeymapProfile | null;
+  readonly savedProfiles: readonly DynamicKeymapProfile[];
+  readonly activeMacroId: string | null;
+  readonly macroStepIndex: number;
+  readonly macroTotalSteps: number;
+  readonly isTransmitting: boolean;
+  readonly isBeaconRunning: boolean;
+  readonly vfdPrimary: string;
+  readonly vfdSecondary: string;
+  readonly lastWireHex: string;
+  readonly lastProntoHex: string;
+  readonly lastBackendUsed: string;
+  readonly error: string | null;
 }
 
 export const initialIrCommanderState: IrCommanderState = {
   mode: 'DVD',
   remoteUnit: 1,
   transport: 'AUTO',
-  picoGpioPin: DEFAULT_IR_GPIO_PIN,
+  picoGpioPin: DEFAULT_IR_PICO_GPIO,
   timingUnitOverride: 'AUTO',
   repeatCount: 1,
   editMode: false,
@@ -53,8 +51,8 @@ export const initialIrCommanderState: IrCommanderState = {
   macroTotalSteps: 0,
   isTransmitting: false,
   isBeaconRunning: false,
-  vfdPrimary: 'DIGA COMMANDER READY',
-  vfdSecondary: 'KASEIKYO 37010 Hz · SET 1',
+  vfdPrimary: '',
+  vfdSecondary: '',
   lastWireHex: '—',
   lastProntoHex: '',
   lastBackendUsed: '—',

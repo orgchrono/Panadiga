@@ -36,25 +36,3 @@ export function useWindowPointerUp(onPointerUp: () => void): void {
     };
   }, [onPointerUp]);
 }
-
-/** Reads a persisted finite number from browser storage cleanly for layout splitters. */
-export function readPersistedStorageNumber(key: string | undefined): number | null {
-  if (!key || typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(key);
-    const parsed = raw ? Number.parseFloat(raw) : Number.NaN;
-    return Number.isFinite(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Writes a persisted string value to browser storage safely. */
-export function writePersistedStorageString(key: string | undefined, value: string): void {
-  if (!key || typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // ignore storage restrictions
-  }
-}

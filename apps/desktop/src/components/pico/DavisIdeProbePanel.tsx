@@ -44,7 +44,7 @@ export interface DavisProbeVm {
   readonly openHddPipeline: () => void;
 }
 
-const ERROR_CLASSIFICATIONS = new Set([
+const ERROR_CLASSIFICATIONS: readonly string[] = Object.freeze([
   'floating_bus',
   'reset_stuck_or_unclocked',
   'bsy_iordy_hang',
@@ -56,7 +56,7 @@ export const DavisIdeProbePanel: React.FC<{ readonly vm: DavisProbeVm }> = ({ vm
   const portMissing = !vm.portName.trim();
   const report = vm.probeResult?.report ?? null;
   const info = report?.identify_info ?? null;
-  const isErrorClass = Boolean(report && ERROR_CLASSIFICATIONS.has(report.classification));
+  const isErrorClass = Boolean(report && ERROR_CLASSIFICATIONS.includes(report.classification));
   const afterHex = report ? `0x${report.c0001008_after.toString(16).toUpperCase()}` : '';
 
   return (

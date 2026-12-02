@@ -112,7 +112,7 @@ export const NvramPatchCard: React.FC<NvramPatchCardProps> = ({
                 setNvramOffset(e.target.value);
                 if (localOffsetError) setLocalOffsetError(null);
               }}
-              placeholder="0x0"
+              placeholder={t('nvram.patchOffsetPlaceholder')}
             />
           </div>
 
@@ -124,7 +124,7 @@ export const NvramPatchCard: React.FC<NvramPatchCardProps> = ({
               id="nvram-patch-hex"
               value={patchHex}
               onChange={e => setPatchHex(e.target.value)}
-              placeholder="FFFFFFFF"
+              placeholder={t('nvram.patchHexPlaceholder')}
             />
           </div>
         </div>

@@ -10,6 +10,13 @@ import {
 } from '@/models';
 import { emitLocalEvent } from '@/services/ipc';
 import { parseDiagnosticOutput } from '@/services/diagnosticParser';
+import {
+  interactivePicoCommandRequiresNonce,
+  validateInteractivePicoCommandClient,
+} from '@/utils/picoCommandGuard';
+import { extractCanonicalPortTarget } from '@/utils/portName';
+import { parseSc0BridgeBootModeClient } from '@/utils/sc0BridgeGuard';
+import { verifyAndConsumeMockNonce } from './mockBenchExtensionsHandlers';
 import { publishMockEvent } from './mockEventBus';
 import { simulateMockDiagnostic } from './mockDiagnostics';
 import { mockNvramCleanReport, mockPicoDeviceStatus } from './mockData';
@@ -17,6 +24,39 @@ import { mockNvramCleanReport, mockPicoDeviceStatus } from './mockData';
 import { buildMockPicoStatus, mockPicoState } from './mockPicoFixtures';
 
 export { buildMockPicoStatus };
+
+const SC0_MIN_BAUD_RATE = 1200;
+const SC0_MAX_BAUD_RATE = 460_800;
+
+function readNonceId(args?: Record<string, unknown>): string | undefined {
+  return (args?.nonceId as string | undefined) ?? (args?.nonce_id as string | undefined);
+}
+
+function readRawPort(args?: Record<string, unknown>): string {
+  return (args?.portName as string) || (args?.port_name as string) || '';
+}
+
+function authorizeInteractiveMockCommand(
+  rawCommand: string,
+  portName: string,
+  domain: 'serial_interactive' | 'pico_diag',
+  nonceId: string | undefined,
+): string {
+  const guard = validateInteractivePicoCommandClient(rawCommand);
+  if (!guard.ok) {
+    throw new Error(`Blocked Pico command (${guard.reason}): '${guard.head || rawCommand}'`);
+  }
+  if (interactivePicoCommandRequiresNonce(guard.command)) {
+    verifyAndConsumeMockNonce(
+      nonceId,
+      'nor_write',
+      extractCanonicalPortTarget(portName),
+      domain,
+      guard.command,
+    );
+  }
+  return guard.command;
+}
 
 export function handleMockPicoCommand(
   cmd: string,
@@ -43,8 +83,23 @@ export function handleMockPicoCommand(
       return buildMockPicoStatus(argPort);
     }
 
-    case 'pico_set_breakin_mode': {
+    case 'pico_execute_cold_break_in': {
+      const port = extractCanonicalPortTarget(readRawPort(args));
       const mode = (args?.mode as ColdBreakinMode) ?? 2;
+      verifyAndConsumeMockNonce(readNonceId(args), 'ram_probe', port, 'cold_break_in', `mode=${mode}`);
+      return `BREAK_IN ${mode} OK (${port})`;
+    }
+
+    case 'pico_switch_to_gdb_mode': {
+      const port = extractCanonicalPortTarget(readRawPort(args));
+      verifyAndConsumeMockNonce(readNonceId(args), 'ram_probe', port, 'gdb_mode', port);
+      return `GDB mode active on ${port}`;
+    }
+
+    case 'pico_set_breakin_mode': {
+      const port = extractCanonicalPortTarget(readRawPort(args));
+      const mode = (args?.mode as ColdBreakinMode) ?? 2;
+      verifyAndConsumeMockNonce(readNonceId(args), 'ram_probe', port, 'breakin_mode', `mode=${mode}`);
       return {
         ...mockPicoDeviceStatus,
         breakin_mode: mode,
@@ -52,6 +107,8 @@ export function handleMockPicoCommand(
     }
 
     case 'pico_inject_ram_loader': {
+      const port = extractCanonicalPortTarget(readRawPort(args));
+      verifyAndConsumeMockNonce(readNonceId(args), 'ram_probe', port, 'ram_loader', port);
       const eraseResult: InCircuitNvramEraseResult = {
         success: true,
         elapsed_ms: 1420,
@@ -76,7 +133,14 @@ export function handleMockPicoCommand(
     }
 
     case 'pico_send_serial_command': {
-      const cmdStr = ((args?.command as string) || '').trim().toUpperCase();
+      const rawCmd = (args?.command as string) || '';
+      const port = ((args?.portName as string) || (args?.port_name as string) || '').trim();
+      const cmdStr = authorizeInteractiveMockCommand(
+        rawCmd,
+        port,
+        'serial_interactive',
+        (args?.nonceId as string | undefined) ?? (args?.nonce_id as string | undefined),
+      );
       if (cmdStr === 'STATUS' || cmdStr === 'VDD') {
         return 'VDD=3.28V | UART=115200-8N1 | MODE=P7501 | LEGACY_OCD=STANDBY';
       }
@@ -106,14 +170,25 @@ export function handleMockPicoCommand(
       // Returning an empty list forces the UI to rely on the Tauri command.
       return [];
 
-    case 'start_gdb_bridge_command':
+    case 'start_gdb_bridge_command': {
+      const rawPort = readRawPort(args);
+      const listenAddr =
+        ((args?.listenAddr as string) || (args?.listen_addr as string) || '127.0.0.1:3333').trim();
+      verifyAndConsumeMockNonce(
+        readNonceId(args),
+        'ram_probe',
+        extractCanonicalPortTarget(rawPort),
+        'gdb_bridge',
+        listenAddr,
+      );
       return {
         running: true,
-        port_name: (args?.portName as string) || (args?.port_name as string) || 'MOCK_RP2040',
-        listen_addr: (args?.listenAddr as string) || (args?.listen_addr as string) || '127.0.0.1:3333',
+        port_name: rawPort || 'MOCK_RP2040',
+        listen_addr: listenAddr,
         connected_clients: 0,
-        last_event: 'Ouvindo conexões GDB em 127.0.0.1:3333',
+        last_event: `Ouvindo conexões GDB em ${listenAddr}`,
       };
+    }
 
     case 'stop_gdb_bridge_command':
       return {
@@ -206,12 +281,24 @@ export function handleMockPicoCommand(
     case 'pico_detect_bootsel_drives':
       return mockPicoState.isBootselDetected() ? ['D:\\ (RPI-RP2)'] : [];
 
-    case 'pico_trigger_bootsel_reboot':
+    case 'pico_trigger_bootsel_reboot': {
+      const port = extractCanonicalPortTarget(readRawPort(args));
+      verifyAndConsumeMockNonce(readNonceId(args), 'nor_write', port, 'bootsel_reboot', port);
       mockPicoState.setBootselDetected(true);
       mockPicoState.setConnection(false);
       return 'Dispositivo reiniciado em modo BOOTSEL';
+    }
 
     case 'pico_flash_firmware': {
+      const targetFamily =
+        ((args?.targetFamily as string) || (args?.target_family as string) || '').trim() || 'auto';
+      verifyAndConsumeMockNonce(
+        (args?.nonceId as string | undefined) ?? (args?.nonce_id as string | undefined),
+        'nor_write',
+        targetFamily,
+        'pico_uf2',
+        targetFamily,
+      );
       mockPicoState.setBootselDetected(false);
       const report: FlashReport = {
         success: true,
@@ -229,6 +316,14 @@ export function handleMockPicoCommand(
     case 'pico_execute_diagnostic': {
       const commandId = (args?.commandId as string) || (args?.command_id as string) || 'STATUS';
       const arg = (args?.arg as string | undefined) ?? undefined;
+      const port = ((args?.portName as string) || (args?.port_name as string) || '').trim();
+      const rawCmd = arg?.trim() ? `${commandId.trim()} ${arg.trim()}` : commandId.trim();
+      authorizeInteractiveMockCommand(
+        rawCmd,
+        port,
+        'pico_diag',
+        (args?.nonceId as string | undefined) ?? (args?.nonce_id as string | undefined),
+      );
       const result = simulateMockDiagnostic(commandId, arg);
       emitLocalEvent('pico://diagnostic-result', result);
       emitLocalEvent('pico://serial-log', {
@@ -269,10 +364,23 @@ export function handleMockPicoCommand(
       return Boolean(args?.active ?? true);
 
     case 'pico_start_sc0_bridge': {
-      const portName = (args?.portName as string) || (args?.port_name as string) || 'MOCK_RP2040';
-      const baudRate = Number(args?.baudRate ?? args?.baud_rate ?? 115200);
-      const bootMode = String(args?.bootMode ?? args?.boot_mode ?? 'JIG:350');
-      const status = mockPicoState.startBridge(portName, baudRate, bootMode);
+      const rawPort = readRawPort(args);
+      const rawBaud = Number(args?.baudRate ?? args?.baud_rate ?? 115200);
+      const baudRate = Math.min(SC0_MAX_BAUD_RATE, Math.max(SC0_MIN_BAUD_RATE, rawBaud));
+      const rawBootMode = String(args?.bootMode ?? args?.boot_mode ?? 'JIG:350');
+      const parsedMode = parseSc0BridgeBootModeClient(rawBootMode);
+      if (!parsedMode.ok) {
+        throw new Error(`bootMode SC0 Bridge inválido (${parsedMode.reason}): '${rawBootMode}'`);
+      }
+      verifyAndConsumeMockNonce(
+        readNonceId(args),
+        'ram_probe',
+        extractCanonicalPortTarget(rawPort),
+        'sc0_bridge',
+        `${baudRate}:${parsedMode.normalizedMode}`,
+      );
+      const displayPort = rawPort || 'MOCK_RP2040';
+      const status = mockPicoState.startBridge(displayPort, baudRate, parsedMode.normalizedMode);
       const evt: Sc0BridgeDataEvent = {
         stream: 'rx',
         text: `[BRIDGE] USB CDC <-> P7501 SC0 ${baudRate} 8N1 active (exit: '~~~').`,
@@ -287,6 +395,10 @@ export function handleMockPicoCommand(
     case 'pico_send_bridge_input': {
       const mode = String(args?.inputMode ?? args?.input_mode ?? 'line');
       const payload = String(args?.payload ?? '');
+      const bridgeGate = mockPicoState.consumeBridgeTx(mode, payload);
+      if (!bridgeGate.allowed) {
+        throw new Error(bridgeGate.reason);
+      }
       const stamp = new Date().toLocaleTimeString('pt-BR', { hour12: false });
       mockPicoState.recordBridgeExchange(payload.length, 8, `TX ${mode}: ${payload}`);
       publishMockEvent<Sc0BridgeDataEvent>('pico://bridge-data', {

@@ -33,7 +33,8 @@ use crate::commands::constants::{
 use crate::commands::dto::{HardwareSsotSpecDto, build_hardware_ssot_spec};
 use crate::commands::error::{IpcResult, PanadigaIpcError};
 use crate::pico::diagnostics::{
-    PicoDiagnosticResultDto, execute_diagnostic_on_port, parse_diagnostic_output,
+    PicoDiagnosticResultDto, compose_and_validate_diagnostic_command, execute_diagnostic_on_port,
+    parse_diagnostic_output,
 };
 use crate::state::{PanadigaBackendState, format_utc_hms};
 
@@ -76,6 +77,27 @@ pub fn pico_parse_diagnostic_output(
     ))
 }
 
+pub(crate) fn validate_and_authorize_diagnostic_command(
+    state: &PanadigaBackendState,
+    port_name: &str,
+    command_id: &str,
+    arg: Option<&str>,
+    nonce_id: Option<&str>,
+) -> IpcResult<String> {
+    let (_, validated_upper, _) = compose_and_validate_diagnostic_command(command_id, arg)?;
+    if panadiga_core::pico::interactive_pico_command_requires_nonce(&validated_upper) {
+        crate::commands::hardware::authorize_port_operation_nonce(
+            state,
+            port_name,
+            nonce_id,
+            panadiga_core::bench::OpKind::NorWrite,
+            "pico_diag",
+            &validated_upper,
+        )?;
+    }
+    Ok(validated_upper)
+}
+
 /// Executes any granular Pico firmware command asynchronously without stalling the WebView UI,
 /// pushing TX/RX logs, structured diagnostic output, and updated telemetry over Tauri events.
 #[tauri::command]
@@ -85,12 +107,17 @@ pub async fn pico_execute_diagnostic(
     port_name: String,
     command_id: String,
     arg: Option<String>,
+    nonce_id: Option<String>,
 ) -> IpcResult<PicoDiagnosticResultDto> {
+    let validated_upper = validate_and_authorize_diagnostic_command(
+        state.inner(),
+        &port_name,
+        &command_id,
+        arg.as_deref(),
+        nonce_id.as_deref(),
+    )?;
     let backend = state.inner().clone();
-    let cmd_preview = match arg.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(a) => format!("{} {}", command_id.trim().to_ascii_uppercase(), a),
-        None => command_id.trim().to_ascii_uppercase(),
-    };
+    let cmd_preview = validated_upper;
 
     let _ = app.emit(
         EVENT_PICO_SERIAL_LOG,
@@ -179,4 +206,90 @@ pub async fn pico_execute_diagnostic(
     }
 
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_and_authorize_diagnostic_command;
+    use crate::commands::hardware_diag::{
+        RequestOperationNonceDto, issue_operation_nonce_with_state,
+    };
+    use crate::state::PanadigaBackendState;
+    use panadiga_core::bench::{OpKind, canonical_nonce_digest};
+
+    #[test]
+    fn pico_execute_diagnostic_enforces_barriers_and_canonical_nonces() {
+        let state = PanadigaBackendState::new();
+        assert!(
+            validate_and_authorize_diagnostic_command(&state, "COM10", "STATUS", None, None)
+                .is_ok()
+        );
+        assert!(
+            validate_and_authorize_diagnostic_command(&state, "COM10", "PINCHECK", None, None)
+                .is_ok()
+        );
+        assert!(
+            validate_and_authorize_diagnostic_command(
+                &state,
+                "COM10",
+                "DUMP",
+                Some("0x807F0000 16"),
+                None,
+            )
+            .is_ok()
+        );
+
+        assert!(
+            validate_and_authorize_diagnostic_command(
+                &state,
+                "COM10",
+                "DUMP",
+                Some("0xC000100C 1"),
+                None,
+            )
+            .is_err()
+        );
+        assert!(
+            validate_and_authorize_diagnostic_command(
+                &state,
+                "COM10",
+                "FAST_WRITE",
+                Some("0x80000000 00"),
+                None,
+            )
+            .is_err()
+        );
+
+        for (cmd, arg) in [
+            ("BOOTSEL", None),
+            ("JOB", Some("NVRAM_CLEAN CONFIRM")),
+            ("FAST_WRITE", Some("0x843F0100 0000 CONFIRM_UPPER_NOR")),
+            ("SURG", Some("ERASE_NVRAM CONFIRM")),
+        ] {
+            assert!(
+                validate_and_authorize_diagnostic_command(&state, "COM10", cmd, arg, None).is_err(),
+                "{cmd} without nonce must fail"
+            );
+        }
+
+        let ch = issue_operation_nonce_with_state(
+            &state,
+            &RequestOperationNonceDto {
+                op_kind: OpKind::NorWrite,
+                target: "COM10".to_string(),
+                input_sha256: canonical_nonce_digest("pico_diag", "BOOTSEL"),
+            },
+        )
+        .expect("issue nonce");
+        assert!(
+            validate_and_authorize_diagnostic_command(
+                &state,
+                "COM10",
+                "BOOTSEL",
+                None,
+                Some(&ch.nonce_id),
+            )
+            .is_ok()
+        );
+    }
 }

@@ -24,7 +24,7 @@
 
 static picofw_pana_rsp_spec_t s_rsp_spec;
 
-void picofw_cmd_pana_rsp(const char *arg) {
+static void picofw_cmd_pana_rsp_locked(const char *arg) {
     panarsp_rx_cap_t *const cap = &g_picofw_cmd_arena.panarsp;
     picofw_pana_rsp_spec_t *const sp = &s_rsp_spec;
 
@@ -261,4 +261,14 @@ void picofw_cmd_pana_rsp(const char *arg) {
     if (relocked_nor) {
         printf("[PANARSP] One-shot Upper NOR auto-relocked (NORLOCK).\n");
     }
+}
+
+void picofw_cmd_pana_rsp(const char *arg) {
+    if (!picofw_arena_try_acquire(PICOFW_ARENA_OWNER_DIAG)) {
+        picofw_cli_set_result("ERR", "EBUSY");
+        printf("PANARSP: ERROR (command arena busy)\n");
+        return;
+    }
+    picofw_cmd_pana_rsp_locked(arg);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
 }

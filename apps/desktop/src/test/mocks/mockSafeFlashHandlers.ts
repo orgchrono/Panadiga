@@ -5,6 +5,7 @@
 import { BUS_TYPE_NVME_ID, HDD_CONFIRM_TOKEN_PREFIX } from '@/constants';
 import type { Eh55HddFlashReport, SafeTargetDiskInfo } from '@/models';
 import { readStringProp } from '@/utils/typeGuards';
+import { verifyAndConsumeMockNonce } from './mockBenchExtensionsHandlers';
 import { publishMockEvent, readMockRequest } from './mockEventBus';
 
 const BUS_TYPE_SATA_ID = 11;
@@ -69,11 +70,26 @@ export function handleMockSafeFlashCommand(
     case 'flash_eh55_hdd_safe_command': {
       const req = readMockRequest(args);
       const devicePath = readStringProp(req, 'devicePath') ?? '\\\\.\\PhysicalDrive2';
-      const expectedToken = `${HDD_CONFIRM_TOKEN_PREFIX}${devicePath.replace(/^\\\\.\\/, '')}`;
+      const normDev = devicePath.trim().toLowerCase();
+      if (
+        normDev.includes('physicaldrive0') ||
+        normDev.includes('physicaldrive1') ||
+        normDev === '/dev/sda'
+      ) {
+        throw new Error(`FATAL SAFETY LOCKOUT: Target disk '${devicePath}' is permanently blocked.`);
+      }
+      const expectedToken = `${HDD_CONFIRM_TOKEN_PREFIX}${devicePath.replace(/^\\\\\.\\/, '')}`;
       const token = readStringProp(req, 'confirmDiskModelToken') ?? '';
       if (token !== expectedToken) {
         throw new Error(`Invalid HDD flash confirm token: expected ${expectedToken}`);
       }
+      verifyAndConsumeMockNonce(
+        readStringProp(req, 'nonceId'),
+        'nor_write',
+        devicePath.trim(),
+        'hdd_flash_eh55',
+        readStringProp(req, 'imagePath')?.trim() || 'default_hdd',
+      );
       const backupDir = readStringProp(req, 'backupDir') ?? 'unbrick_out/hdd_pre_flash_backup';
       publishMockEvent('hdd://flash-progress', {
         devicePath,

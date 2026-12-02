@@ -9,7 +9,8 @@ import { useTransientFlag } from '@/hooks/useManagedTimeouts';
 import { translate } from '@/i18n/useTranslation';
 import type { HexDumpRow, HexBookmark } from '@/models';
 import { readHexDump } from '@/services/systemService';
-import { getRuntimeSettingsSnapshot } from '@/store/runtimeSettingsBridge';
+import { useAppSelector } from '@/store/hooks';
+import { formatErrorMessage } from '@/utils/formatters';
 import { logger } from '@/utils/logger';
 import { useToast } from '../context/ToastContext';
 
@@ -18,6 +19,7 @@ const DECIMAL_RADIX = 10;
 const HEX_PREFIX_LENGTH = 2;
 
 export function useHexInspectorViewModel() {
+  const hexPageBytes = useAppSelector((s) => s.workbench.runtimeSettings.storage.hex_page_bytes);
   const { showToast } = useToast();
   const { active: hasFeedback, trigger: triggerFeedback } = useTransientFlag(TOAST_DURATION_MS);
   const [currentOffset, setCurrentOffset] = useState<number>(0);
@@ -31,26 +33,44 @@ export function useHexInspectorViewModel() {
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
   const rowsPerPage = Math.max(
     1,
-    Math.floor(getRuntimeSettingsSnapshot().storage.hex_page_bytes / HEX_INSPECTOR_BYTES_PER_ROW),
+    Math.floor(hexPageBytes / HEX_INSPECTOR_BYTES_PER_ROW),
   );
 
   const fetchRows = useCallback(
-    async (offset: number, filePath?: string) => {
-      setLoading(true);
+    async (offset: number, filePath?: string, signal?: AbortSignal) => {
+      if (!signal?.aborted) setLoading(true);
       try {
         const data = await readHexDump(offset, rowsPerPage, filePath);
-        setHexRows(data);
+        if (!signal?.aborted) {
+          setHexRows(data);
+        }
       } catch (err) {
-        logger.error('HexInspectorViewModel', 'Failed reading hex dump', err);
+        if (!signal?.aborted) {
+          setHexRows([]);
+          logger.error('HexInspectorViewModel', 'Failed reading hex dump', err);
+          showToast({
+            type: 'error',
+            title: translate('errors.hex.readFailedTitle'),
+            message: formatErrorMessage(err),
+          });
+        }
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
     },
-    [rowsPerPage],
+    [rowsPerPage, showToast],
   );
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchRows(currentOffset, activeFilePath || undefined));
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        void fetchRows(currentOffset, activeFilePath || undefined, controller.signal);
+      }
+    });
+    return () => controller.abort();
   }, [activeFilePath, currentOffset, fetchRows]);
 
   const applyFilePath = useCallback(() => {

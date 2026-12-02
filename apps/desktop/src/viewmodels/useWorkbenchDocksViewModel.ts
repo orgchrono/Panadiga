@@ -5,7 +5,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import type { ColdBreakinMode, PicoBenchSectionFilter, ViewKey } from '@/models';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { useActiveAppStore, useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   enqueuePicoCommandRequest,
   enqueuePicoSerialLine,
@@ -16,6 +16,7 @@ import { setCurrentView } from '@/store/slices/shellSlice';
 import { resolveTransportMode } from './picoDevice/stateHelpers';
 
 export function useWorkbenchDocksViewModel() {
+  const activeStore = useActiveAppStore();
   const dispatch = useAppDispatch();
   const picoSession = useAppSelector((s) => s.picoSession);
   const ssot = useAppSelector((s) => s.shell.ssot);
@@ -42,27 +43,27 @@ export function useWorkbenchDocksViewModel() {
 
   const navigateAndFocusPicoSection = useCallback(
     (section: PicoBenchSectionFilter = 'all') => {
-      requestPicoBenchSection(section);
+      requestPicoBenchSection(section, activeStore);
       ensurePicoBenchView();
     },
-    [ensurePicoBenchView],
+    [activeStore, ensurePicoBenchView],
   );
 
   const runQuickCommand = useCallback(
     (commandId: string, arg?: string) => {
       ensurePicoBenchView();
-      enqueuePicoCommandRequest(commandId, arg);
+      enqueuePicoCommandRequest(commandId, arg, activeStore);
     },
-    [ensurePicoBenchView],
+    [activeStore, ensurePicoBenchView],
   );
 
   const sendQuickSerialLine = useCallback(
     (line: string) => {
       if (!line.trim()) return;
       ensurePicoBenchView();
-      enqueuePicoSerialLine(line);
+      enqueuePicoSerialLine(line, activeStore);
     },
-    [ensurePicoBenchView],
+    [activeStore, ensurePicoBenchView],
   );
 
   const submitConsoleInput = useCallback(() => {
@@ -71,8 +72,8 @@ export function useWorkbenchDocksViewModel() {
   }, [consoleInput, sendQuickSerialLine]);
 
   const clearQuickLogs = useCallback(() => {
-    updatePicoSessionSerialLogs([]);
-  }, []);
+    updatePicoSessionSerialLogs([], activeStore);
+  }, [activeStore]);
 
   const hardwareConnected = Boolean(picoSession.status?.connected);
   const vddVolts = picoSession.status?.vdd_volts ?? 0;

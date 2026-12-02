@@ -3,7 +3,7 @@
  * @brief SSOT bounded limits and default runtime operational settings mirroring `panadiga-core::settings`.
  */
 
-import type { RuntimeLogLevel, RuntimeSettings } from '@/models';
+import type { RuntimeLogLevel, RuntimeSettings } from '@/models/system';
 import {
   GDB_DEFAULT_LISTEN_ADDR,
   IR_CATALOG_DEFAULT_SEARCH_LIMIT,

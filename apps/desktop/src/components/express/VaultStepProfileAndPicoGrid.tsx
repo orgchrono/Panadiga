@@ -29,27 +29,32 @@ const ResolvedHardwareSummaryBox: React.FC<{
       </div>
     );
   }
-  const flashPart = resolved.flashChip?.part_number ?? 'UNKNOWN';
-  const socLabel = resolved.soc?.part_number ?? resolved.socCore?.isa ?? 'UNKNOWN';
-  const nvramHex = resolved.nvramUncachedVaHex ?? 'UNKNOWN';
-  const iplRange = resolved.iplProtectedRangeHex ?? 'UNKNOWN';
-  const eepromList = resolved.eepromChips.map(e => e.part_number).join(', ') || 'NONE';
-  const mediaList = resolved.mediaFormats.map(m => m.filesystem).join(', ') || 'N/A';
+  const flashPart = resolved.flashChip?.part_number ?? t('express.vault.unknownValue');
+  const socLabel = resolved.soc?.part_number ?? resolved.socCore?.isa ?? t('express.vault.unknownValue');
+  const nvramHex = resolved.nvramUncachedVaHex ?? t('express.vault.unknownValue');
+  const iplRange = resolved.iplProtectedRangeHex ?? t('express.vault.unknownValue');
+  const eepromList = resolved.eepromChips.map(e => e.part_number).join(', ') || t('express.vault.noneValue');
+  const mediaList = resolved.mediaFormats.map(m => m.filesystem).join(', ') || t('express.vault.naValue');
 
   return (
-    <div
+    <details
       data-testid="express-vault-resolved-spec"
-      className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-[11px] font-mono text-slate-300 space-y-1"
+      className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-[11px] font-mono text-slate-300"
     >
-      <div className="flex items-center gap-1.5 text-cyan-300">
+      <summary className="cursor-pointer select-none flex items-center gap-1.5 text-cyan-300">
         <Cpu className="w-3.5 h-3.5" />
-        <span>
-          {flashPart} • {socLabel}
-        </span>
+        <span>{t('express.vault.resolvedSpecSummary')}</span>
+      </summary>
+      <div className="mt-2 space-y-1">
+        <div className="flex items-center gap-1.5 text-cyan-300">
+          <span>
+            {flashPart} • {socLabel}
+          </span>
+        </div>
+        <div>{t('express.vault.resolvedNvramIpl', { nvram: nvramHex, ipl: iplRange })}</div>
+        <div>{t('express.vault.resolvedEepromMedia', { eeprom: eepromList, media: mediaList })}</div>
       </div>
-      <div>{t('express.vault.resolvedNvramIpl', { nvram: nvramHex, ipl: iplRange })}</div>
-      <div>{t('express.vault.resolvedEepromMedia', { eeprom: eepromList, media: mediaList })}</div>
-    </div>
+    </details>
   );
 };
 
@@ -154,8 +159,8 @@ export const VaultStepProfileAndPicoGrid: React.FC<VaultStepProfileAndPicoGridPr
           activeVariant="emerald"
           onSelect={onSelectUf2Variant}
           options={[
-            { value: 'rp2040', label: 'Pico RP2040', testId: 'express-vault-uf2-rp2040' },
-            { value: 'rp2350', label: 'Pico 2 RP2350', testId: 'express-vault-uf2-rp2350' },
+            { value: 'rp2040', label: t('express.vault.uf2Rp2040Label'), testId: 'express-vault-uf2-rp2040' },
+            { value: 'rp2350', label: t('express.vault.uf2Rp2350Label'), testId: 'express-vault-uf2-rp2350' },
           ]}
         />
         <div className="text-[11px] font-mono text-slate-400">

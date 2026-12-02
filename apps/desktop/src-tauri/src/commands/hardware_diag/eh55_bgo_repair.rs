@@ -13,7 +13,8 @@ use tauri::Emitter;
 
 use super::eh55_bgo_dto::{
     BgoRepairProgressEventDto, PicoEh55BgoRepairRequestDto, PicoEh55BgoRepairResponseDto,
-    UPPER_NOR_CONFIRM_TOKEN, resolve_auto_backup_dir, run_exclusive_panamon1,
+    UPPER_NOR_CONFIRM_TOKEN, require_clean_pico_port, resolve_auto_backup_dir,
+    run_exclusive_panamon1,
 };
 use crate::commands::constants::EVENT_BGO_REPAIR_PROGRESS;
 use crate::commands::error::{IpcResult, PanadigaIpcError};
@@ -66,12 +67,11 @@ where
     let cow_out_path = opt_trimmed(&req.cow_out_path)
         .map(|raw| -> IpcResult<String> {
             let dst = resolve_write_path(raw)?;
-            if let Some(ref src) = src_nor_opt
-                && src == &dst
-            {
-                return Err(PanadigaIpcError::validation(
-                    "cowOutPath não pode sobrescrever norPath.",
-                ));
+            if let Some(ref src) = src_nor_opt {
+                panadiga_core::nvram::ensure_distinct_cow_path(src, &dst, "cowOutPath", "norPath")
+                    .map_err(|_| {
+                        PanadigaIpcError::validation("cowOutPath não pode sobrescrever norPath.")
+                    })?;
             }
             let img = plan.repaired_nor_image.as_deref().ok_or_else(|| {
                 PanadigaIpcError::validation(
@@ -161,16 +161,18 @@ pub async fn pico_eh55_bgo_repair_command(
             UPPER_NOR_CONFIRM_TOKEN
         )));
     }
-    let clean_port = opt_trimmed(&request.port_name)
-        .ok_or_else(|| PanadigaIpcError::validation("portName obrigatório para BGO live repair."))?
-        .to_string();
+    let clean_port = require_clean_pico_port(
+        &request.port_name,
+        "portName obrigatório para BGO live repair.",
+    )?;
     let input_ref = normalize_bgo_nonce_input_ref(&request);
+    let digest = panadiga_core::bench::canonical_nonce_digest("bgo_repair", &input_ref);
     super::bench_control::consume_operation_nonce_with_state(
         state.inner(),
         request.nonce_id.as_deref(),
         panadiga_core::bench::OpKind::NorWrite,
         "SA26..SA70",
-        &input_ref,
+        &digest,
         true,
     )?;
     let backend = state.inner().clone();

@@ -89,6 +89,7 @@ export const GuidedPipelineBar: React.FC<GuidedPipelineBarProps> = ({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <fieldset aria-label={t('pipeline.modeGroupAria')} className="inline-flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 m-0 text-[11px]">
+            <legend className="sr-only">{t('pipeline.modeGroupAria')}</legend>
             <button type="button" onClick={() => onModeChange('express')} aria-pressed={mode === 'express'} className={cn('px-2.5 py-1 rounded-md transition-colors', mode === 'express' ? 'bg-emerald-500/20 text-emerald-300 font-bold' : 'text-slate-400 hover:text-slate-200')}>
               {t('pipeline.basicBtn')}
             </button>

@@ -18,7 +18,7 @@
 
 void picofw_pio_internal_release_tx_hiz(void) {
     pio_sm_set_enabled(PICOFW_PIO_UART_INST, PICOFW_PIO_TX_SM, false);
-    picofw_hw_release_txd_hiz(true);
+    picofw_hw_release_txd_hiz(false);
 }
 
 static void engage_tx_pio(const picofw_pio_tx_snapshot_t *snap) {
@@ -76,15 +76,21 @@ static bool pio_tx_put_word_bounded_duplex(
     return true;
 }
 
-void picofw_pio_tx_bytes_duplex(
+static void pio_tx_bytes_duplex_internal(
     const uint8_t *data,
     size_t len,
     bool force_sw_uart_low,
     bool skip_sw_uart_settle,
+    bool allow_offline_loopback,
     picofw_pio_rx_drain_cb_t on_rx_byte,
     void *rx_ctx
 ) {
-    if (!data || len == 0u) {
+    if (!data || (len == 0u)) {
+        return;
+    }
+    if (!allow_offline_loopback &&
+        (!picofw_hw_is_nsw5v_high() || picofw_hw_is_nsw5v_fault_latched())) {
+        picofw_pio_internal_release_tx_hiz();
         return;
     }
     picofw_pio_tx_snapshot_t snap;
@@ -133,16 +139,42 @@ void picofw_pio_tx_bytes_duplex(
     drain_rx_during_tx(on_rx_byte, rx_ctx);
 }
 
+void picofw_pio_tx_bytes_duplex(
+    const uint8_t *data,
+    size_t len,
+    bool force_sw_uart_low,
+    bool skip_sw_uart_settle,
+    picofw_pio_rx_drain_cb_t on_rx_byte,
+    void *rx_ctx
+) {
+    pio_tx_bytes_duplex_internal(
+        data, len, force_sw_uart_low, skip_sw_uart_settle, false, on_rx_byte, rx_ctx
+    );
+}
+
+void picofw_pio_tx_bytes_loopback(
+    const uint8_t *data,
+    size_t len,
+    picofw_pio_rx_drain_cb_t on_rx_byte,
+    void *rx_ctx
+) {
+    pio_tx_bytes_duplex_internal(data, len, false, true, true, on_rx_byte, rx_ctx);
+}
+
 void picofw_pio_tx_bytes(const uint8_t *data, size_t len, bool force_sw_uart_low) {
     picofw_pio_tx_bytes_duplex(data, len, force_sw_uart_low, false, NULL, NULL);
 }
 
 void picofw_pio_tx_break_ms(uint32_t break_ms, bool force_sw_uart_low) {
+    if (!picofw_hw_is_nsw5v_high() || picofw_hw_is_nsw5v_fault_latched()) {
+        picofw_pio_internal_release_tx_hiz();
+        return;
+    }
     picofw_hw_enforce_nsw5v_hiz();
     picofw_hw_sw_uart_set_low(force_sw_uart_low);
     picofw_pio_internal_release_tx_hiz();
 
     picofw_hw_drive_txd_low();
     picofw_wdt_sleep_ms(break_ms > 0u ? break_ms : 120u);
-    picofw_hw_release_txd_hiz(true);
+    picofw_hw_release_txd_hiz(false);
 }

@@ -13,6 +13,113 @@
 #include "common/picofw_hex.h"
 #include "hal/picofw_wireless_codec.h"
 
+static bool rsp_buf_iprefix(const uint8_t *buf, size_t len, size_t pos, const char *lit) {
+    size_t k = 0u;
+    while (lit[k] != '\0') {
+        if ((pos + k) >= len) {
+            return false;
+        }
+        uint8_t a = buf[pos + k];
+        uint8_t b = (uint8_t)lit[k];
+        if ((a >= (uint8_t)'a') && (a <= (uint8_t)'z')) {
+            a = (uint8_t)(a - ((uint8_t)'a' - (uint8_t)'A'));
+        }
+        if ((b >= (uint8_t)'a') && (b <= (uint8_t)'z')) {
+            b = (uint8_t)(b - ((uint8_t)'a' - (uint8_t)'A'));
+        }
+        if (a != b) {
+            return false;
+        }
+        k++;
+    }
+    return true;
+}
+
+static size_t rsp_count_vflash_write_bytes(const uint8_t *buf, size_t len, size_t data_pos) {
+    size_t bytes = 0u;
+    for (size_t k = data_pos; k < len; k++) {
+        const uint8_t ch = buf[k];
+        if ((ch == (uint8_t)'#') || (ch == (uint8_t)'\r') || (ch == (uint8_t)'\n')) {
+            break;
+        }
+        if ((ch == (uint8_t)'}') && ((k + 1u) < len)) {
+            k++;
+        }
+        bytes++;
+    }
+    return bytes;
+}
+
+static bool check_rsp_vflash_rcmd_or_u(
+    const uint8_t *buf,
+    size_t len,
+    size_t pos,
+    bool eff_unlocked
+) {
+    if (pos >= len) {
+        return true;
+    }
+    if (rsp_buf_iprefix(buf, len, pos, "qRcmd,")) {
+        return false;
+    }
+    const bool is_erase = rsp_buf_iprefix(buf, len, pos, "vFlashErase:");
+    const bool is_write = !is_erase && rsp_buf_iprefix(buf, len, pos, "vFlashWrite:");
+    if (is_erase || is_write) {
+        size_t ap = pos + 12u;
+        while ((ap < len) && (buf[ap] == (uint8_t)' ')) {
+            ap++;
+        }
+        uint32_t addr = 0u;
+        const size_t ac = picofw_scan_hex_u32((const char *)buf, len, ap, &addr);
+        if (ac == 0u) {
+            return false;
+        }
+        const size_t sep = ap + ac;
+        const uint8_t expected_sep = is_erase ? (uint8_t)',' : (uint8_t)':';
+        if ((sep >= len) || (buf[sep] != expected_sep)) {
+            return false;
+        }
+        size_t span = 0u;
+        if (is_erase) {
+            uint32_t erase_len = 0u;
+            const size_t lc = picofw_scan_hex_u32((const char *)buf, len, sep + 1u, &erase_len);
+            if (lc == 0u) {
+                return false;
+            }
+            span = (size_t)erase_len;
+        } else {
+            span = rsp_count_vflash_write_bytes(buf, len, sep + 1u);
+        }
+        if ((span == 0u) || picofw_bus_span_wraps_u32(addr, span)) {
+            return false;
+        }
+        const picofw_session_ctx_t *sess = picofw_session_default_ctx();
+        const uint32_t flash_size = picofw_flash_get_active_size();
+        return picofw_bus_check_access(
+            sess, flash_size, addr, span, true, is_erase, eff_unlocked) == PICOFW_BUS_ALLOW;
+    }
+    if ((buf[pos] == (uint8_t)'U') || (buf[pos] == (uint8_t)'u')) {
+        const bool looks_ascii_cmd = ((pos + 1u) == len) ||
+            (buf[pos + 1u] == (uint8_t)' ') || (buf[pos + 1u] == (uint8_t)'\t') ||
+            (buf[pos + 1u] == (uint8_t)'\r') || (buf[pos + 1u] == (uint8_t)'\n') ||
+            (buf[pos + 1u] == (uint8_t)';') ||
+            ((buf[pos + 1u] >= 0x20u) && (buf[pos + 1u] <= 0x7Eu));
+        if (looks_ascii_cmd) {
+            size_t up = pos + 1u;
+            while ((up < len) && ((buf[up] == (uint8_t)' ') || (buf[up] == (uint8_t)'\t'))) {
+                up++;
+            }
+            const bool is_lock = rsp_buf_iprefix(buf, len, up, "LOCK") &&
+                (((up + 4u) == len) || (buf[up + 4u] <= (uint8_t)' ') || (buf[up + 4u] == (uint8_t)';'));
+            const bool f14_ok = picofw_wireless_nor_write_allowed(picofw_wireless_global_state());
+            if (!is_lock && (!eff_unlocked || !f14_ok)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 static bool fail_e05(bool *out_e05) {
     if (out_e05 != NULL) {
         *out_e05 = true;
@@ -39,23 +146,25 @@ static bool check_rsp_mem_op_bytes(
         }
         return !strict_syntax;
     }
+    const bool write_with_addr = is_write && (addr_chars > 0u);
     const size_t comma_idx = addr_pos + addr_chars;
     if ((comma_idx >= len) || (buf[comma_idx] != (uint8_t)',')) {
-        return !strict_syntax;
+        return (write_with_addr || strict_syntax) ? fail_e05(out_e05) : true;
     }
     uint32_t op_len = 0u;
     const size_t len_pos = comma_idx + 1u;
     const size_t len_chars = picofw_scan_hex_u32((const char *)buf, len, len_pos, &op_len);
     const size_t colon_idx = len_pos + len_chars;
     if (len_chars == 0u) {
-        if ((len_pos < len) && (picofw_hex_char_to_nibble((char)buf[len_pos]) >= 0)) {
+        if (write_with_addr || strict_syntax ||
+            ((len_pos < len) && (picofw_hex_char_to_nibble((char)buf[len_pos]) >= 0))) {
             return fail_e05(out_e05);
         }
-        return !strict_syntax;
+        return true;
     }
     if ((op_len == 0u) ||
         (is_write && strict_syntax && ((colon_idx >= len) || (buf[colon_idx] != (uint8_t)':')))) {
-        return !strict_syntax;
+        return (write_with_addr || strict_syntax) ? fail_e05(out_e05) : true;
     }
     const picofw_bus_deny_t deny = picofw_bus_check_access(
         picofw_session_default_ctx(),
@@ -136,6 +245,12 @@ static bool check_panamon_line_op(
         if (rlen > 0u) {
             span = rlen;
         }
+    } else if (is_write) {
+        size_t wspan = 1u;
+        if (!picofw_scan_panamon_write_span((const char *)buf, len, after, &wspan)) {
+            return fail_e05(out_e05);
+        }
+        span = (uint32_t)wspan;
     }
     const picofw_bus_deny_t deny = picofw_bus_check_access(
         picofw_session_default_ctx(),
@@ -180,6 +295,8 @@ bool picofw_rsp_validate_raw_or_hex_guard(
                 if (!check_rsp_mem_op_bytes(buf, len, start, false, eff_unlocked, true, out_e05)) {
                     return false;
                 }
+            } else if (!check_rsp_vflash_rcmd_or_u(buf, len, start, eff_unlocked)) {
+                return fail_e05(out_e05);
             }
         }
     }
@@ -208,6 +325,9 @@ bool picofw_rsp_validate_raw_or_hex_guard(
                 return false;
             }
         } else {
+            if (!check_rsp_vflash_rcmd_or_u(buf, len, i, eff_unlocked)) {
+                return fail_e05(out_e05);
+            }
             if (!check_panamon_line_op(buf, len, i, eff_unlocked, out_e05)) {
                 return false;
             }

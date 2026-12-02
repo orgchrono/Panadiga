@@ -4,7 +4,7 @@ import { SerialLogEntry } from '@/models';
 import { Terminal, Trash2, ArrowDown } from 'lucide-react';
 
 interface TerminalViewProps {
-  logs: SerialLogEntry[];
+  logs: readonly SerialLogEntry[];
   onClear: () => void;
   title?: string;
   autoScroll?: boolean;

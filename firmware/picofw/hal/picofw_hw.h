@@ -78,6 +78,9 @@ bool picofw_hw_ack_fault(void);
 /** Legacy void wrapper delegating to `picofw_hw_ack_fault()`. */
 void picofw_hw_clear_nsw5v_fault_latch(void);
 
+/** Capture raw falling-edge dropout and acknowledged counts safely under IRQ lock. */
+void picofw_hw_read_dropout_snapshot(uint32_t *out_dropouts, uint32_t *out_acked);
+
 /** Capture one consistent snapshot of rail voltages, NSW5V, and dropout/ack counters. */
 void picofw_hw_rail_snapshot(picofw_rail_snap_t *out, bool active_vdd_sample);
 

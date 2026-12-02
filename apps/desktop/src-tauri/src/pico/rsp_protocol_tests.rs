@@ -51,7 +51,7 @@ fn test_mock_rsp_memory_map_and_ipl_protection() {
     ))
     .unwrap();
     assert!(map_resp.starts_with("+$l<memory-map>"));
-    assert!(map_resp.contains("start=\"0x80000000\""));
+    assert!(map_resp.contains("<memory type=\"rom\" start=\"0x80000000\""));
     let (_, valid) = verify_and_classify_rsp_packet(&map_resp);
     assert!(valid);
 
@@ -94,6 +94,19 @@ fn test_mock_rsp_memory_map_and_ipl_protection() {
     let uncached_nvram_read =
         String::from_utf8(compute_mock_rsp_response_pure("m847f0000,4", &regs)).unwrap();
     assert!(uncached_nvram_read.starts_with("+$ffffffff#"));
+}
+
+#[test]
+fn test_verify_rsp_packet_rejects_non_hex_checksum_even_when_payload_sum_is_zero() {
+    // 4 * 0x40 ('@') = 0x100 -> checksum mod 256 is 0x00. Non-hex #ZZ must NOT fallback to 0x00.
+    let (_, valid_real) = verify_and_classify_rsp_packet("$@@@@#00");
+    assert!(valid_real);
+
+    let (_, valid_zz) = verify_and_classify_rsp_packet("$@@@@#ZZ");
+    assert!(!valid_zz);
+
+    let (_, valid_short) = verify_and_classify_rsp_packet("$@@@@#0");
+    assert!(!valid_short);
 }
 
 #[test]
@@ -174,4 +187,49 @@ fn test_decode_224_char_dev_serial_registers_and_nor_unlock_policy() {
     let malformed_read =
         String::from_utf8(compute_mock_rsp_response_pure("mzzzz,4", &regs)).unwrap();
     assert!(malformed_read.starts_with("+$E01#"));
+}
+
+#[test]
+fn mock_rsp_responder_honors_4mb_and_16mb_flash_layouts() {
+    let regs = Am34RegisterState {
+        d: [0; 4],
+        a: [0; 4],
+        mdr: 0,
+        psw: 0x100,
+        pc: 0x8000_0000,
+        sp: 0x0003_FFF0,
+        is_halted: true,
+    };
+
+    let mut pol4 = NorWritePolicy::NvramOnly;
+    let map4 = String::from_utf8(compute_mock_rsp_response_with_policy_and_flash(
+        "qXfer:memory-map:read::0,fff",
+        &regs,
+        &mut pol4,
+        4 * 1024 * 1024,
+    ))
+    .unwrap();
+    assert!(
+        map4.contains("start=\"0x803F0000\" length=\"0x00010000\""),
+        "{map4}"
+    );
+
+    let nvram_ok4 = String::from_utf8(compute_mock_rsp_response_with_policy_and_flash(
+        "M803f0000,4:ffffffff",
+        &regs,
+        &mut pol4,
+        4 * 1024 * 1024,
+    ))
+    .unwrap();
+    assert!(nvram_ok4.starts_with("+$OK#"), "{nvram_ok4}");
+
+    let mut pol16 = NorWritePolicy::NvramOnly;
+    let blocked16 = String::from_utf8(compute_mock_rsp_response_with_policy_and_flash(
+        "M807f0000,4:ffffffff",
+        &regs,
+        &mut pol16,
+        16 * 1024 * 1024,
+    ))
+    .unwrap();
+    assert!(blocked16.starts_with("+$E05#"), "{blocked16}");
 }

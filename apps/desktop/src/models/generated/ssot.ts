@@ -93,8 +93,8 @@ export const DIGA_MODEL_IDS = [
 ] as const;
 export type DigaModelId = (typeof DIGA_MODEL_IDS)[number];
 
-export const SSOT_CONTRACT_HASH_U32 = 0x8B6162D3;
-export const SSOT_CONTRACT_HASH_STR = '8B6162D3';
+export const SSOT_CONTRACT_HASH_U32 = 0x2D7E4043;
+export const SSOT_CONTRACT_HASH_STR = '2D7E4043';
 
 export const SSOT_IPC_EVENTS = {
   PICO_SERIAL_LOG: 'pico://serial-log',
@@ -1319,7 +1319,9 @@ export type BenchOpKind =
   | 'nor_write'
   | 'sd_kit_build'
   | 'boottrace'
-  | 'ram_probe';
+  | 'ram_probe'
+  | 'vault_ingest'
+  | 'profile_promote';
 
 export interface OperationNonceChallenge {
   readonly nonce_id: string;

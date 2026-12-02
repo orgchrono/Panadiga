@@ -68,6 +68,8 @@
       "splitPaneAria": "Divisor redimensionável de painéis",
       "splitPaneTitle": "Arraste para redimensionar ou clique duplo para restaurar",
       "rangeWindowDragTitle": "Arraste a faixa selecionada para mover a janela",
+      "rangeStartAria": "início",
+      "rangeEndAria": "fim",
       "close": "Fechar",
       "loadingToc": "Carregando TOC..."
     },

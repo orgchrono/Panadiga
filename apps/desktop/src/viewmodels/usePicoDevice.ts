@@ -3,18 +3,24 @@
  * @brief ViewModel facade composing Pico USB/OTG/BLE transport, BOOTSEL flashing, and SSOT safety telemetry.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import {
   PICO_MAX_VDD_CEILING_VOLTS,
   PICO_MIN_VDD_THRESHOLD_VOLTS,
   PICO_SAFE_OPERATING_MIN_VOLTS,
 } from '@/constants';
 import type { DigaModelProfile, PicoDeviceStatus } from '@/models';
-import { getPicoSessionSnapshot } from '@/store/picoSessionBridge';
+import { useActiveAppStore, useAppSelector } from '@/store/hooks';
+import {
+  applyPicoSessionVoltage,
+  getPicoSessionSnapshot,
+  updatePicoSessionModel,
+  updatePicoSessionPort,
+  updatePicoSessionStatus,
+} from '@/store/picoSessionBridge';
 import { isTargetPowered, isTargetVoltageNominal } from '@/utils/formatters';
 import {
   DEFAULT_DISCONNECTED_STATUS,
-  deriveCoreStateFromVoltage,
   resolveTransportMode,
   type UsePicoDeviceOptions,
 } from './picoDevice/stateHelpers';
@@ -29,41 +35,49 @@ export { DEFAULT_DISCONNECTED_STATUS, resolveTransportMode, type UsePicoDeviceOp
  * Bluetooth LE NUS), BOOTSEL flashing, SSOT voltage safety checks, and reactive telemetry streams.
  */
 export function usePicoDevice({ onLog }: UsePicoDeviceOptions = {}) {
-  const [initialSession] = useState(() => getPicoSessionSnapshot());
-  const [deviceStatus, setDeviceStatus] = useState<PicoDeviceStatus | null>(initialSession.status);
+  const activeStore = useActiveAppStore();
+  const deviceStatus = useAppSelector((s) => s.picoSession.status);
+  const selectedPort = useAppSelector((s) => s.picoSession.port);
+  const selectedModel = useAppSelector((s) => s.picoSession.model);
+
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isFlashing, setIsFlashing] = useState<boolean>(false);
   const [availablePorts, setAvailablePorts] = useState<string[]>([]);
-  const [selectedPort, setSelectedPort] = useState<string>(initialSession.port);
+  const [hasScannedPorts, setHasScannedPorts] = useState<boolean>(false);
   const [modelCatalog, setModelCatalog] = useState<DigaModelProfile[]>([]);
-  const [selectedModel, setSelectedModel] = useState<string>(initialSession.model);
+
+  const setDeviceStatus = useCallback<Dispatch<SetStateAction<PicoDeviceStatus | null>>>(
+    (updater) => {
+      const next =
+        typeof updater === 'function' ? updater(getPicoSessionSnapshot(activeStore).status) : updater;
+      updatePicoSessionStatus(next, activeStore);
+    },
+    [activeStore],
+  );
+
+  const setSelectedPort = useCallback<Dispatch<SetStateAction<string>>>(
+    (updater) => {
+      const next =
+        typeof updater === 'function' ? updater(getPicoSessionSnapshot(activeStore).port) : updater;
+      updatePicoSessionPort(next, activeStore);
+    },
+    [activeStore],
+  );
+
+  const setSelectedModel = useCallback<Dispatch<SetStateAction<string>>>(
+    (updater) => {
+      const next =
+        typeof updater === 'function' ? updater(getPicoSessionSnapshot(activeStore).model) : updater;
+      updatePicoSessionModel(next, activeStore);
+    },
+    [activeStore],
+  );
 
   const applyMeasuredVoltage = useCallback(
     (vddVolts: number, commandId?: string, commandSuccess?: boolean) => {
-      if (typeof vddVolts !== 'number' || isNaN(vddVolts)) return;
-      setDeviceStatus((prev) => {
-        if (!prev) return prev;
-        const nextVdd =
-          vddVolts > 0
-            ? vddVolts
-            : commandId === 'STATUS' || !prev.connected
-              ? vddVolts
-              : prev.vdd_volts;
-        const nextPowered = isTargetPowered(nextVdd, PICO_MIN_VDD_THRESHOLD_VOLTS);
-        return {
-          ...prev,
-          vdd_volts: nextVdd,
-          target_powered: nextPowered,
-          core_state: deriveCoreStateFromVoltage(
-            prev.core_state,
-            nextVdd,
-            commandId,
-            commandSuccess,
-          ),
-        };
-      });
+      applyPicoSessionVoltage(vddVolts, commandId, commandSuccess, activeStore);
     },
-    [],
+    [activeStore],
   );
 
   const {
@@ -80,6 +94,7 @@ export function usePicoDevice({ onLog }: UsePicoDeviceOptions = {}) {
     setIsLoading,
     availablePorts,
     setAvailablePorts,
+    setHasScannedPorts,
     selectedPort,
     setSelectedPort,
     modelCatalog,
@@ -101,8 +116,6 @@ export function usePicoDevice({ onLog }: UsePicoDeviceOptions = {}) {
     deviceStatus,
     setDeviceStatus,
     isLoading,
-    selectedPort,
-    selectedModel,
     applyMeasuredVoltage,
     refreshPorts,
     refreshModelCatalog,
@@ -130,6 +143,7 @@ export function usePicoDevice({ onLog }: UsePicoDeviceOptions = {}) {
     isLoading,
     isFlashing,
     availablePorts,
+    hasScannedPorts,
     selectedPort,
     setSelectedPort,
     transportMode: resolveTransportMode(selectedPort),

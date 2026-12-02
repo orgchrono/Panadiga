@@ -48,10 +48,57 @@ pub fn inspect_sd_disk_command(
             "Alvo de disco/volume SD é obrigatório (ex.: E: ou sd.img).",
         ));
     }
-    let resolved_target = if clean.len() == 2 && clean.ends_with(':')
-        || clean.starts_with(r"\\.\")
-        || clean.starts_with('/')
+    let resolved_target = if (clean.len() == 2
+        && clean.ends_with(':')
+        && clean.as_bytes()[0].is_ascii_alphabetic())
+        || clean.starts_with(r"\\")
+        || clean.starts_with("//")
+        || clean.to_ascii_lowercase().starts_with("physicaldrive")
+        || clean == "/dev"
+        || clean.starts_with("/dev/")
     {
+        let sd_drives =
+            panadiga_core::hdd::list_sd_card_drives().map_err(PanadigaIpcError::from)?;
+        let norm_path = |s: &str| {
+            let t = s.trim().trim_end_matches(['\\', '/']);
+            if cfg!(windows) {
+                t.to_ascii_lowercase()
+            } else {
+                t.to_string()
+            }
+        };
+        let target_norm = norm_path(clean);
+        let target_stripped = target_norm.strip_prefix(r"\\.\").unwrap_or(&target_norm);
+        let matched = sd_drives.iter().any(|d| {
+            if d.is_system_drive
+                || !d.safe_to_write
+                || d.drive_role != panadiga_core::hdd::StorageMediaRole::SdCard
+            {
+                return false;
+            }
+            let dev = norm_path(&d.device_path);
+            let dev_stripped = dev.strip_prefix(r"\\.\").unwrap_or(&dev);
+            if target_norm == dev || target_stripped == dev_stripped {
+                return true;
+            }
+            d.mount_points.iter().any(|mp| {
+                let m = norm_path(mp);
+                !m.is_empty() && (target_norm == m || target_stripped == m)
+            }) || d.partitions.iter().any(|p| {
+                let pd = norm_path(&p.device_path);
+                let pd_stripped = pd.strip_prefix(r"\\.\").unwrap_or(&pd);
+                let pm = norm_path(&p.mount_point);
+                target_norm == pd
+                    || target_stripped == pd_stripped
+                    || (!pm.is_empty() && (target_norm == pm || target_stripped == pm))
+            })
+        });
+        if !matched {
+            return Err(PanadigaIpcError::validation(format!(
+                "Alvo '{}' recusado via IPC: apenas cartões SD removíveis validados por list_sd_card_drives() ou imagens .img autorizadas são permitidos.",
+                clean
+            )));
+        }
         clean.to_string()
     } else {
         resolve_safe_read_path(clean)?

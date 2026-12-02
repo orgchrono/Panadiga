@@ -152,6 +152,7 @@
       "badgeClamped": "CAP ACTIVE: {{gb}} GB (0xC6)",
       "badgeWaiting": "AWAITING BINARY",
       "inputLabel": "Source File (Partition 1 0x02000000, MAIN raw or hdd_100.bin)",
+      "inputPlaceholder": "firmware_and_images/extracted_partitions/hdd_partition_firmware_0x02000000.bin",
       "inspectBtn": "Inspect",
       "outputLabel": "Patched Output File (Optional — auto-generated if blank)",
       "outputPlaceholder": "Ex: extracted_partitions/hdd_partition_firmware_0x02000000_PATCHED_DYNAMIC.bin",

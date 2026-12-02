@@ -265,13 +265,8 @@ bool picofw_diag_watch_parse_args(const char *arg, picofw_diag_watch_spec_t *out
                     return false;
                 }
                 size_t wspan = 1u;
-                if (!is_er && ((1u + sc) < slen_w) && (step[1u + sc] == ',')) {
-                    uint32_t wval = 0u;
-                    const size_t vc = picofw_scan_hex_u32(step, slen_w, 1u + sc + 1u, &wval);
-                    if (vc == 0u) {
-                        return false;
-                    }
-                    wspan = (vc > 2u) ? 4u : 1u;
+                if (!is_er && !picofw_scan_panamon_write_span(step, slen_w, 1u + sc, &wspan)) {
+                    return false;
                 }
                 if (picofw_bus_check_access(
                         picofw_session_default_ctx(),
@@ -311,6 +306,8 @@ bool picofw_diag_watch_parse_args(const char *arg, picofw_diag_watch_spec_t *out
                 if (((op == 'J') || (op == 'j')) && !f14_ok) {
                     return false;
                 }
+            } else {
+                return false;
             }
         }
     } else {

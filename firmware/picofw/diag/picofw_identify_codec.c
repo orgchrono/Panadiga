@@ -182,7 +182,7 @@ size_t picofw_identify_format_line(
         (rep->hw_board != NULL) ? rep->hw_board : "UNVERIFIED",
         (rep->tv_system != NULL) ? rep->tv_system : "UNKNOWN",
         (rep->target_state != NULL) ? rep->target_state : "READY",
-        (rep->model_name != NULL) ? rep->model_name : "DMR-EH55",
+        (rep->model_name != NULL) ? rep->model_name : "UNKNOWN",
         (rep->tier != NULL) ? rep->tier : "PROFILE_ACTIVE",
         rep->caps_mask,
         (rep->ssot_hash != NULL) ? rep->ssot_hash : PICOFW_SSOT_HASH_STR

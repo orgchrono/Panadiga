@@ -175,6 +175,11 @@ static void test_diag_watch_parameterized_tx_and_e05(void) {
     assert(!picofw_diag_watch_parse_args("20000 \"PANAMON_TXN:R80000000; E80000000\"", &dw));
     assert(!picofw_diag_watch_parse_args("20000 PANAMON_TXN:RC0001000,000000010", &dw));
     assert(!picofw_diag_watch_parse_args("20000 PANAMON_TXN:J", &dw));
+    assert(!picofw_diag_watch_parse_args("20000 \"PANAMON_TXN:U CONFIRM_UPPER_NOR\"", &dw));
+    assert(!picofw_diag_watch_parse_args("20000 PANAMON_TXN:$M80000000,4:AA", &dw));
+    assert(!picofw_diag_watch_parse_args("20000 PANAMON_TXN:M80000000,4:AA", &dw));
+    assert(!picofw_diag_watch_parse_args("20000 PANAMON_TXN:W7FFFFFFE,11223344", &dw));
+    assert(!picofw_diag_watch_parse_args("20000 PANAMON_TXN:W7FFFFFFE,", &dw));
 
     assert(picofw_diag_watch_parse_args("20000 JIG NORUNLOCK:CONFIRM_UPPER_NOR WRITE:84200010,A5", &dw));
     assert(dw.nor_unlock && dw.action == PICOFW_DIAG_ACT_WRITE);

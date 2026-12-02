@@ -24,6 +24,7 @@ import {
 } from '@/services/androidBridge';
 import { bleService } from '@/services/bleService';
 import { capturePicoNvramLive, listPicoSerialPorts } from '@/services/picoService';
+import type { AppStore } from '@/store';
 import { ingestP7501DumpOutput, recordLiveNvramCapture } from '@/store/nvramCaptureBridge';
 import { formatHex32 } from '@/utils/formatters';
 import { mapSpansion142Sectors } from '@/utils/spansionTopology';
@@ -50,6 +51,7 @@ function shouldUseAndroidUsbOtg(explicitPort?: string): boolean {
 async function captureViaAndroidUsbOtg(
   baseAddr: number,
   wordCount: number,
+  targetStore?: AppStore,
 ): Promise<LiveNvramCaptureEvent> {
   const dumpCmd = buildDumpCommand(baseAddr, Math.min(wordCount, P7501_USB_OTG_DUMP_MAX_WORDS));
   const initialReply = sendAndroidUsbOtgCommand(dumpCmd, P7501_LIVE_DUMP_TIMEOUT_MS);
@@ -67,6 +69,7 @@ async function captureViaAndroidUsbOtg(
     ANDROID_USB_OTG_SOURCE,
     ANDROID_USB_OTG_PORT,
     baseAddr,
+    targetStore,
   );
   if (!captured) {
     throw new Error(translate('errors.nvram.usbOtgNoHexWords'));
@@ -77,10 +80,17 @@ async function captureViaAndroidUsbOtg(
 async function captureViaBleNus(
   baseAddr: number,
   wordCount: number,
+  targetStore?: AppStore,
 ): Promise<LiveNvramCaptureEvent> {
   const dumpCmd = buildDumpCommand(baseAddr, Math.min(wordCount, P7501_BLE_DUMP_MAX_WORDS));
   const reply = await bleService.sendAndAwaitReply(dumpCmd, P7501_LIVE_DUMP_TIMEOUT_MS);
-  const captured = await ingestP7501DumpOutput(reply, BLE_NUS_SOURCE, BLE_PICO_W_PORT, baseAddr);
+  const captured = await ingestP7501DumpOutput(
+    reply,
+    BLE_NUS_SOURCE,
+    BLE_PICO_W_PORT,
+    baseAddr,
+    targetStore,
+  );
   if (!captured) {
     throw new Error(translate('errors.nvram.bleNoHexWords'));
   }
@@ -205,15 +215,16 @@ export async function captureLivePicoNvramDump(
   explicitPort?: string,
   baseAddr = AM34_NVRAM_BASE_ADDR,
   wordCount = AM34_NVRAM_WORD_COUNT_16BIT,
+  targetStore?: AppStore,
 ): Promise<LiveNvramCaptureEvent> {
   if (shouldUseAndroidUsbOtg(explicitPort)) {
-    return captureViaAndroidUsbOtg(baseAddr, wordCount);
+    return captureViaAndroidUsbOtg(baseAddr, wordCount, targetStore);
   }
   if (bleService.isConnected() && (!explicitPort || explicitPort.startsWith('BLE_'))) {
-    return captureViaBleNus(baseAddr, wordCount);
+    return captureViaBleNus(baseAddr, wordCount, targetStore);
   }
   const targetPort = await resolveDesktopPicoPort(explicitPort);
   const evt = await capturePicoNvramLive(targetPort, baseAddr, wordCount);
-  recordLiveNvramCapture(evt);
+  recordLiveNvramCapture(evt, targetStore);
   return evt;
 }

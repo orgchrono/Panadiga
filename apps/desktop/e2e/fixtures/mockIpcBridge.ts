@@ -21,6 +21,7 @@ function getTestBridgeScript(): string {
       tsconfig,
       define: {
         'import.meta.env.DEV': 'true',
+        'import.meta.env.PROD': 'false',
         'import.meta.env.MODE': '"test"',
       },
     });
@@ -34,5 +35,8 @@ function getTestBridgeScript(): string {
  * before any page scripts run, keeping production bundles free of mocks.
  */
 export async function installMockIpcBridge(page: Page): Promise<void> {
+  page.on('pageerror', err => {
+    throw err;
+  });
   await page.addInitScript({ content: getTestBridgeScript() });
 }

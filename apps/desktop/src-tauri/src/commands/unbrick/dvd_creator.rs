@@ -79,7 +79,7 @@ fn build_dvd_creator_request(
         confirm_token,
         output_iso_path,
         model: opt_trimmed(&dto.media.model)
-            .unwrap_or("DMR-EH55")
+            .unwrap_or(panadiga_core::constants::DEFAULT_MODEL_ID)
             .to_string(),
         volume_label: opt_trimmed(&dto.volume_label)
             .unwrap_or("PANADIGA_REC")
@@ -159,12 +159,16 @@ pub async fn create_dvd_recovery_disc_command(
     if let Some(burner) = req.burner_id.as_deref()
         && !req.dry_run
     {
+        let digest = panadiga_core::bench::canonical_nonce_digest(
+            "dvd_burn_disc",
+            req.confirm_token.as_deref().unwrap_or("dvd_burn"),
+        );
         crate::commands::hardware_diag::require_destructive_nonce(
             state.inner(),
             request.nonce_id.as_deref(),
             panadiga_core::bench::OpKind::SdKitBuild,
             burner,
-            req.confirm_token.as_deref().unwrap_or("dvd_burn"),
+            &digest,
         )?;
     }
     let app_clone = app.clone();

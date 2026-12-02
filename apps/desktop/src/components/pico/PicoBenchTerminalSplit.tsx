@@ -1,5 +1,10 @@
 import React, { type RefObject } from 'react';
 import { Send } from 'lucide-react';
+import {
+  PICO_BENCH_SPLIT_INITIAL_PCT,
+  PICO_BENCH_SPLIT_MAX_PCT,
+  PICO_BENCH_SPLIT_MIN_PCT,
+} from '@/constants';
 import { TerminalView } from '@/components/TerminalView';
 import { Button, ResizableSplitPane } from '@/components/ui';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -11,7 +16,9 @@ export interface PicoBenchTerminalSplitProps {
   readonly ssot: HardwareSsotSpec;
   readonly currentMode: ColdBreakinMode;
   readonly onSelectMode: (mode: ColdBreakinMode) => void;
-  readonly logs: SerialLogEntry[];
+  readonly initialLeftPercent?: number;
+  readonly onLeftPercentChange?: (percent: number) => void;
+  readonly logs: readonly SerialLogEntry[];
   readonly clearLogs: () => void;
   readonly logContainerRef: RefObject<HTMLDivElement | null>;
   readonly commandInput: string;
@@ -23,6 +30,8 @@ export const PicoBenchTerminalSplit: React.FC<PicoBenchTerminalSplitProps> = ({
   ssot,
   currentMode,
   onSelectMode,
+  initialLeftPercent = PICO_BENCH_SPLIT_INITIAL_PCT,
+  onLeftPercentChange,
   logs,
   clearLogs,
   logContainerRef,
@@ -33,10 +42,10 @@ export const PicoBenchTerminalSplit: React.FC<PicoBenchTerminalSplitProps> = ({
   const { t } = useTranslation();
   return (
     <ResizableSplitPane
-      initialLeftPercent={42}
-      minLeftPercent={28}
-      maxLeftPercent={62}
-      storageKey="panadiga.split.picobench"
+      initialLeftPercent={initialLeftPercent}
+      minLeftPercent={PICO_BENCH_SPLIT_MIN_PCT}
+      maxLeftPercent={PICO_BENCH_SPLIT_MAX_PCT}
+      onLeftPercentChange={onLeftPercentChange}
       ariaLabel={t('pico.splitAria')}
       left={
         <div className="flex flex-col space-y-4 lg:min-h-[720px]">

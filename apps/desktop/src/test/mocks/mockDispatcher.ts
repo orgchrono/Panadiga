@@ -4,17 +4,31 @@
  * when running in Browser/Workbench Demo Mode or headless Vitest/Playwright suites.
  */
 
-import { handleMockBenchExtensionsCommand } from './mockBenchExtensionsHandlers';
+import {
+  handleMockBenchExtensionsCommand,
+  resetMockBenchExtensionsState,
+} from './mockBenchExtensionsHandlers';
 import { handleMockCalibrationCommand } from './mockCalibrationHandlers';
 import { handleMockCryptoCommand } from './mockCryptoHandlers';
-import { subscribeMockChannel } from './mockEventBus';
+import { resetMockEventBus, subscribeMockChannel } from './mockEventBus';
 import { handleMockHddCommand } from './mockHddHandlers';
 import { handleMockIrCommand } from './mockIrHandlers';
+import { mockPicoState } from './mockPicoFixtures';
 import { handleMockPicoCommand, buildMockPicoStatus } from './mockPicoHandlers';
-import { handleMockStudioExplorerCommand } from './mockStudioExplorerHandlers';
+import {
+  handleMockStudioExplorerCommand,
+  resetMockStudioExplorerState,
+} from './mockStudioExplorerHandlers';
 import { handleMockSystemCommand } from './mockSystemHandlers';
 import { handleMockUnbrickCommand } from './mockUnbrickHandlers';
 import { handleMockVaultCommand } from './mockVaultHandlers';
+
+export function resetAllMockStates(): void {
+  resetMockBenchExtensionsState();
+  resetMockStudioExplorerState();
+  resetMockEventBus();
+  mockPicoState.reset();
+}
 
 type MockDomainHandler = (cmd: string, args?: Record<string, unknown>) => unknown | undefined;
 
@@ -35,7 +49,7 @@ export async function handleMockCommand<T>(
   cmd: string,
   args?: Record<string, unknown>
 ): Promise<T> {
-  await new Promise(resolve => setTimeout(resolve, 80));
+  await Promise.resolve();
 
   for (const handler of DOMAIN_HANDLERS) {
     const result = handler(cmd, args);

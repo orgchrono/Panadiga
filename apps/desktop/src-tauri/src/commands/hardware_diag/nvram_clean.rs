@@ -216,18 +216,19 @@ pub async fn pico_panamon1_clean_nvram_command(
     state: tauri::State<'_, PanadigaBackendState>,
     request: PicoPanamon1CleanNvramRequestDto,
 ) -> IpcResult<PicoPanamon1CleanNvramResponseDto> {
-    let clean_port = request.port_name.trim().to_string();
+    let clean_port = crate::pico::types::extract_port_name(&request.port_name);
     if clean_port.is_empty() {
         return Err(PanadigaIpcError::validation(
             "portName obrigatório para limpeza ao vivo da NVRAM via Pico.",
         ));
     }
+    let digest = panadiga_core::bench::canonical_nonce_digest("panamon1_nvram_clean", &clean_port);
     super::bench_control::require_destructive_nonce(
         state.inner(),
         request.nonce_id.as_deref(),
         panadiga_core::bench::OpKind::NorWrite,
         "SA134..SA141",
-        &clean_port,
+        &digest,
     )?;
     let backend = state.inner().clone();
     let app_clone = app.clone();

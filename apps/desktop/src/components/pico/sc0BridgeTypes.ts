@@ -1,3 +1,4 @@
+import { MATSHITA_FE_UNLOCK_CMD } from '@/constants';
 import type { Sc0BridgeInputMode } from '@/models';
 
 export const RSP_QUICK_PROBES: ReadonlyArray<{
@@ -20,7 +21,7 @@ export const DRIVE_QUICK_COMMANDS: ReadonlyArray<{
   readonly label: string;
   readonly cmd: string;
 }> = [
-  { label: 'F/E Unlock', cmd: 'PASS 0x4d415453 0x48495441' },
+  { label: 'F/E Unlock', cmd: MATSHITA_FE_UNLOCK_CMD },
   { label: 'PASS', cmd: 'PASS' },
   { label: 'START', cmd: 'START' },
   { label: 'LDD', cmd: 'LDD' },

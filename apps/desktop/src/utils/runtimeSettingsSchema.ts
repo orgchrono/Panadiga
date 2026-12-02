@@ -62,7 +62,7 @@ export const runtimeSettingsSchema: z.ZodType<RuntimeSettings> = z.object({
       .min(RUNTIME_SETTINGS_BOUNDS.safeIrGpioMin)
       .max(RUNTIME_SETTINGS_BOUNDS.safeIrGpioMax)
       .refine((pin) => SAFE_PICO_IR_GPIOS.includes(pin), {
-        message: 'Pico IR TX GPIO must be in the safe GP6..GP9 or GP16..GP22 set',
+        message: 'INVALID_SAFE_IR_GPIO',
       }),
     ir_catalog_search_limit: z
       .number()

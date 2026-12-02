@@ -3,6 +3,7 @@
  * @brief Typed unidirectional `"panadiga://bench-event"` stream + pull snapshot + ephemeral operation nonces (`Plano B`).
  */
 
+import { SPANSION_BGO_SECTOR_RANGE_LABEL } from '@/constants';
 import {
   SSOT_BENCH_STREAM_LIMITS,
   SSOT_IPC_EVENTS,
@@ -11,6 +12,7 @@ import {
   type BenchSnapshot,
   type OperationNonceChallenge,
 } from '@/models/generated/ssot';
+import { computeCanonicalNonceDigest } from '@/utils/nonceDigest';
 import { invokeCommand, listenEvent } from './ipc';
 import { logger } from '@/utils/logger';
 
@@ -35,19 +37,21 @@ export const requestOperationNonce = (
   invokeCommand<OperationNonceChallenge>('request_operation_nonce', { request });
 
 /**
- * Shared DRY helper returning `existingNonceId` if provided or minting a fresh nonce for
- * destructive Tauri IPC calls (`request_operation_nonce`).
+ * Shared DRY helper returning `existingNonceId` if provided or minting a canonical SHA-256 nonce
+ * bound to `(opKind, target, "panadiga-nonce-v1:{domain}:{payload}")` for destructive Tauri IPC calls.
  */
-export async function mintOperationNonceId(
+export async function mintCanonicalOperationNonce(
   opKind: BenchOpKind,
   target: string,
-  inputSha256: string,
+  domain: string,
+  payload: string,
   existingNonceId?: string,
 ): Promise<string | undefined> {
   const cleanExisting = existingNonceId?.trim();
   if (cleanExisting) {
     return cleanExisting;
   }
+  const inputSha256 = computeCanonicalNonceDigest(domain, payload);
   const challenge = await requestOperationNonce({
     opKind,
     target,
@@ -63,10 +67,13 @@ export const requestLiveBgoNonce = (
   norPath?: string,
   planPath?: string,
 ): Promise<OperationNonceChallenge> => {
-  const inputSha256 = norPath?.trim() || planPath?.trim() || 'live_plan';
+  const inputSha256 = computeCanonicalNonceDigest(
+    'bgo_repair',
+    norPath?.trim() || planPath?.trim() || 'live_plan',
+  );
   return requestOperationNonce({
     opKind: 'nor_write',
-    target: 'SA26..SA70',
+    target: SPANSION_BGO_SECTOR_RANGE_LABEL,
     inputSha256,
   });
 };
@@ -94,6 +101,32 @@ function insertSortedEnvelope(
     : [...acc.slice(0, splitAt), item, ...acc.slice(splitAt)];
 }
 
+function createBenchStreamCursor() {
+  let hydrated = false;
+  let resyncing = false;
+  let lastSeq = 0;
+
+  return {
+    isHydrated: (): boolean => hydrated,
+    isResyncing: (): boolean => resyncing,
+    getLastSeq: (): number => lastSeq,
+    beginResync: (): void => {
+      resyncing = true;
+    },
+    abortResync: (): void => {
+      resyncing = false;
+    },
+    markHydrated: (seq: number): void => {
+      hydrated = true;
+      resyncing = false;
+      lastSeq = seq;
+    },
+    advanceSeq: (seq: number): void => {
+      lastSeq = seq;
+    },
+  };
+}
+
 /**
  * Subscribes to `"panadiga://bench-event"` BEFORE pulling `get_bench_snapshot()`,
  * dropping stale envelopes (`seq <= snap.seq`) and automatically resyncing on sequence gaps.
@@ -103,8 +136,7 @@ export async function subscribeBenchStreamWithSnapshot(
 ): Promise<() => void> {
   const controller = new AbortController();
   const buffered = new Map<number, BenchEventEnvelope>();
-  const flags = new Set<'hydrated' | 'resyncing'>();
-  const seqCursor = new Map<'last', number>();
+  const cursor = createBenchStreamCursor();
 
   const bufferEnvelope = (env: BenchEventEnvelope): void => {
     if (buffered.size >= SSOT_BENCH_STREAM_LIMITS.logBufferCapLines) {
@@ -117,14 +149,14 @@ export async function subscribeBenchStreamWithSnapshot(
   };
 
   const triggerResync = async (): Promise<void> => {
-    if (flags.has('resyncing') || controller.signal.aborted) {
+    if (cursor.isResyncing() || controller.signal.aborted) {
       return;
     }
-    flags.add('resyncing');
+    cursor.beginResync();
     try {
       await pullSnapshotAndDrain();
     } catch (err) {
-      flags.delete('resyncing');
+      cursor.abortResync();
       logger.warn('BENCH_STREAM', 'Failed resyncing bench stream snapshot', err);
     }
   };
@@ -133,11 +165,11 @@ export async function subscribeBenchStreamWithSnapshot(
     if (controller.signal.aborted) {
       return;
     }
-    if (!flags.has('hydrated') || flags.has('resyncing')) {
+    if (!cursor.isHydrated() || cursor.isResyncing()) {
       bufferEnvelope(env);
       return;
     }
-    const lastSeq = seqCursor.get('last') ?? 0;
+    const lastSeq = cursor.getLastSeq();
     if (env.seq <= lastSeq) {
       return;
     }
@@ -148,7 +180,7 @@ export async function subscribeBenchStreamWithSnapshot(
       void triggerResync();
       return;
     }
-    seqCursor.set('last', env.seq);
+    cursor.advanceSeq(env.seq);
     callbacks.onEvent(env);
   };
 
@@ -157,9 +189,7 @@ export async function subscribeBenchStreamWithSnapshot(
     if (controller.signal.aborted) {
       return;
     }
-    flags.add('hydrated');
-    flags.delete('resyncing');
-    seqCursor.set('last', snap.seq);
+    cursor.markHydrated(snap.seq);
     callbacks.onSnapshot(snap);
     const orderedPending = Array.from(buffered.values()).reduce<readonly BenchEventEnvelope[]>(
       insertSortedEnvelope,

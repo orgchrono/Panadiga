@@ -19,6 +19,9 @@
 #include "pico/time.h"
 #include "hardware/adc.h"
 #include "hardware/gpio.h"
+#if !defined(PICO_HOST_TEST)
+#include "hardware/sync.h"
+#endif
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -72,6 +75,21 @@ uint32_t picofw_hw_get_nsw5v_dropouts(void) {
     return s_nsw5v_dropouts;
 }
 
+void picofw_hw_read_dropout_snapshot(uint32_t *out_dropouts, uint32_t *out_acked) {
+#if !defined(PICO_HOST_TEST)
+    const uint32_t irq_state = save_and_disable_interrupts();
+#endif
+    if (out_dropouts != NULL) {
+        *out_dropouts = s_nsw5v_dropouts;
+    }
+    if (out_acked != NULL) {
+        *out_acked = s_nsw5v_acked_dropouts;
+    }
+#if !defined(PICO_HOST_TEST)
+    restore_interrupts(irq_state);
+#endif
+}
+
 bool picofw_hw_is_nsw5v_fault_latched(void) {
     return s_nsw5v_dropouts != s_nsw5v_acked_dropouts;
 }
@@ -85,11 +103,18 @@ bool picofw_hw_ack_fault(void) {
     if ((vdd_mv < PICOFW_SSOT_VDD_MIN_MV) || (vdd_mv >= PICOFW_SSOT_VDD_FLOATING_CEIL_MV)) {
         return false;
     }
+    bool cleared = false;
+#if !defined(PICO_HOST_TEST)
+    const uint32_t irq_state = save_and_disable_interrupts();
+#endif
     if (s_nsw5v_dropouts == snap) {
         s_nsw5v_acked_dropouts = snap;
-        return true;
+        cleared = true;
     }
-    return false;
+#if !defined(PICO_HOST_TEST)
+    restore_interrupts(irq_state);
+#endif
+    return cleared;
 }
 
 void picofw_hw_clear_nsw5v_fault_latch(void) {
@@ -129,16 +154,24 @@ void picofw_hw_poll_rail_recovery(void) {
     picofw_hotplug_fsm_t *const fsm = picofw_hw_hotplug_fsm();
     picofw_hotplug_fsm_step(fsm, vdd_mv, nsw_h, fault, &changed, &clear_fault);
 
-    const bool fault_after = (clear_fault && (s_nsw5v_dropouts == drops_snap)) ? false : fault;
-    if (clear_fault && (s_nsw5v_dropouts == drops_snap)) {
-        s_nsw5v_acked_dropouts = drops_snap;
+#if !defined(PICO_HOST_TEST)
+    const uint32_t irq_state = save_and_disable_interrupts();
+#endif
+    /* S08: Fault latch is NEVER auto-cleared on rail recovery; only explicit `FAULTACK` resets it. */
+    const bool rail_stable_recovered = clear_fault && (s_nsw5v_dropouts == drops_snap);
+    const bool fault_after = fault;
+    if (rail_stable_recovered) {
         s_nsw5v_recoveries += 1u;
     }
+#if !defined(PICO_HOST_TEST)
+    restore_interrupts(irq_state);
+#endif
     if (!gdb_rsp_is_active()) {
-        if ((fsm->state == PICOFW_HP_ONLINE_AWAKE) &&
+        if (!fault_after &&
+            (fsm->state == PICOFW_HP_ONLINE_AWAKE) &&
             (picofw_led_get_state().mode == LED_MODE_BUS_FAULT)) {
             picofw_led_set_auto_mode(LED_MODE_HEARTBEAT_IDLE);
-        } else if (changed && (fsm->state == PICOFW_HP_DROPOUT_FAULT)) {
+        } else if (fault_after || (changed && (fsm->state == PICOFW_HP_DROPOUT_FAULT))) {
             picofw_led_set_auto_mode(LED_MODE_BUS_FAULT);
         }
     }
@@ -179,15 +212,14 @@ void picofw_hw_enforce_nsw5v_hiz(void) {
     gpio_disable_pulls(P7501_PIN_NSW5V);
 }
 
-void picofw_hw_restore_sw_uart_adc0(void) {
-    /* Clear SIO output enable BEFORE adc_gpio_init() so GP26 can never stay latched LOW */
-    gpio_set_function(P7501_PIN_SW_UART_ADC, GPIO_FUNC_SIO);
-    gpio_set_dir(P7501_PIN_SW_UART_ADC, GPIO_IN);
-    gpio_disable_pulls(P7501_PIN_SW_UART_ADC);
-    adc_gpio_init(P7501_PIN_SW_UART_ADC);
-}
-
 picofw_status_t picofw_hw_init(void) {
+    s_nsw5v_dropouts = 0u;
+    s_nsw5v_acked_dropouts = 0u;
+    s_nsw5v_recoveries = 0u;
+    s_last_rail_poll_ms = 0u;
+    s_contention_latched = false;
+    picofw_hotplug_fsm_init(picofw_hw_hotplug_fsm());
+
     /* Pin 5 NSW5V (GP3): Clear reset-default PDE pull-down BEFORE gpio_init() (RP2350 ISO safety). */
     gpio_disable_pulls(P7501_PIN_NSW5V);
     gpio_init(P7501_PIN_NSW5V);
@@ -222,12 +254,6 @@ picofw_status_t picofw_hw_init(void) {
     gpio_set_slew_rate(P7501_PIN_XRESET, GPIO_SLEW_RATE_SLOW);
     gpio_set_slew_rate(P7501_PIN_SW_UART_ADC, GPIO_SLEW_RATE_SLOW);
 
-    s_nsw5v_dropouts = 0u;
-    s_nsw5v_acked_dropouts = 0u;
-    s_nsw5v_recoveries = 0u;
-    s_last_rail_poll_ms = 0u;
-    s_contention_latched = false;
-    picofw_hotplug_fsm_init(picofw_hw_hotplug_fsm());
     s_initialized = true;
     return PICOFW_OK;
 }
@@ -281,79 +307,12 @@ void picofw_hw_sw_uart_set_low(bool assert_low) {
     }
 }
 
-uint32_t picofw_hw_sample_sw_uart_mv(bool pull_down, bool pull_up) {
-    picofw_hw_restore_sw_uart_adc0();
-    adc_select_input(PICOFW_ADC_CH_VDD);
-
-    if (pull_down) {
-        gpio_pull_down(P7501_PIN_SW_UART_ADC);
-    } else if (pull_up) {
-        gpio_pull_up(P7501_PIN_SW_UART_ADC);
-    } else {
-        gpio_disable_pulls(P7501_PIN_SW_UART_ADC);
-    }
-    sleep_us(PICOFW_ADC_PULLDOWN_SETTLE_US);
-
-    /* Discard first conversion after mux/pull switch before averaging */
-    (void)adc_read();
-    uint32_t accumulator = 0U;
-    for (uint8_t i = 0U; i < PICOFW_ADC_SAMPLE_COUNT; ++i) {
-        accumulator += (uint32_t)adc_read();
-    }
-
-    gpio_disable_pulls(P7501_PIN_SW_UART_ADC);
-    const uint32_t denom = 4096UL * (uint32_t)PICOFW_ADC_SAMPLE_COUNT;
-    return (uint32_t)((((uint64_t)accumulator * (uint64_t)PICOFW_SSOT_VDD_NOMINAL_MV) + (denom / 2ULL)) / denom);
-}
-
 bool picofw_hw_is_nsw5v_high(void) {
     return gpio_get(P7501_PIN_NSW5V);
 }
 
 bool picofw_hw_is_sw_uart_forced_low(void) {
     return gpio_is_dir_out(P7501_PIN_SW_UART_ADC);
-}
-
-uint32_t picofw_hw_read_vdd_mv(void) {
-    /* Never clobber an active JIGPIN LOW assertion on GP26! */
-    if (gpio_is_dir_out(P7501_PIN_SW_UART_ADC)) {
-        return 0u;
-    }
-    /* Brief pull-down discriminates an open floating pin (~0mV) from connected P7501 (~2680mV) */
-    const uint32_t mv_pd = picofw_hw_sample_sw_uart_mv(true, false);
-    if (mv_pd < PICOFW_SSOT_VDD_PULLDOWN_MIN_MV) {
-        return mv_pd;
-    }
-    return picofw_hw_sample_sw_uart_mv(false, false);
-}
-
-bool picofw_hw_is_target_powered(void) {
-    const uint32_t mv = picofw_hw_read_vdd_mv();
-    return (mv >= PICOFW_SSOT_VDD_MIN_MV) && (mv < PICOFW_SSOT_VDD_FLOATING_CEIL_MV);
-}
-
-void picofw_hw_rail_snapshot(picofw_rail_snap_t *out, bool active_vdd_sample) {
-    if (out == NULL) {
-        return;
-    }
-    const bool jig = gpio_is_dir_out(P7501_PIN_SW_UART_ADC);
-    out->dropouts = s_nsw5v_dropouts;
-    out->acked_dropouts = s_nsw5v_acked_dropouts;
-    out->nsw5v_high = gpio_get(P7501_PIN_NSW5V);
-    out->jig_strapped_low = jig;
-    if (jig) {
-        out->vdd_mv = 0u;
-    } else if (active_vdd_sample) {
-        out->vdd_mv = picofw_hw_read_vdd_mv();
-    } else {
-        out->vdd_mv = picofw_hw_hotplug_fsm()->last_vdd_mv;
-    }
-}
-
-bool picofw_hw_is_rail_healthy(void) {
-    picofw_rail_snap_t snap;
-    picofw_hw_rail_snapshot(&snap, true);
-    return picofw_rail_is_healthy(&snap);
 }
 
 bool picofw_hw_is_initialized(void) {
@@ -412,24 +371,6 @@ void picofw_hw_isolate_bus_hiz(void) {
     gpio_disable_pulls(PICOFW_I2C_SCL_PIN);
 
     picofw_hw_restore_sw_uart_adc0();
-}
-
-void picofw_hw_sample_bus_pins(picofw_bus_pin_sample_t *out) {
-    if (out == NULL) {
-        return;
-    }
-    picofw_hw_enforce_nsw5v_hiz();
-    out->jig_latched = gpio_is_dir_out(P7501_PIN_SW_UART_ADC);
-    out->vdd_mv = out->jig_latched ? 0u : picofw_hw_read_vdd_mv();
-    out->nsw5v_high = gpio_get(P7501_PIN_NSW5V);
-    const bool powered = out->nsw5v_high || (out->vdd_mv >= PICOFW_SSOT_VDD_MIN_MV);
-    /* Avoid engaging GP26 internal pull-up into an unpowered or JIG-held board (anti-backpower). */
-    out->sw_pu_mv = (out->jig_latched || !powered)
-        ? out->vdd_mv
-        : picofw_hw_sample_sw_uart_mv(false, true);
-    out->rxd_high = gpio_get(P7501_PIN_RXD);
-    out->txd_high = gpio_get(P7501_PIN_TXD);
-    out->xreset_high = gpio_get(P7501_PIN_XRESET);
 }
 
 void picofw_hw_engage_uart_bus(void) {

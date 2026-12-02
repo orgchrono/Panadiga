@@ -86,7 +86,7 @@ export const VaultDvdCreatorCard: React.FC<VaultDvdCreatorCardProps> = props => 
             data-testid="express-dvd-confirm-input"
             value={props.dvdConfirmToken}
             onChange={e => props.onChangeDvdConfirmToken(e.target.value)}
-            placeholder="CONFIRM-sr0"
+            placeholder={t('express.dvd.confirmPlaceholder')}
           />
         </div>
       )}
@@ -123,7 +123,16 @@ export const VaultDvdCreatorCard: React.FC<VaultDvdCreatorCardProps> = props => 
           <CheckCircle2 className="h-4 w-4 text-emerald-400" />
           <AlertTitle className="text-xs">{t('express.dvd.successTitle')}</AlertTitle>
           <AlertDescription className="text-[11px] font-mono break-all">
-            {props.dvdReport.volumeLabel} • {props.dvdReport.writeSpeedPolicy} • {props.dvdReport.inspection.overall_status}
+            {props.dvdReport.volumeLabel} •{' '}
+            {props.dvdReport.writeSpeedPolicy === '1x_or_drive_minimum_dao'
+              ? t('express.dvd.policy1xLabel')
+              : props.dvdReport.writeSpeedPolicy}{' '}
+            •{' '}
+            {t(
+              props.dvdReport.inspection.overall_status === 'PASS'
+                ? 'express.dvd.statusPass'
+                : 'express.dvd.statusAttention',
+            )}
           </AlertDescription>
         </Alert>
       )}

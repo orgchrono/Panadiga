@@ -25,8 +25,11 @@ export interface RawAndroidBridge {
   connectUsbOtg(targetDeviceName: string): string;
   disconnectUsbOtg(): void;
   sendUsbOtgCommand(command: string, timeoutMs: number): string;
+  sendUsbOtgCommandAuthorized?(command: string, timeoutMs: number, nonceId: string): string;
+  issueOperationNonce?(opKind: string, target: string, domain: string, payload: string): string;
   connectBleNus(timeoutMs: number): string;
   sendBleCommand(command: string, timeoutMs: number): string;
+  sendBleCommandAuthorized?(command: string, timeoutMs: number, nonceId: string): string;
   disconnectBleNus(): void;
 }
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Cpu, Loader2, ShieldCheck, Wrench } from 'lucide-react';
+import { CheckCircle2, Cpu, Loader2, Wrench } from 'lucide-react';
 import {
   Alert,
   AlertDescription,
@@ -11,8 +11,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
 } from '@/components/ui';
+import { SPANSION_BGO_SECTOR_RANGE_LABEL } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
 import type {
   Eh55BgoAuditReport,
@@ -21,17 +21,20 @@ import type {
   NvramCleanReport,
   PicoEh55NorDumpResponse,
 } from '@/models';
-import { ExpressModeChoiceGroup } from './ExpressModeChoiceGroup';
+import { NorSourceStepCard } from './NorSourceStepCard';
 import { NorThreeZoneHealthCard } from './NorThreeZoneHealthCard';
 import { TechnicalDetailsDrawer, type TechnicalDetailRow } from './TechnicalDetailsDrawer';
-
-const PCT_FULL = 100;
 
 export interface NorDumpPatchMissionProps {
   readonly norSourceMode: 'local' | 'pico';
   readonly onSelectSourceMode: (mode: 'local' | 'pico') => void;
   readonly localNorPath?: string;
   readonly onChangeLocalNorPath?: (path: string) => void;
+  readonly picoPorts?: readonly string[];
+  readonly picoPortsLoading?: boolean;
+  readonly picoPortInput?: string;
+  readonly onChangePortInput?: (port: string) => void;
+  readonly onRefreshPorts?: () => void;
   readonly norCapturing: boolean;
   readonly norProgress: NorDumpProgressEvent | null;
   readonly norDumpReport: PicoEh55NorDumpResponse | null;
@@ -62,14 +65,17 @@ function buildNorTechRows(
     ? [
         {
           label: t('express.technical.geometryLabel'),
-          value: `0x${norAuditNvram.nvram_offset_start.toString(16).toUpperCase()}..0x${norAuditNvram.nvram_offset_end.toString(16).toUpperCase()}`,
+          value: `SA0..SA10 (E05 RO) • ${SPANSION_BGO_SECTOR_RANGE_LABEL} (BGO FTL) • SA134..SA141 @ 0x${norAuditNvram.nvram_offset_start.toString(16).toUpperCase()}..0x${norAuditNvram.nvram_offset_end.toString(16).toUpperCase()}`,
         },
       ]
     : [];
   const repairRows = norRepairResult
     ? [
-        { label: 'CoW Output', value: norRepairResult.summaryPath },
-        { label: `${t('express.technical.sha256Label')} (Post)`, value: norRepairResult.sha256 },
+        { label: t('express.norMission.cowOutputLabel'), value: norRepairResult.summaryPath },
+        {
+          label: `${t('express.technical.sha256Label')} (${t('express.norMission.postSuffix')})`,
+          value: norRepairResult.sha256,
+        },
       ]
     : [];
   return [...dumpRows, ...nvramRows, ...repairRows];
@@ -80,6 +86,11 @@ export const NorDumpPatchMission: React.FC<NorDumpPatchMissionProps> = ({
   onSelectSourceMode,
   localNorPath = '',
   onChangeLocalNorPath,
+  picoPorts = [],
+  picoPortsLoading = false,
+  picoPortInput = '',
+  onChangePortInput,
+  onRefreshPorts,
   norCapturing,
   norProgress,
   norDumpReport,
@@ -96,10 +107,6 @@ export const NorDumpPatchMission: React.FC<NorDumpPatchMissionProps> = ({
   const { t } = useTranslation();
   const isInspecting = norCapturing || norAuditing;
   const hasAudit = Boolean(norAuditNvram || norAuditBgo);
-  const progressPct =
-    norProgress && norProgress.total > 0
-      ? Math.min(PCT_FULL, Math.round((norProgress.current / norProgress.total) * PCT_FULL))
-      : 0;
   const techRows = buildNorTechRows(t, norDumpReport, norAuditNvram, norRepairResult);
   const inspectLabel = isInspecting
     ? t('express.norMission.inspectingBtn')
@@ -126,54 +133,21 @@ export const NorDumpPatchMission: React.FC<NorDumpPatchMissionProps> = ({
 
       <CardContent className="space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
-            <h3 className="text-xs font-mono font-bold text-cyan-300">
-              {t('express.norMission.step1Title')}
-            </h3>
-            <ExpressModeChoiceGroup
-              activeValue={norSourceMode}
-              onSelect={onSelectSourceMode}
-              options={[
-                { value: 'local', label: t('express.norMission.sourceLocalBtn'), testId: 'express-nor-source-local' },
-                { value: 'pico', label: t('express.norMission.sourcePicoBtn'), testId: 'express-nor-source-pico' },
-              ]}
-            />
-            {norSourceMode === 'local' && onChangeLocalNorPath && (
-              <div className="space-y-1">
-                <label htmlFor="express-nor-local-path" className="block text-[11px] font-mono text-slate-400">
-                  {t('express.norMission.localPathLabel')}
-                </label>
-                <Input
-                  id="express-nor-local-path"
-                  data-testid="express-nor-local-path-input"
-                  value={localNorPath}
-                  onChange={e => onChangeLocalNorPath(e.target.value)}
-                  placeholder={t('express.norMission.localPathPlaceholder')}
-                  className="text-xs font-mono"
-                />
-              </div>
-            )}
-            {norProgress && (
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-mono text-cyan-300">
-                  <span className="truncate">{norProgress.stage}</span>
-                  <span>{progressPct}%</span>
-                </div>
-                <progress value={progressPct} max={PCT_FULL} className="w-full h-2 rounded-full bg-slate-900 accent-cyan-400" />
-              </div>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              data-testid="express-nor-inspect-btn"
-              disabled={isInspecting}
-              onClick={onExecuteInspect}
-              className="w-full gap-2 border-cyan-500/40 text-cyan-200"
-            >
-              {isInspecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>{inspectLabel}</span>
-            </Button>
-          </div>
+          <NorSourceStepCard
+            norSourceMode={norSourceMode}
+            onSelectSourceMode={onSelectSourceMode}
+            localNorPath={localNorPath}
+            onChangeLocalNorPath={onChangeLocalNorPath}
+            picoPorts={picoPorts}
+            picoPortsLoading={picoPortsLoading}
+            picoPortInput={picoPortInput}
+            onChangePortInput={onChangePortInput}
+            onRefreshPorts={onRefreshPorts}
+            isInspecting={isInspecting}
+            inspectLabel={inspectLabel}
+            norProgress={norProgress}
+            onExecuteInspect={onExecuteInspect}
+          />
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2.5">
             <h3 className="text-xs font-mono font-bold text-cyan-300">

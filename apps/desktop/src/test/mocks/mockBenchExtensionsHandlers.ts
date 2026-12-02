@@ -3,11 +3,13 @@
  */
 
 import {
+  SPANSION_BGO_BASE_OFFSET,
   SPANSION_BGO_EXPECTED_P2_COUNT,
   SPANSION_BGO_FIRST_SA,
   SPANSION_BGO_LAST_SA,
   SPANSION_BGO_L2P_SA_PRIMARY,
   SPANSION_BGO_L2P_SA_SECONDARY,
+  SPANSION_BGO_SIZE_BYTES,
   SPANSION_64KB_SECTOR_BYTES,
   UPPER_NOR_CONFIRM_TOKEN,
 } from '@/constants';
@@ -28,17 +30,19 @@ import {
   type BenchSnapshot,
   type OperationNonceChallenge,
 } from '@/models/generated/ssot';
+import { computeCanonicalNonceDigest, isValidNonceSha256Hex } from '@/utils/nonceDigest';
 import { readBooleanProp, readStringProp } from '@/utils/typeGuards';
 import { publishMockEvent, readMockRequest } from './mockEventBus';
 
 const P1_ACTIVE_COUNT = 2;
 const L2P_ACTIVE_PAGES = 1024;
 const NFROM_COUNT = 12;
-const BGO_WINDOW_START_VA = 0x801a_0000;
-const BGO_WINDOW_END_VA = 0x8047_0000;
+const BOTTOM_BOOT_SECTOR_BIAS = 7;
 const NOR_BASE_PHYS = 0x8000_0000;
+const BGO_WINDOW_START_VA = NOR_BASE_PHYS + SPANSION_BGO_BASE_OFFSET;
+const BGO_WINDOW_END_VA = BGO_WINDOW_START_VA + SPANSION_BGO_SIZE_BYTES;
 const NOR_DUMP_TOTAL_LEN = 0x0080_0000;
-const BGO_TOTAL_LEN = 0x002d_0000;
+const BGO_TOTAL_LEN = SPANSION_BGO_SIZE_BYTES;
 const MOCK_POST_BGO_SHA = '11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff';
 const MOCK_NOR_SHA = 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100';
 const MOCK_BACKUP_SHA = '99887766554433221100ffeeddccbbaa99887766554433221100ffeeddccbbaa';
@@ -63,11 +67,17 @@ const MOCK_PROGRESS_STEPS = 4;
 const mockNonceStore = new Map<string, OperationNonceChallenge>();
 const mockNonceCounter = new Map<'seq', number>();
 
+export function resetMockBenchExtensionsState(): void {
+  mockNonceStore.clear();
+  mockNonceCounter.clear();
+}
+
 export function verifyAndConsumeMockNonce(
   nonceId: string | undefined,
   expectedOpKind: BenchOpKind,
   expectedTarget: string,
-  expectedInput: string,
+  domain: string,
+  payload: string,
 ): void {
   const cleanId = nonceId?.trim();
   if (!cleanId) {
@@ -75,20 +85,28 @@ export function verifyAndConsumeMockNonce(
   }
   const entry = mockNonceStore.get(cleanId);
   if (!entry) {
-    throw new Error(`Unknown or already-consumed operation nonce '${cleanId}'.`);
-  }
-  if (entry.op_kind !== expectedOpKind) {
-    throw new Error(`Nonce '${cleanId}' bound to ${entry.op_kind}, not ${expectedOpKind}.`);
-  }
-  if (entry.target !== expectedTarget) {
-    throw new Error(`Nonce '${cleanId}' target '${entry.target}' != '${expectedTarget}'.`);
-  }
-  if (entry.input_sha256 !== expectedInput.trim().toLowerCase()) {
-    throw new Error(
-      `Nonce '${cleanId}' payload '${entry.input_sha256}' != '${expectedInput.trim().toLowerCase()}'.`,
-    );
+    throw new Error(`Invalid or expired operation nonce '${cleanId}'.`);
   }
   mockNonceStore.delete(cleanId);
+  if (Date.now() > entry.expires_at_ms) {
+    throw new Error(`Invalid or expired operation nonce '${cleanId}' (expired).`);
+  }
+  if (entry.op_kind !== expectedOpKind) {
+    throw new Error(
+      `Invalid or expired operation nonce '${cleanId}': bound to ${entry.op_kind}, not ${expectedOpKind}.`,
+    );
+  }
+  if (entry.target !== expectedTarget) {
+    throw new Error(
+      `Invalid or expired operation nonce '${cleanId}': target '${entry.target}' != '${expectedTarget}'.`,
+    );
+  }
+  const expectedDigest = computeCanonicalNonceDigest(domain, payload);
+  if (entry.input_sha256 !== expectedDigest) {
+    throw new Error(
+      `Invalid or expired operation nonce '${cleanId}': digest '${entry.input_sha256}' != '${expectedDigest}'.`,
+    );
+  }
 }
 
 function isBenchOpKind(value: string): value is BenchOpKind {
@@ -97,7 +115,9 @@ function isBenchOpKind(value: string): value is BenchOpKind {
     value === 'nor_write' ||
     value === 'sd_kit_build' ||
     value === 'boottrace' ||
-    value === 'ram_probe'
+    value === 'ram_probe' ||
+    value === 'vault_ingest' ||
+    value === 'profile_promote'
   );
 }
 
@@ -113,10 +133,11 @@ function buildBgoAuditReport(): Eh55BgoAuditReport {
       : p2Id >= 1 && p2Id <= SPANSION_BGO_EXPECTED_P2_COUNT
         ? 'Partition2'
         : 'Spare';
+    const flashOffset = (sa - BOTTOM_BOOT_SECTOR_BIAS) * SPANSION_64KB_SECTOR_BYTES;
     return {
       sa,
-      flash_offset: sa * SPANSION_64KB_SECTOR_BYTES,
-      phys_va: NOR_BASE_PHYS + sa * SPANSION_64KB_SECTOR_BYTES,
+      flash_offset: flashOffset,
+      phys_va: NOR_BASE_PHYS + flashOffset,
       sector_id: isP1 ? idx : p2Id >= 1 && p2Id <= SPANSION_BGO_EXPECTED_P2_COUNT ? p2Id : 0xffff,
       kind,
       migration_idx: null,
@@ -194,7 +215,11 @@ export function handleMockBenchExtensionsCommand(
       const opKindRaw = readStringProp(req, 'opKind')?.trim() ?? 'nor_write';
       const opKind: BenchOpKind = isBenchOpKind(opKindRaw) ? opKindRaw : 'nor_write';
       const target = readStringProp(req, 'target')?.trim() || 'SA26..SA70';
-      const inputSha256 = (readStringProp(req, 'inputSha256')?.trim() || 'live_plan').toLowerCase();
+      const rawSha = readStringProp(req, 'inputSha256')?.trim() ?? '';
+      if (!isValidNonceSha256Hex(rawSha)) {
+        throw new Error('inputSha256 inválido: informe um digest SHA-256 canônico (64 hex chars).');
+      }
+      const inputSha256 = rawSha.toLowerCase();
       const nextSeq = (mockNonceCounter.get('seq') ?? 0) + 1;
       mockNonceCounter.set('seq', nextSeq);
       const nowMs = Date.now();
@@ -237,7 +262,7 @@ export function handleMockBenchExtensionsCommand(
       });
       const response: PicoEh55NorDumpResponse = {
         outputPath: outPath,
-        startVaHex: slice === 'full' ? '0x80000000' : '0x801A0000',
+        startVaHex: slice === 'full' ? '0x80000000' : '0x80130000',
         totalLen: len,
         sha256: MOCK_NOR_SHA,
         slices: [
@@ -277,26 +302,13 @@ export function handleMockBenchExtensionsCommand(
       if (token !== UPPER_NOR_CONFIRM_TOKEN) {
         throw new Error(`Invalid Upper NOR unlock token: expected ${UPPER_NOR_CONFIRM_TOKEN}`);
       }
-      const nonceId = readStringProp(req, 'nonceId')?.trim() ?? '';
-      if (!nonceId) {
-        throw new Error('nonceId obrigatório: solicite request_operation_nonce antes de live repair.');
-      }
-      const challenge = mockNonceStore.get(nonceId);
-      mockNonceStore.delete(nonceId);
-      const expectedInput = (
-        readStringProp(req, 'norPath')?.trim() ||
-        readStringProp(req, 'planPath')?.trim() ||
-        'live_plan'
-      ).toLowerCase();
-      if (
-        !challenge ||
-        Date.now() > challenge.expires_at_ms ||
-        challenge.op_kind !== 'nor_write' ||
-        challenge.target !== 'SA26..SA70' ||
-        challenge.input_sha256 !== expectedInput
-      ) {
-        throw new Error(`Invalid or expired operation nonce '${nonceId}'.`);
-      }
+      verifyAndConsumeMockNonce(
+        readStringProp(req, 'nonceId'),
+        'nor_write',
+        'SA26..SA70',
+        'bgo_repair',
+        readStringProp(req, 'norPath')?.trim() || readStringProp(req, 'planPath')?.trim() || 'live_plan',
+      );
       const backupDir = readStringProp(req, 'backupDir') ?? 'unbrick_out/bgo_pre_repair_backup';
       publishMockEvent('bgo://repair-progress', {
         stage: 'complete',
@@ -325,8 +337,9 @@ export function handleMockBenchExtensionsCommand(
     }
 
     case 'pico_probe_davis_ide_command': {
-      const port = readStringProp(req, 'portName') ?? 'COM10';
-      const drive = readStringProp(req, 'drive') ?? 'master';
+      const port = (readStringProp(req, 'portName') ?? 'COM10').trim();
+      const drive = (readStringProp(req, 'drive') ?? 'master').trim() || 'master';
+      verifyAndConsumeMockNonce(readStringProp(req, 'nonceId'), 'ram_probe', drive, 'davis_probe', port);
       const payload: PicoProbeDavisIdeResponse = {
         port,
         driveSelHex: drive === 'slave' ? '0xB0' : '0xA0',
@@ -381,6 +394,13 @@ export function handleMockBenchExtensionsCommand(
       if (!port) {
         throw new Error('portName obrigatório para limpeza ao vivo da NVRAM via Pico.');
       }
+      verifyAndConsumeMockNonce(
+        readStringProp(req, 'nonceId'),
+        'nor_write',
+        'SA134..SA141',
+        'panamon1_nvram_clean',
+        port,
+      );
       const backupDir = (readStringProp(req, 'backupDir') ?? '').trim() || 'backups/nvram_pre_clean';
       publishMockEvent('nvram://clean-progress', {
         port,

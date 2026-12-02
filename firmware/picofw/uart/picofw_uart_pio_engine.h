@@ -63,6 +63,12 @@ void picofw_pio_tx_bytes_duplex(
     picofw_pio_rx_drain_cb_t on_rx_byte,
     void *rx_ctx
 );
+void picofw_pio_tx_bytes_loopback(
+    const uint8_t *data,
+    size_t len,
+    picofw_pio_rx_drain_cb_t on_rx_byte,
+    void *rx_ctx
+);
 void picofw_pio_tx_break_ms(uint32_t break_ms, bool force_sw_uart_low);
 
 #ifdef __cplusplus

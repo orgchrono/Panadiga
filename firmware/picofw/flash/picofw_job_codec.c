@@ -110,7 +110,8 @@ bool picofw_job_check_policy(
     }
 
     if (spec->kind == PICOFW_JOB_NVRAM_CLEAN) {
-        const picofw_flash_geometry_t geo = picofw_flash_get_geometry(s->active_flash_size);
+        const picofw_flash_geometry_t geo =
+            picofw_flash_get_geometry_in_session(s, s->active_flash_size);
         if (picofw_flash_is_write_blocked_in_session(
                 s, s->active_flash_size, geo.hw_nvram_base, geo.nvram_size, false)) {
             code = "E05";

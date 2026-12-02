@@ -24,7 +24,6 @@ import type {
   SerialCliResponse,
   UnbrickWorkspaceReport,
 } from '@/models';
-import { mintOperationNonceId } from './benchStreamService';
 import { invokeCommand, listenEvent } from './ipc';
 
 export const inspectUnbrickWorkbench = (
@@ -37,7 +36,6 @@ export const prepareSdUnbrickKit = (request: SdUnbrickKitRequestDto): Promise<Sd
 export const verifySdUnbrickMedia = (sdRootDir: string): Promise<SdMediaVerificationReport> =>
   invokeCommand<SdMediaVerificationReport>('verify_sd_unbrick_media_command', {
     sdRootDir,
-    sd_root_dir: sdRootDir,
   });
 
 export const inspectSdDisk = (target: string): Promise<SdDiskInspectionReport> =>
@@ -50,11 +48,8 @@ export const extractFrmModules = (params: {
 }): Promise<FrmModuleExtractionReport> =>
   invokeCommand<FrmModuleExtractionReport>('extract_frm_modules_command', {
     frmPath: params.frmPath,
-    frm_path: params.frmPath,
     outDir: params.outDir,
-    out_dir: params.outDir,
     unpackPayloads: params.unpackPayloads,
-    unpack_payloads: params.unpackPayloads,
   });
 
 export const patchMainPassthrough = (params: {
@@ -66,9 +61,7 @@ export const patchMainPassthrough = (params: {
   invokeCommand<MainPassthroughReport>('patch_main_passthrough_command', {
     action: params.action,
     inputPath: params.inputPath,
-    input_path: params.inputPath,
     outPath: params.outPath,
-    out_path: params.outPath,
     mode: params.mode,
   });
 
@@ -76,7 +69,6 @@ export const generateMainRspPlan = (callbackTargetVa?: string): Promise<MainPass
   invokeCommand<MainPassthroughRspPlan>('patch_main_passthrough_command', {
     action: 'rsp_plan',
     callbackTargetVa,
-    callback_target_va: callbackTargetVa,
   });
 
 export const buildNorDumperStub = (params: {
@@ -94,7 +86,6 @@ export const buildNorDumperStub = (params: {
     loadAddr: params.loadAddr,
     outPath: params.outPath,
     wrapAsDigadiag: params.wrapAsDigadiag,
-    wrap_as_digadiag: params.wrapAsDigadiag,
   });
 
 export const runMatshitaBootEmu = (scenario: MatshitaBootScenario): Promise<BootSequenceReport> =>
@@ -131,22 +122,10 @@ export const packFrmUnlockContainer = (params: {
 export const inspectSdCardTargets = (): Promise<SdTargetDriveInfo[]> =>
   invokeCommand<SdTargetDriveInfo[]>('inspect_sd_card_targets_command');
 
-export const flashSdRecoveryCard = async (
+export const flashSdRecoveryCard = (
   request: FlashSdRecoveryCardRequest,
-): Promise<SdCardCreatorReport> => {
-  const devPath = request.devicePath?.trim();
-  const nonceId = devPath
-    ? await mintOperationNonceId(
-        'sd_kit_build',
-        devPath,
-        request.confirmToken?.trim() || 'sd_flash',
-        request.nonceId,
-      )
-    : request.nonceId;
-  return invokeCommand<SdCardCreatorReport>('flash_sd_recovery_card_command', {
-    request: { ...request, ...(nonceId ? { nonceId } : {}) },
-  });
-};
+): Promise<SdCardCreatorReport> =>
+  invokeCommand<SdCardCreatorReport>('flash_sd_recovery_card_command', { request });
 
 export const subscribeSdFlashProgress = (
   handler: (payload: SdFlashProgressEvent) => void,

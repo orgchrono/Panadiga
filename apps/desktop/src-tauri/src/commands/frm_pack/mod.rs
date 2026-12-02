@@ -7,7 +7,9 @@ pub use ops::*;
 pub use paths::{
     ExtrheadUnpackReportDto, FrmPackModuleInputDto, PackFrmRequestDto, list_frm_containers_command,
 };
-pub(crate) use paths::{resolve_safe_read_path, resolve_safe_write_dir, resolve_write_path};
+pub(crate) use paths::{
+    resolve_safe_read_path, resolve_safe_write_dir, resolve_write_path, validate_ipc_path_input,
+};
 
 #[cfg(test)]
 mod tests {
@@ -112,6 +114,45 @@ mod tests {
                     .to_string_lossy()
             )
             .is_err()
+        );
+        for blocked_rel in [
+            "Cargo.toml",
+            "AGENTS.md",
+            "docs/tamper.md",
+            "manuals_and_schematics/tamper.pdf",
+            "firmware_and_images/PANA_DVD.FRM",
+            "firmware_and_images/raw/dump.bin",
+        ] {
+            let p = ws_root.join(blocked_rel);
+            assert!(
+                resolve_write_path(&p.to_string_lossy()).is_err(),
+                "resolve_write_path must reject protected workspace path '{blocked_rel}'"
+            );
+            assert!(
+                resolve_safe_write_dir(&p.to_string_lossy()).is_err(),
+                "resolve_safe_write_dir must reject protected workspace path '{blocked_rel}'"
+            );
+        }
+        for mixed_unc in [r"/\attacker\share\file.bin", r"\/attacker/share/file.bin"] {
+            assert!(
+                resolve_write_path(mixed_unc).is_err(),
+                "resolve_write_path must block mixed-slash UNC '{mixed_unc}'"
+            );
+            assert!(
+                resolve_safe_read_path(mixed_unc).is_err(),
+                "resolve_safe_read_path must block mixed-slash UNC '{mixed_unc}'"
+            );
+        }
+        assert!(
+            resolve_write_path(&ws_root.join("backups/test_out.bin").to_string_lossy()).is_ok()
+        );
+        assert!(
+            resolve_write_path(
+                &ws_root
+                    .join("firmware_and_images/sd_unbrick_kit/DIGADIAG.FRM")
+                    .to_string_lossy()
+            )
+            .is_ok()
         );
         #[cfg(windows)]
         {

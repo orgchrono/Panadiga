@@ -21,6 +21,26 @@ export const BROWSER_GLOBALS = new Set([
   'navigator',
   'location',
   'history',
+  'self',
+]);
+
+export const STATEFUL_SINGLETON_ALLOWLIST = new Set([
+  'services/bleService.ts',
+  'services/ipc.ts',
+  'store/index.ts',
+  'utils/logger.ts',
+]);
+
+export const PURE_TOP_LEVEL_FACTORIES = new Set([
+  'createSlice',
+  'createContext',
+  'createAsyncThunk',
+  'createSelector',
+  'createIdGenerator',
+  'createAction',
+  'createEntityAdapter',
+  'buildCanonicalHardwareSsotSpec',
+  'buildSpansion142SectorTopology',
 ]);
 
 export const BROWSER_ADAPTER_ALLOWLIST = new Set([
@@ -38,17 +58,19 @@ export const COLLECTION_MUTATION_ALLOWLIST = new Set([
   'services/benchStreamService.ts',
 ]);
 
-export const FACTORY_LET_ALLOWLIST = new Set(['utils/logger.ts']);
+export const FACTORY_LET_ALLOWLIST = new Set([
+  'utils/logger.ts',
+  'utils/disposableRegistry.ts',
+  'services/bleService.ts',
+  'services/bleReplyWaiter.ts',
+  'services/benchStreamService.ts',
+]);
 
 export const OOP_CLASS_ALLOWLIST = new Set(['components/ui/error-boundary.tsx']);
 
 export const MODULE_BOOT_ALLOWLIST = new Set(['main.tsx', 'i18n/i18n.ts']);
 
-export const TIMER_REF_ALLOWLIST = new Set([
-  'hooks/useManagedTimeouts.ts',
-  'hooks/useAbortSlot.ts',
-  'context/ToastContext.tsx',
-]);
+export const TIMER_REF_ALLOWLIST = new Set();
 
 export const IPC_FUNCTIONS = new Set([
   'invokeCommand',
@@ -90,6 +112,21 @@ export const HARDWARE_MAGIC_NUMBERS = new Set([
   0x84000000,
   0x44000000,
   0x40000000,
+  0xc000100c,
+  0x847f0000,
+  0x50401f3c,
+  0x8800002c,
+  0x51800000,
+  0xdc0f0000,
+]);
+
+export const HARDWARE_HEX_STRING_TOKENS = Object.freeze([
+  '0xc000100c',
+  '0x847f0000',
+  '0x50401f3c',
+  '0x8800002c',
+  '0x51800000',
+  '0xdc0f0000',
 ]);
 
 export const HARDWARE_HEX_RAWS = new Set(['0x2e8a', '0x0003']);
@@ -106,6 +143,12 @@ export const JSX_PROSE_ATTRS = new Set([
   'aria-label',
   'ariaLabel',
   'emptyMessage',
+  'alt',
+  'helperText',
+  'hint',
+  'confirmLabel',
+  'cancelLabel',
+  'tooltip',
 ]);
 
 export const LAYER_ALLOW_MAP = Object.freeze({

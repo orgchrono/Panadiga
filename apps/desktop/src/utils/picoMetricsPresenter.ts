@@ -75,7 +75,11 @@ function buildRailMetricCard({
 }: PicoBenchMetricsInput): PicoBenchMetricCardSpec {
   const { thresholds } = ssot;
   const vdd = deviceStatus?.vdd_volts ?? 0;
-  const isPowered = isTargetPowered(vdd, thresholds.min_vdd_threshold_volts);
+  const isPowered = isTargetPowered(
+    vdd,
+    thresholds.min_vdd_threshold_volts,
+    thresholds.max_vdd_ceiling_volts,
+  );
   const isNominal = isTargetVoltageNominal(
     vdd,
     thresholds.safe_operating_min_volts,

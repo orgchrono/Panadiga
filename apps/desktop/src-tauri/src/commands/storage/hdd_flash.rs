@@ -8,8 +8,8 @@ use panadiga_core::constants::DEFAULT_HDD_IMAGE_PATH;
 use panadiga_core::hdd::capacity_patch::specs::blocks_2kb_for_gb_bounded;
 use panadiga_core::hdd::writer::{
     BlockFlashDevice, Eh55FlashProgress, Eh55FlashStage, Eh55HddFlashReport, Eh55HddFlashRequest,
-    SafeTargetDiskInfo, WindowsPhysicalFlashDevice, execute_eh55_hdd_flash,
-    inspect_safe_target_disks, is_unconditional_os_boot_disk,
+    SafeTargetDiskInfo, execute_eh55_hdd_flash, inspect_safe_target_disks,
+    is_unconditional_os_boot_disk, preflight_and_open_writable_hdd,
 };
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
@@ -17,7 +17,8 @@ use tauri::Emitter;
 use crate::commands::constants::EVENT_HDD_FLASH_PROGRESS;
 use crate::commands::error::{IpcResult, PanadigaIpcError};
 use crate::commands::frm_pack::resolve_safe_read_path;
-use crate::commands::unbrick_dto::{opt_trimmed, resolve_dir_target};
+use crate::commands::hardware_diag::resolve_auto_backup_dir;
+use crate::commands::unbrick_dto::opt_trimmed;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +27,7 @@ pub struct FlashEh55HddSafeRequestDto {
     pub confirm_disk_model_token: String,
     pub image_path: Option<String>,
     pub mirror_p1_path: Option<String>,
+    #[serde(default)]
     pub backup_dir: String,
     pub expected_min_gb: Option<u32>,
     pub expected_max_gb: Option<u32>,
@@ -59,12 +61,18 @@ impl HddFlashProgressEventDto {
 pub(super) async fn run_physical_hdd_flash_task<T, F>(
     app: tauri::AppHandle,
     device_path: String,
+    confirmation_token: String,
+    expected_gb_range: Option<(u32, u32)>,
+    allow_extended_4tb: bool,
     task_label: &'static str,
     operation: F,
 ) -> IpcResult<T>
 where
     T: Send + 'static,
-    F: FnOnce(&mut WindowsPhysicalFlashDevice, &dyn Fn(HddFlashProgressEventDto)) -> IpcResult<T>
+    F: FnOnce(
+            &mut panadiga_core::hdd::writer::WindowsPhysicalFlashDevice,
+            &dyn Fn(HddFlashProgressEventDto),
+        ) -> IpcResult<T>
         + Send
         + 'static,
 {
@@ -74,12 +82,16 @@ where
         ));
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let mut device = WindowsPhysicalFlashDevice::open(
-            Path::new(&device_path).to_str().unwrap_or(&device_path),
-            true,
+        let clean_path = Path::new(&device_path).to_str().unwrap_or(&device_path);
+        let mut device = preflight_and_open_writable_hdd(
+            clean_path,
+            &confirmation_token,
+            expected_gb_range,
+            allow_extended_4tb,
+            None,
         )
         .map_err(|e| {
-            PanadigaIpcError::classify(format!("Falha abrindo disco '{device_path}': {e}"))
+            PanadigaIpcError::classify(format!("Falha no preflight/abertura '{device_path}': {e}"))
         })?;
         let emit = |ev: HddFlashProgressEventDto| {
             let _ = app.emit(EVENT_HDD_FLASH_PROGRESS, &ev);
@@ -166,7 +178,10 @@ pub fn build_eh55_flash_request_from_dto(
     let mirror_p1_path = opt_trimmed(&dto.mirror_p1_path)
         .map(resolve_safe_read_path)
         .transpose()?;
-    let backup_dir = resolve_dir_target(dto.backup_dir.trim())?;
+    let backup_dir = resolve_auto_backup_dir(
+        opt_trimmed(&Some(dto.backup_dir.clone())),
+        "eh55_hdd_backup",
+    )?;
 
     Ok(Eh55HddFlashRequest {
         device_path: target.device_path,
@@ -176,6 +191,7 @@ pub fn build_eh55_flash_request_from_dto(
         extract_p1_mirror_from_image: opt_trimmed(&dto.mirror_p1_path).is_none(),
         backup_dir,
         expected_gb_range: target.expected_gb_range,
+        allow_extended_4tb: dto.allow_extended_4tb.unwrap_or(false),
         detected_os_disks: None,
     })
 }
@@ -212,16 +228,93 @@ pub async fn flash_eh55_hdd_safe_command(
 ) -> IpcResult<Eh55HddFlashReport> {
     let req = build_eh55_flash_request_from_dto(&request)?;
     let image_ref = opt_trimmed(&request.image_path).unwrap_or("default_hdd");
-    crate::commands::hardware_diag::require_destructive_nonce(
-        state.inner(),
+    super::hdd_capacity::require_hdd_write_nonce(
+        &state,
         request.nonce_id.as_deref(),
-        panadiga_core::bench::OpKind::NorWrite,
-        req.device_path.trim(),
+        &req.device_path,
+        "hdd_flash_eh55",
         image_ref,
     )?;
     let req_clone = request.clone();
-    run_physical_hdd_flash_task(app, req.device_path, "HDD flash", move |device, emit| {
-        run_flash_eh55_with_device(device, &req_clone, emit)
-    })
+    run_physical_hdd_flash_task(
+        app,
+        req.device_path,
+        req.confirmation_token,
+        req.expected_gb_range,
+        req.allow_extended_4tb,
+        "HDD flash",
+        move |device, emit| run_flash_eh55_with_device(device, &req_clone, emit),
+    )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use panadiga_core::constants::{PANASONIC_HDD_MBR_FULL_SIGNATURE, resolve_writable_data_root};
+    use panadiga_core::hdd::writer::FileBackedMockFlashDevice;
+
+    #[test]
+    fn hdd_flash_dto_creates_missing_backup_dir_under_writable_root_and_allows_1tb_and_4tb() {
+        let dir =
+            std::env::temp_dir().join(format!("panadiga_hdd_flash_dto_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let img_path = dir.join("eh55_primary.img");
+        let mut primary = vec![0x2Au8; 1024 * 1024];
+        primary[..512].fill(0);
+        primary[..16].copy_from_slice(&PANASONIC_HDD_MBR_FULL_SIGNATURE);
+        std::fs::write(&img_path, &primary).unwrap();
+
+        let mirror_path = dir.join("eh55_p1_mirror.bin");
+        std::fs::write(&mirror_path, vec![0x7Du8; 64 * 1024]).unwrap();
+
+        let rel_backup = format!("unbrick_out/test_hdd_backup_{}", std::process::id());
+        let expected_abs_backup = resolve_writable_data_root().join(&rel_backup);
+        let _ = std::fs::remove_dir_all(&expected_abs_backup);
+
+        let dto_1tb = FlashEh55HddSafeRequestDto {
+            device_path: r"\\.\PhysicalDrive3".into(),
+            confirm_disk_model_token: "CONFIRM-PhysicalDrive3".into(),
+            image_path: Some(img_path.to_string_lossy().into_owned()),
+            mirror_p1_path: Some(mirror_path.to_string_lossy().into_owned()),
+            backup_dir: rel_backup,
+            expected_min_gb: Some(900),
+            expected_max_gb: Some(1100),
+            allow_extended_4tb: None,
+            nonce_id: None,
+        };
+        let req_1tb = build_eh55_flash_request_from_dto(&dto_1tb).unwrap();
+        assert!(req_1tb.backup_dir.is_dir());
+        assert_eq!(req_1tb.backup_dir, expected_abs_backup);
+        assert_eq!(req_1tb.expected_gb_range, Some((900, 1100)));
+        assert!(!req_1tb.allow_extended_4tb);
+
+        let mut dev_1tb =
+            FileBackedMockFlashDevice::create(&dir.join("mock_1tb.img"), 1_000_000_000_000u64, 11)
+                .unwrap();
+        let rep = run_flash_eh55_with_device(&mut dev_1tb, &dto_1tb, |_| {}).unwrap();
+        assert!(rep.readback_verified);
+
+        let dto_4tb_blocked = FlashEh55HddSafeRequestDto {
+            expected_min_gb: Some(3500),
+            expected_max_gb: Some(4000),
+            allow_extended_4tb: Some(false),
+            ..dto_1tb.clone()
+        };
+        assert!(build_eh55_flash_request_from_dto(&dto_4tb_blocked).is_err());
+
+        let dto_4tb_ok = FlashEh55HddSafeRequestDto {
+            expected_min_gb: Some(3500),
+            expected_max_gb: Some(4000),
+            allow_extended_4tb: Some(true),
+            ..dto_1tb
+        };
+        let req_4tb = build_eh55_flash_request_from_dto(&dto_4tb_ok).unwrap();
+        assert!(req_4tb.allow_extended_4tb);
+
+        let _ = std::fs::remove_dir_all(&expected_abs_backup);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

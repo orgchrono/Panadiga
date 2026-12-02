@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createBleReplyWaiter, createSerializedBleReplyQueue } from './bleReplyWaiter';
 import { isBleReplyComplete, splitGattChunks } from './bleService';
 
 const SAMPLE_LONG_COMMAND = 'PANARSP NORUNLOCK:CONFIRM_UPPER_NOR JEDEC_ERASE:84200000\n';
@@ -38,5 +39,76 @@ describe('bleService framing and GATT MTU chunking', () => {
     expect(isBleReplyComplete('VDD: 3.28V (OK)\nP7501> ')).toBe(true);
     expect(isBleReplyComplete('PONG\n')).toBe(true);
     expect(isBleReplyComplete('JOB: ERROR code=E05\n')).toBe(true);
+  });
+
+  it('detaches synchronous onReceive subscriptions cleanly before settling', async () => {
+    const offSpy = vi.fn();
+    const reply = await createBleReplyWaiter(
+      (cb) => {
+        cb('@PICO_RES cmd=PING status=OK\n');
+        return offSpy;
+      },
+      async () => {},
+      'PING',
+      1000,
+    );
+    expect(reply).toBe('@PICO_RES cmd=PING status=OK');
+    expect(offSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('serializes overlapping BLE operations sequentially without interleaving', async () => {
+    const enqueue = createSerializedBleReplyQueue();
+    const trace: string[] = [];
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    const p1 = enqueue(async () => {
+      trace.push('start-1');
+      await firstGate;
+      trace.push('end-1');
+      return 1;
+    });
+    const p2 = enqueue(async () => {
+      trace.push('start-2');
+      trace.push('end-2');
+      return 2;
+    });
+
+    await Promise.resolve();
+    expect(trace).toEqual(['start-1']);
+    releaseFirst();
+
+    await expect(Promise.all([p1, p2])).resolves.toEqual([1, 2]);
+    expect(trace).toEqual(['start-1', 'end-1', 'start-2', 'end-2']);
+  });
+
+  it('aborts pending BLE waiter immediately on disconnect signal and on synchronous send throw', async () => {
+    const ac = new AbortController();
+    const offAbortSpy = vi.fn();
+    const pending = createBleReplyWaiter(
+      () => offAbortSpy,
+      () => new Promise(() => {}),
+      'STATUS',
+      5000,
+      ac.signal,
+    );
+    ac.abort();
+    await expect(pending).rejects.toThrow(/BLE/);
+    expect(offAbortSpy).toHaveBeenCalledTimes(1);
+
+    const offThrowSpy = vi.fn();
+    await expect(
+      createBleReplyWaiter(
+        () => offThrowSpy,
+        () => {
+          throw new Error('sync write failure');
+        },
+        'STATUS',
+        5000,
+      ),
+    ).rejects.toThrow('sync write failure');
+    expect(offThrowSpy).toHaveBeenCalledTimes(1);
   });
 });

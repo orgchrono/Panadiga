@@ -55,6 +55,7 @@ pub fn build_composed_hdd_request_from_dto(
         confirmation_token: target.confirm_token,
         backup_dir,
         expected_gb_range: target.expected_gb_range,
+        allow_extended_4tb: dto.allow_extended_4tb.unwrap_or(false),
         detected_os_disks: None,
         main_source_path: opt_trimmed(&dto.main_source_path)
             .map(resolve_safe_read_path)
@@ -105,17 +106,20 @@ pub async fn flash_composed_hdd_safe_command(
 ) -> IpcResult<ComposedHddFlashReport> {
     let req = build_composed_hdd_request_from_dto(&request)?;
     let input_ref = opt_trimmed(&request.main_source_path).unwrap_or("composed_hdd");
-    crate::commands::hardware_diag::require_destructive_nonce(
-        state.inner(),
+    super::hdd_capacity::require_hdd_write_nonce(
+        &state,
         request.nonce_id.as_deref(),
-        panadiga_core::bench::OpKind::NorWrite,
-        req.device_path.trim(),
+        &req.device_path,
+        "hdd_flash_composed",
         input_ref,
     )?;
     let req_clone = request.clone();
     run_physical_hdd_flash_task(
         app,
         req.device_path,
+        req.confirmation_token,
+        req.expected_gb_range,
+        req.allow_extended_4tb,
         "HDD streaming flash",
         move |device, emit| run_flash_composed_with_device(device, &req_clone, None, emit),
     )

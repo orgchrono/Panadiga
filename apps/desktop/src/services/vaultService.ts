@@ -26,7 +26,6 @@ import type {
   VaultInitSessionRequest,
   VaultSessionManifest,
 } from '@/models';
-import { mintOperationNonceId } from './benchStreamService';
 import { invokeCommand, listenEvent } from './ipc';
 
 export const initVaultSession = (
@@ -56,40 +55,18 @@ export const runPreWriteEmuGate = (
 ): Promise<PreWriteGateReport> =>
   invokeCommand<PreWriteGateReport>('vault_run_prewrite_emu_gate_command', { request });
 
-export const flashComposedHddSafe = async (
+export const flashComposedHddSafe = (
   request: FlashComposedHddSafeRequest,
-): Promise<ComposedHddFlashReport> => {
-  const nonceId = await mintOperationNonceId(
-    'nor_write',
-    request.devicePath.trim(),
-    request.mainSourcePath?.trim() || 'composed_hdd',
-    request.nonceId,
-  );
-  return invokeCommand<ComposedHddFlashReport>('flash_composed_hdd_safe_command', {
-    request: { ...request, ...(nonceId ? { nonceId } : {}) },
-  });
-};
+): Promise<ComposedHddFlashReport> =>
+  invokeCommand<ComposedHddFlashReport>('flash_composed_hdd_safe_command', { request });
 
 export const inspectOpticalBurners = (): Promise<OpticalBurnerDriveInfo[]> =>
   invokeCommand<OpticalBurnerDriveInfo[]>('inspect_optical_burners_command');
 
-export const createDvdRecoveryDisc = async (
+export const createDvdRecoveryDisc = (
   request: CreateDvdRecoveryDiscRequest,
-): Promise<DvdCreatorReport> => {
-  const burner = request.burnerId?.trim();
-  const nonceId =
-    burner && !request.dryRun
-      ? await mintOperationNonceId(
-          'sd_kit_build',
-          burner,
-          request.confirmToken?.trim() || 'dvd_burn',
-          request.nonceId,
-        )
-      : request.nonceId;
-  return invokeCommand<DvdCreatorReport>('create_dvd_recovery_disc_command', {
-    request: { ...request, ...(nonceId ? { nonceId } : {}) },
-  });
-};
+): Promise<DvdCreatorReport> =>
+  invokeCommand<DvdCreatorReport>('create_dvd_recovery_disc_command', { request });
 
 export const subscribeDvdBurnProgress = (
   handler: (payload: DvdBurnProgressEvent) => void,
@@ -112,15 +89,12 @@ export const authorizeProfileCapability = (
 ): Promise<ProfileAuthorizationOutcome> =>
   invokeCommand<ProfileAuthorizationOutcome>('authorize_profile_capability_command', {
     modelId,
-    model_id: modelId,
     capability,
     fingerprint: fingerprint ?? null,
     labOverride: labOverride ?? null,
-    lab_override: labOverride ?? null,
   });
 
 export const fingerprintNorDump = (filePath: string): Promise<NorFingerprintReport> =>
   invokeCommand<NorFingerprintReport>('fingerprint_nor_dump_command', {
     filePath,
-    file_path: filePath,
   });

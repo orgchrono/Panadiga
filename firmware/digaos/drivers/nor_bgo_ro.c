@@ -37,7 +37,12 @@ bool digaos_nor_inspect_aperture(const digaos_bgo_aperture_t *ap, digaos_unbrick
     }
 
     for (uint32_t idx = 0UL; idx < (uint32_t)ap->sector_count; ++idx) {
-        const uint32_t lbn_va = ap->bgo_uncached_base_va + (idx * ap->sector_bytes) + 4UL;
+        const uint64_t lbn_va64 = (uint64_t)ap->bgo_uncached_base_va +
+            ((uint64_t)idx * (uint64_t)ap->sector_bytes) + 4ULL;
+        if ((lbn_va64 + 2ULL) > 0x100000000ULL) {
+            return false;
+        }
+        const uint32_t lbn_va = (uint32_t)lbn_va64;
         uint16_t lbn = 0u;
         if (!am34_mmio_read16(lbn_va, &lbn)) {
             return false;
@@ -69,8 +74,7 @@ bool digaos_nor_inspect_aperture(const digaos_bgo_aperture_t *ap, digaos_unbrick
     return true;
 }
 
-bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out) {
-    const digaos_hw_plan_t *plan = digaos_adapt_active_plan();
+bool digaos_nor_inspect_with_plan(const digaos_hw_plan_t *plan, digaos_unbrick_status_t *out) {
     if ((plan == NULL) || !plan->allow_am34_mmio) {
         if (out != NULL) {
             memset(out, 0, sizeof(*out));
@@ -79,6 +83,10 @@ bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out) {
         return false;
     }
     return digaos_nor_inspect_aperture(&plan->bgo, out);
+}
+
+bool digaos_nor_inspect_unbrick(digaos_unbrick_status_t *out) {
+    return digaos_nor_inspect_with_plan(digaos_adapt_active_plan(), out);
 }
 
 bool digaos_autoboot_stamp_matches(uint32_t prog_stamp_0x504395fc, uint32_t hdd_extrhead_0x28) {

@@ -17,6 +17,8 @@ import type {
   VerifiedIrMacro,
 } from '@/models/ir';
 import { dispatchIrSignal } from '@/services/irTransportService';
+import type { AppStore } from '@/store';
+import { useActiveAppStore } from '@/store/hooks';
 import { getPicoSessionSnapshot } from '@/store/picoSessionBridge';
 import { irCommanderActions } from '@/store/slices/irCommanderSlice';
 import { buildMacroStepTelemetryPayload, getErrorMessage } from './irStorage';
@@ -64,6 +66,7 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<boolean> {
 }
 
 interface MacroStepContext {
+  readonly activeStore: AppStore;
   readonly steps: readonly IrMacroStep[];
   readonly title: string;
   readonly signal: AbortSignal;
@@ -100,7 +103,7 @@ async function runMacroStepsSequentially(
     picoGpioPin: ctx.picoGpioPin,
     unitOverride: ctx.timingUnitOverride,
     repeatCount: Math.max(ctx.repeatCount, step.hold_ms > IR_LONG_HOLD_THRESHOLD_MS ? 2 : 1),
-    portName: getPicoSessionSnapshot().port || undefined,
+    portName: getPicoSessionSnapshot(ctx.activeStore).port || undefined,
   });
   ctx.dispatch(
     irCommanderActions.setTransmissionTelemetry(
@@ -119,6 +122,7 @@ async function runMacroStepsSequentially(
 }
 
 interface BeaconPulseContext {
+  readonly activeStore: AppStore;
   readonly signal: AbortSignal;
   readonly remoteUnit: RemoteUnitSet;
   readonly transport: IrTransportKind;
@@ -139,7 +143,7 @@ async function runBeaconPulses(pulse: number, ctx: BeaconPulseContext): Promise<
     picoGpioPin: ctx.picoGpioPin,
     unitOverride: ctx.timingUnitOverride,
     repeatCount: 1,
-    portName: getPicoSessionSnapshot().port || undefined,
+    portName: getPicoSessionSnapshot(ctx.activeStore).port || undefined,
   });
   const ok = await sleepAbortable(IR_CAMERA_BEACON_INTERVAL_MS, ctx.signal);
   if (!ok) return;
@@ -158,6 +162,7 @@ export function useIrMacroBeaconRunner({
   t,
   showToast,
 }: UseIrMacroBeaconRunnerParams) {
+  const activeStore = useActiveAppStore();
   const macroSlot = useAbortSlot();
   const beaconSlot = useAbortSlot();
 
@@ -169,6 +174,7 @@ export function useIrMacroBeaconRunner({
       dispatch(irCommanderActions.setTransmitting(true));
       try {
         await runMacroStepsSequentially(0, {
+          activeStore,
           steps: macro.steps,
           title,
           signal: ctrl.signal,
@@ -190,11 +196,13 @@ export function useIrMacroBeaconRunner({
         dispatch(irCommanderActions.setError(msg));
         showToast({ type: 'error', title, message: msg });
       } finally {
+        macroSlot.release(ctrl);
         dispatch(irCommanderActions.setMacroProgress({ id: null, step: 0, total: 0 }));
         dispatch(irCommanderActions.setTransmitting(false));
       }
     },
     [
+      activeStore,
       dispatch,
       locale,
       macroSlot,
@@ -221,21 +229,26 @@ export function useIrMacroBeaconRunner({
     dispatch(irCommanderActions.setBeaconRunning(true));
     try {
       await runBeaconPulses(1, {
+        activeStore,
         signal: ctrl.signal,
         remoteUnit,
         transport,
         picoGpioPin,
         timingUnitOverride,
       });
-      showToast({
-        type: 'info',
-        title: t('irCommander.diag.beaconTitle'),
-        message: t('irCommander.diag.beaconDone'),
-      });
+      if (!ctrl.signal.aborted) {
+        showToast({
+          type: 'info',
+          title: t('irCommander.diag.beaconTitle'),
+          message: t('irCommander.diag.beaconDone'),
+        });
+      }
     } finally {
+      beaconSlot.release(ctrl);
       dispatch(irCommanderActions.setBeaconRunning(false));
     }
   }, [
+    activeStore,
     beaconSlot,
     dispatch,
     isBeaconRunning,

@@ -10,20 +10,55 @@ import type {
   PicoDiagnosticResult,
   SerialLogEntry,
 } from '@/models';
-import { sendAndroidUsbOtgCommand } from '@/services/androidBridge';
+import { requestAndroidNativeNonce, sendAndroidUsbOtgCommand } from '@/services/androidBridge';
 import { bleService } from '@/services/bleService';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import { parseDiagnosticOutput } from '@/services/diagnosticParser';
+import { guardPicoClientCommand } from '@/services/picoClientGuard';
 import {
   executePicoDiagnostic,
   parsePicoDiagnosticOutput,
   subscribePicoDiagnosticResult,
 } from '@/services/picoService';
+import { useActiveAppStore } from '@/store/hooks';
 import { ingestP7501DumpOutput } from '@/store/nvramCaptureBridge';
 import {
   updatePicoSessionDiagnostic,
   updatePicoSessionRunningCommand,
 } from '@/store/picoSessionBridge';
+import { interactivePicoCommandRequiresNonce } from '@/utils/picoCommandGuard';
+import { extractCanonicalPortTarget } from '@/utils/portName';
 import { registerAsyncSubscriptions } from '@/utils/subscription';
+
+async function dispatchDirectMobileDiagnostic(
+  selectedPort: string,
+  safeCommand: string,
+  timeoutMs: number,
+  executeDirect: (
+    transportTag: string,
+    runTransport: () => Promise<{ ok: boolean; output: string }>,
+  ) => Promise<PicoDiagnosticResult>,
+): Promise<PicoDiagnosticResult | null> {
+  const requiresNonce = interactivePicoCommandRequiresNonce(safeCommand);
+  if (selectedPort.startsWith('ANDROID-USB-OTG')) {
+    const nativeNonce = requiresNonce
+      ? requestAndroidNativeNonce('nor_write', selectedPort, 'android_otg', safeCommand)
+      : undefined;
+    return executeDirect('USB-OTG', async () =>
+      sendAndroidUsbOtgCommand(safeCommand, timeoutMs, nativeNonce),
+    );
+  }
+  if (selectedPort.startsWith('BLE_') && bleService.isConnected()) {
+    const nativeNonce = requiresNonce
+      ? requestAndroidNativeNonce('nor_write', selectedPort, 'android_ble', safeCommand)
+      : undefined;
+    return executeDirect('BLE NUS', async () => ({
+      ok: true,
+      output: await bleService.sendAndAwaitReply(safeCommand, timeoutMs, nativeNonce),
+    }));
+  }
+  return null;
+}
 
 export interface UsePicoDiagnosticsOptions {
   selectedPort: string;
@@ -47,6 +82,7 @@ export function usePicoDiagnostics({
   onLog,
   onTelemetryUpdate,
 }: UsePicoDiagnosticsOptions) {
+  const activeStore = useActiveAppStore();
   const [history, setHistory] = useState<PicoDiagnosticResult[]>([]);
   const [latestResult, setLatestResult] = useState<PicoDiagnosticResult | null>(null);
   const [runningCommandId, setRunningCommandId] = useState<string | null>(null);
@@ -60,18 +96,18 @@ export function usePicoDiagnostics({
           subscribePicoDiagnosticResult((payload) => {
             if (!payload || !payload.command_id) return;
             setLatestResult(payload);
-            updatePicoSessionDiagnostic(payload);
+            updatePicoSessionDiagnostic(payload, activeStore);
             setHistory((prev) => [payload, ...prev].slice(0, PICO_DIAGNOSTIC_HISTORY_CAP));
             onTelemetryUpdate?.(payload);
           }),
       ]),
-    [onTelemetryUpdate],
+    [activeStore, onTelemetryUpdate],
   );
 
   const commitDiagnosticResult = useCallback(
     (result: PicoDiagnosticResult, logReply = false): PicoDiagnosticResult => {
       setLatestResult(result);
-      updatePicoSessionDiagnostic(result);
+      updatePicoSessionDiagnostic(result, activeStore);
       setHistory((prev) => {
         if (prev[0]?.raw_command === result.raw_command && prev[0]?.elapsed_ms === result.elapsed_ms) {
           return prev;
@@ -84,7 +120,7 @@ export function usePicoDiagnostics({
       onTelemetryUpdate?.(result);
       return result;
     },
-    [onLog, onTelemetryUpdate],
+    [activeStore, onLog, onTelemetryUpdate],
   );
 
   const executeCommand = useCallback(
@@ -96,44 +132,54 @@ export function usePicoDiagnostics({
       const timeoutMs = spec?.timeout_ms ?? PICO_DIAGNOSTIC_DEFAULT_TIMEOUT_MS;
 
       setRunningCommandId(norm);
-      updatePicoSessionRunningCommand(norm);
+      updatePicoSessionRunningCommand(norm, activeStore);
       setError(null);
 
       try {
+        const guarded = guardPicoClientCommand(rawCommand);
+        if (!guarded.ok) {
+          setError(guarded.errorMessage);
+          throw new Error(guarded.errorMessage);
+        }
+        const safeCommand = guarded.command;
+
         const executeDirect = async (
           transportTag: string,
           runTransport: () => Promise<{ ok: boolean; output: string }>,
         ): Promise<PicoDiagnosticResult> => {
-          onLog?.('tx', 'HOST', `> [${transportTag}] ${rawCommand}`);
+          onLog?.('tx', 'HOST', `> [${transportTag}] ${safeCommand}`);
           const started = performance.now();
           const reply = await runTransport();
           const elapsed = Math.round(performance.now() - started);
           const rawParsed = await parsePicoDiagnosticOutput(
             norm,
-            rawCommand,
+            safeCommand,
             reply.output,
             elapsed,
-          ).catch(() => parseDiagnosticOutput(norm, rawCommand, reply.output, elapsed));
+          ).catch(() => parseDiagnosticOutput(norm, safeCommand, reply.output, elapsed));
           const parsed: PicoDiagnosticResult = reply.ok
             ? rawParsed
             : { ...rawParsed, success: false };
           if (parsed.success && norm === 'DUMP') {
-            void ingestP7501DumpOutput(reply.output, transportTag, selectedPort).catch(() => {});
+            void ingestP7501DumpOutput(
+              reply.output,
+              transportTag,
+              selectedPort,
+              undefined,
+              activeStore,
+            ).catch(() => {});
           }
           return commitDiagnosticResult(parsed, true);
         };
 
-        if (selectedPort.startsWith('ANDROID-USB-OTG')) {
-          return await executeDirect('USB-OTG', async () =>
-            sendAndroidUsbOtgCommand(rawCommand, timeoutMs),
-          );
-        }
-
-        if (selectedPort.startsWith('BLE_') && bleService.isConnected()) {
-          return await executeDirect('BLE NUS', async () => ({
-            ok: true,
-            output: await bleService.sendAndAwaitReply(rawCommand, timeoutMs),
-          }));
+        const mobileHandled = await dispatchDirectMobileDiagnostic(
+          selectedPort,
+          safeCommand,
+          timeoutMs,
+          executeDirect,
+        );
+        if (mobileHandled !== null) {
+          return mobileHandled;
         }
 
         if (!selectedPort) {
@@ -142,9 +188,27 @@ export function usePicoDiagnostics({
           throw new Error(msg);
         }
 
-        const result = await executePicoDiagnostic(selectedPort, norm, cleanArg ?? null);
+        const result = interactivePicoCommandRequiresNonce(safeCommand)
+          ? await executePicoDiagnostic(
+              selectedPort,
+              norm,
+              cleanArg ?? null,
+              await mintCanonicalOperationNonce(
+                'nor_write',
+                extractCanonicalPortTarget(selectedPort),
+                'pico_diag',
+                safeCommand,
+              ),
+            )
+          : await executePicoDiagnostic(selectedPort, norm, cleanArg ?? null);
         if (norm === 'DUMP' && result.success && result.raw_output) {
-          await ingestP7501DumpOutput(result.raw_output, 'DESKTOP_CDC', selectedPort);
+          await ingestP7501DumpOutput(
+            result.raw_output,
+            'DESKTOP_CDC',
+            selectedPort,
+            undefined,
+            activeStore,
+          );
         }
         return commitDiagnosticResult(result);
       } catch (err) {
@@ -158,10 +222,10 @@ export function usePicoDiagnostics({
         return null;
       } finally {
         setRunningCommandId(null);
-        updatePicoSessionRunningCommand(null);
+        updatePicoSessionRunningCommand(null, activeStore);
       }
     },
-    [selectedPort, ssot, onLog, commitDiagnosticResult],
+    [activeStore, selectedPort, ssot, onLog, commitDiagnosticResult],
   );
 
   const clearHistory = useCallback(() => {

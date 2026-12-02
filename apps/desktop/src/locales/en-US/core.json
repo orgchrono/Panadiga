@@ -68,6 +68,8 @@
       "splitPaneAria": "Resizable split pane divider",
       "splitPaneTitle": "Drag to resize or double-click to reset",
       "rangeWindowDragTitle": "Drag selected band to move window",
+      "rangeStartAria": "start",
+      "rangeEndAria": "end",
       "close": "Close",
       "loadingToc": "Loading TOC..."
     },

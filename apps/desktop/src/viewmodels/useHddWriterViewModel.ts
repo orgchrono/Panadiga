@@ -8,6 +8,7 @@ import {
 import { useToast } from '@/context/ToastContext';
 import { translate } from '@/i18n/useTranslation';
 import type { DriveWriteReport, PhysicalDriveInfo } from '@/models';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import { executeDiskWriteCommand } from '@/services/storageCryptoService';
 import { useStorageDrives } from './useStorageDrives';
 
@@ -149,13 +150,33 @@ export function useHddWriterViewModel() {
 
       setExecuting(true);
       try {
-        const res = await executeDiskWriteCommand(descriptor.cmd, {
-          devicePath: selectedDrive.device_path,
-          confirmationToken: provided,
-          ...(descriptor.buildArgs
-            ? descriptor.buildArgs(selectedDrive, customSizeGb, rawImagePath)
-            : {}),
-        });
+        const extraArgs = descriptor.buildArgs
+          ? descriptor.buildArgs(selectedDrive, customSizeGb, rawImagePath)
+          : {};
+        const targetDev = selectedDrive.device_path.trim();
+        const domain =
+          descriptor.cmd === 'format_hdd_meihdfs'
+            ? 'hdd_format_meihdfs'
+            : descriptor.cmd === 'write_hdd_image'
+              ? 'hdd_write_image'
+              : 'hdd_restore_mirrors';
+        const payload =
+          descriptor.cmd === 'format_hdd_meihdfs'
+            ? String(extraArgs.totalSectors ?? 0)
+            : descriptor.cmd === 'write_hdd_image'
+              ? (typeof extraArgs.imagePath === 'string' && extraArgs.imagePath.trim()) ||
+                'default_hdd_image'
+              : targetDev;
+        const nonceId = await mintCanonicalOperationNonce('nor_write', targetDev, domain, payload);
+        const res = await executeDiskWriteCommand(
+          descriptor.cmd,
+          {
+            devicePath: selectedDrive.device_path,
+            confirmationToken: provided,
+            ...extraArgs,
+          },
+          nonceId,
+        );
         setWriteReport(res);
         showToast({
           type: 'success',

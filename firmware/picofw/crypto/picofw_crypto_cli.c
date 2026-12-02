@@ -147,11 +147,12 @@ void picofw_cmd_crypto(const char *arg) {
         }
         picofw_feistel_crypt_buffer(buf, blen, rk, is_dec);
         (void)picofw_fast_format_page_hex(buf, blen, out_hex, 513u);
-        char msg[96];
-        (void)snprintf(msg, sizeof(msg), "mode=%s key=%s len=%u out=",
-                       is_dec ? "DEC" : "ENC", klabel, (unsigned)blen);
-        (void)snprintf(out_hex + 520u, 700u, "%s%s", msg, out_hex);
-        (void)picofw_push_emit_str("CRYPTO", out_hex + 520u);
+        char *const frame = out_hex + 520u;
+        const int hdr_len = snprintf(
+            frame, 96u, "mode=%s key=%s len=%u out=",
+            is_dec ? "DEC" : "ENC", klabel, (unsigned)blen
+        );
+        (void)picofw_push_emit_prefix_and_str("CRYPTO", frame, 700u, hdr_len, out_hex, 512u);
         (void)picofw_push_flush_global();
         printf("CRYPTO: OK\n");
         return;
@@ -232,9 +233,11 @@ void picofw_cmd_decomp(const char *arg) {
     const size_t show = (out_len > 256u) ? 256u : out_len;
     (void)picofw_fast_format_page_hex(out_buf, show, hex_out, 513u);
     char *const frame = (char *)&g_picofw_cmd_arena.raw[17000u];
-    (void)snprintf(frame, 1024u, "algo=%s in=%u out=%u crc32=0x%08" PRIX32 " data=%s",
-                   op, (unsigned)in_len, (unsigned)out_len, crc, hex_out);
-    (void)picofw_push_emit_str("DECOMP", frame);
+    const int hdr_len = snprintf(
+        frame, 128u, "algo=%s in=%u out=%u crc32=0x%08" PRIX32 " data=",
+        op, (unsigned)in_len, (unsigned)out_len, crc
+    );
+    (void)picofw_push_emit_prefix_and_str("DECOMP", frame, 1024u, hdr_len, hex_out, 512u);
     (void)picofw_push_flush_global();
     printf("DECOMP: OK\n");
 }

@@ -62,8 +62,8 @@ void picofw_multicore_start_worker(void) {
     __dmb();
     multicore_launch_core1(core1_worker_entry);
 
-    const uint64_t deadline = time_us_64() + 200000ULL;
-    while (!s_core1_lockout_ready && (time_us_64() < deadline)) {
+    const uint64_t t0_us = time_us_64();
+    while (!s_core1_lockout_ready && ((uint64_t)(time_us_64() - t0_us) < 200000ULL)) {
         picofw_wdt_kick();
         sleep_us(200u);
     }

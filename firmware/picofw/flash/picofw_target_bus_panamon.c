@@ -40,9 +40,9 @@ bool picofw_bus_panamon1_has_prompt(const uint8_t *buf, size_t len) {
 }
 
 void picofw_bus_panamon1_drain_tail(uint32_t quiet_ms) {
-    uint64_t last_rx = time_us_64();
-    const uint64_t hard_end = last_rx + 120000ULL;
-    while (time_us_64() < hard_end) {
+    const uint64_t start_us = time_us_64();
+    uint64_t last_rx = start_us;
+    while ((uint64_t)(time_us_64() - start_us) < 120000ULL) {
         picofw_wdt_kick();
         uint8_t b = 0u;
         bool got = false;
@@ -293,6 +293,11 @@ bool picofw_bus_panamon1_read_chunk_open(
     bool allow_abort,
     bool *io_panamon_mode
 ) {
+    if ((out_buf == NULL) || (chunk == 0u) || (chunk > PICOFW_PIO_BUS_BLOCK_CHUNK_MAX) ||
+        picofw_bus_span_wraps_u32(addr, (size_t)chunk) ||
+        picofw_bus_is_lethal_mmio_range(addr, (size_t)chunk)) {
+        return false;
+    }
     char req[32];
     char rx_buf[(PICOFW_PIO_BUS_BLOCK_CHUNK_MAX * 2u) + 128u];
     snprintf(req, sizeof(req), "R %08lX,%lX\r", (unsigned long)addr, (unsigned long)chunk);

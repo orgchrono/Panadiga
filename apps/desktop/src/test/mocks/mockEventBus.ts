@@ -10,6 +10,12 @@ type MockEventHandler = (payload: unknown) => void;
 
 const mockListeners: Record<string, MockEventHandler[]> = {};
 
+export function resetMockEventBus(): void {
+  for (const key of Object.keys(mockListeners)) {
+    delete mockListeners[key];
+  }
+}
+
 export function readMockRequest(args?: Record<string, unknown>): Record<string, unknown> {
   if (!args) return {};
   const nested = args.request;

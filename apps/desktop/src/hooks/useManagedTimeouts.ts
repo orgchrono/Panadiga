@@ -1,34 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { createDisposableSet } from '@/utils/disposableRegistry';
 
 /**
  * Manages scheduled `setTimeout` handles within a component or ViewModel and cancels
  * any pending timers automatically upon unmount so detached callbacks never leak state updates.
  */
 export function useManagedTimeouts() {
-  const handlesRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const [handles] = useState(() =>
+    createDisposableSet<ReturnType<typeof setTimeout>>(clearTimeout),
+  );
 
   const clearAllTimeouts = useCallback(() => {
-    handlesRef.current.forEach(handle => clearTimeout(handle));
-    handlesRef.current.clear();
-  }, []);
+    handles.disposeAll();
+  }, [handles]);
 
   const scheduleTimeout = useCallback(
     (callback: () => void, delayMs: number): ReturnType<typeof setTimeout> => {
       const handle = setTimeout(() => {
-        handlesRef.current.delete(handle);
+        handles.untrack(handle);
         callback();
       }, delayMs);
-      handlesRef.current.add(handle);
+      handles.track(handle);
       return handle;
     },
-    [],
+    [handles],
   );
 
-  const cancelTimeout = useCallback((handle: ReturnType<typeof setTimeout> | null) => {
-    if (handle === null) return;
-    clearTimeout(handle);
-    handlesRef.current.delete(handle);
-  }, []);
+  const cancelTimeout = useCallback(
+    (handle: ReturnType<typeof setTimeout> | null) => {
+      if (handle === null) return;
+      clearTimeout(handle);
+      handles.untrack(handle);
+    },
+    [handles],
+  );
 
   useEffect(() => clearAllTimeouts, [clearAllTimeouts]);
 

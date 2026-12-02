@@ -4,13 +4,13 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { TvStandardSlug } from '@/constants';
+import { HDD_MAX_CAPACITY_GB, type TvStandardSlug } from '@/constants';
 import { useToast } from '@/context/ToastContext';
 import { useAsyncMountEffect } from '@/hooks/useAsyncMountEffect';
 import { translate } from '@/i18n/useTranslation';
 import type {
   ApplyMainTbcBypassesResponse,
-  Eh55HddFlashReport,
+  ComposedHddFlashReport,
   HddFlashProgressEvent,
   SafeTargetDiskInfo,
   TvCalibrationBundleReport,
@@ -42,10 +42,12 @@ export function useExpressGuidedSetupViewModel() {
   const [confirmToken, setConfirmToken] = useState('');
   const [hddBusy, setHddBusy] = useState(false);
   const [hddProgress, setHddProgress] = useState<HddFlashProgressEvent | null>(null);
-  const [hddReport, setHddReport] = useState<Eh55HddFlashReport | null>(null);
+  const [hddReport, setHddReport] = useState<ComposedHddFlashReport | null>(null);
   const [hddError, setHddError] = useState<string | null>(null);
 
   const safeDisks = disks.filter(d => d.safe_to_flash);
+  const selectedDisk = safeDisks.find(d => d.device_path === selectedDiskPath) ?? null;
+  const allowExtended4tb = Boolean(selectedDisk && selectedDisk.size_gb > HDD_MAX_CAPACITY_GB);
   const expectedToken = buildExpectedHddConfirmToken(selectedDiskPath);
 
   const applyInitialDisks = useCallback((found: readonly SafeTargetDiskInfo[]) => {
@@ -122,6 +124,7 @@ export function useExpressGuidedSetupViewModel() {
       const report = await runExpressGuidedHddSetup({
         devicePath: selectedDiskPath,
         confirmToken,
+        allowExtended4tb,
         onProgress: setHddProgress,
         showToast,
       });
@@ -131,7 +134,7 @@ export function useExpressGuidedSetupViewModel() {
     } finally {
       setHddBusy(false);
     }
-  }, [confirmToken, expectedToken, selectedDiskPath, showToast]);
+  }, [allowExtended4tb, confirmToken, expectedToken, selectedDiskPath, showToast]);
 
   return {
     tvStandard,

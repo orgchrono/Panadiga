@@ -24,7 +24,12 @@
     "powerRowSummary": "SoC: {{soc}} • TBC={{tbc}} • FS0={{fs0}} • Janelas MMIO: {{count}}",
     "socRowSub": "{{coreId}} • {{volts}}V LVTTL • {{endian}}",
     "loadingLabel": "Carregando especificação SSOT DigaOS...",
-    "emptyMenus": "Nenhum menu DigaOS definido no SSOT."
+    "emptyMenus": "Nenhum menu DigaOS definido no SSOT.",
+    "errEmptyMmioAddr": "Informe um endereço hexadecimal MMIO alvo antes de validar.",
+    "errUnsafeAddr": "BLOQUEADO: endereço inseguro {{addr}}",
+    "statusMmioValidated": "VALIDADO: {{addr}} passou no firewall de segurança SSOT (DIGAOS_SSOT_CONTRACT_HASH {{hash}}).",
+    "errSaveRejected": "BLOQUEADO: validação SSOT do DigaOS rejeitou o salvamento.",
+    "powerBaudUdmaBadge": "{{baud}} bps UDMA{{udma}}"
   },
   "silicon": {
     "title": "Silicon Explorer Bare-Metal ao Vivo (ndb> via Ponte PicoFW)",

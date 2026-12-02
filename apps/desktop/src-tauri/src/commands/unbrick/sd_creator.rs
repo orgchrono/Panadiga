@@ -75,7 +75,7 @@ fn build_sd_creator_request(
     };
 
     let model = opt_trimmed(&dto.media.model)
-        .unwrap_or("DMR-EH55")
+        .unwrap_or(panadiga_core::constants::DEFAULT_MODEL_ID)
         .to_string();
     let volume_mb = dto.volume_mb.unwrap_or(FAT16_DEFAULT_VOLUME_MB);
 
@@ -199,12 +199,16 @@ pub async fn flash_sd_recovery_card_command(
 ) -> IpcResult<SdCardCreatorReport> {
     let (req, _) = build_sd_creator_request(&request)?;
     if let Some(dev) = req.device_path.as_deref() {
+        let digest = panadiga_core::bench::canonical_nonce_digest(
+            "sd_flash_card",
+            req.confirm_token.as_deref().unwrap_or("sd_flash"),
+        );
         crate::commands::hardware_diag::require_destructive_nonce(
             state.inner(),
             request.nonce_id.as_deref(),
             panadiga_core::bench::OpKind::SdKitBuild,
             dev,
-            req.confirm_token.as_deref().unwrap_or("sd_flash"),
+            &digest,
         )?;
     }
     let app_clone = app.clone();
@@ -221,17 +225,33 @@ pub async fn flash_sd_recovery_card_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use panadiga_core::re::bgo_unbrick::{
+        OFF_BGO_INIT_CALL, OFF_BGO_INIT_FAIL_HOOK, OFF_BGO_SUM_BEQ, OFF_DEVINFO_CHECK_BEQ,
+        ORIG_A2BC_BGO_CALL, ORIG_A2CD_HOOK, ORIG_DEVINFO_BEQ, ORIG_SUM_BEQ, PROG061_EXPECTED_SIZE,
+    };
     use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
     #[test]
     fn offline_sd_creator_emits_progress_and_verifies_fat16b_0x06() {
-        let dir = std::env::temp_dir().join("panadiga_sd_creator_cmd_test");
+        let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "panadiga_sd_creator_cmd_test_{}_{}",
+            std::process::id(),
+            seq
+        ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
         let diag_path = dir.join("DIGADIAG.FRM");
-        let mut diag = vec![0xFFu8; 262_144];
+        let mut diag = vec![0xFFu8; PROG061_EXPECTED_SIZE];
         diag[0..4].copy_from_slice(&[0xDC, 0x14, 0x00, 0x00]);
+        diag[OFF_BGO_SUM_BEQ..OFF_BGO_SUM_BEQ + 2].copy_from_slice(&ORIG_SUM_BEQ);
+        diag[OFF_DEVINFO_CHECK_BEQ..OFF_DEVINFO_CHECK_BEQ + 2].copy_from_slice(&ORIG_DEVINFO_BEQ);
+        diag[OFF_BGO_INIT_CALL..OFF_BGO_INIT_CALL + 7].copy_from_slice(&ORIG_A2BC_BGO_CALL);
+        diag[OFF_BGO_INIT_FAIL_HOOK..OFF_BGO_INIT_FAIL_HOOK + 20].copy_from_slice(&ORIG_A2CD_HOOK);
         fs::write(&diag_path, &diag).unwrap();
         let out_img = dir.join("sd_recovery.img");
 

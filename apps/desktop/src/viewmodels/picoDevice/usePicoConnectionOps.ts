@@ -6,8 +6,10 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
 import { translate } from '@/i18n/useTranslation';
 import type { ColdBreakinMode, PicoDeviceStatus } from '@/models';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import { getPicoStatus, setPicoBreakinMode } from '@/services/picoService';
 import { logger } from '@/utils/logger';
+import { extractCanonicalPortTarget } from '@/utils/portName';
 import {
   disconnectTransportPort,
   establishTransportConnection,
@@ -76,7 +78,14 @@ export function usePicoConnectionOps({
           onLog?.('info', 'HOST', translate('errors.pico.modeChanged', { mode }));
           return;
         }
-        const updated = await setPicoBreakinMode(selectedPort, mode);
+        const target = extractCanonicalPortTarget(selectedPort);
+        const nonceId = await mintCanonicalOperationNonce(
+          'ram_probe',
+          target,
+          'breakin_mode',
+          `mode=${mode}`,
+        );
+        const updated = await setPicoBreakinMode(selectedPort, mode, nonceId);
         setDeviceStatus(updated);
         onLog?.('info', 'HOST', translate('errors.pico.modeChanged', { mode }));
       } catch (err) {

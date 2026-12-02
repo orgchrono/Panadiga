@@ -566,15 +566,15 @@ static void test_microsurgery_patterns_and_autocal(void) {
     /* 6. Declarative SSOT model+suffix auto-calibration */
     picofw_gps_env_init(&s_env);
     assert(picofw_gps_autocal_model_suffix(&s_env, "DMR-EH55LB-S"));
-    assert((strcmp(s_env.tv_standard, "PAL-M") == 0) && (s_env.aiof_vmodesel == 0x0002u));
+    assert((strcmp(s_env.tv_standard, "PAL-M") == 0) && (s_env.aiof_vmodesel == 0x8021u));
     assert((s_env.dvd_region == 4u) && (s_env.ic3001_expected_addr7 == 0x48u));
 
     assert(picofw_gps_autocal_model_suffix(&s_env, "DMR-EH55EC"));
-    assert((strcmp(s_env.tv_standard, "PAL") == 0) && (s_env.aiof_vmodesel == 0x0001u));
+    assert((strcmp(s_env.tv_standard, "PAL") == 0) && (s_env.aiof_vmodesel == 0x8027u));
     assert((s_env.dvd_region == 2u) && (s_env.ic3001_expected_addr7 == 0x4Au));
 
     assert(picofw_gps_autocal_model_suffix(&s_env, "DMR-EH55P"));
-    assert((strcmp(s_env.tv_standard, "NTSC") == 0) && (s_env.aiof_vmodesel == 0x0000u));
+    assert((strcmp(s_env.tv_standard, "NTSC") == 0) && (s_env.aiof_vmodesel == 0x8020u));
     assert((s_env.dvd_region == 1u) && (s_env.ic3001_expected_addr7 == 0x48u));
 
     /* 7. MEIHFS Sector 0 micro-triage */

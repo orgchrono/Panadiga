@@ -11,10 +11,11 @@ import {
 } from '@/components/ui';
 import { useTranslation } from '@/i18n/useTranslation';
 import type {
-  Eh55HddFlashReport,
+  ComposedHddFlashReport,
   HddFlashProgressEvent,
   SafeTargetDiskInfo,
 } from '@/models';
+import { formatHddStageLabel } from './expressStageLabels';
 
 const PCT_FULL = 100;
 
@@ -28,7 +29,7 @@ export interface GuidedReplacementHddCardProps {
   readonly expectedToken: string;
   readonly hddBusy: boolean;
   readonly hddProgress: HddFlashProgressEvent | null;
-  readonly hddReport: Eh55HddFlashReport | null;
+  readonly hddReport: ComposedHddFlashReport | null;
   readonly hddError: string | null;
   readonly onRefreshDisks: () => void;
   readonly onFlashSafeHdd: () => void;
@@ -124,7 +125,7 @@ export const GuidedReplacementHddCard: React.FC<GuidedReplacementHddCardProps> =
       {hddProgress && (
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] font-mono text-cyan-300">
-            <span className="truncate">{hddProgress.detail}</span>
+            <span className="truncate">{formatHddStageLabel(hddProgress.stage || hddProgress.detail, t)}</span>
             <span>{progressPct}%</span>
           </div>
           <progress value={progressPct} max={PCT_FULL} className="w-full h-2 rounded-full bg-slate-900 accent-emerald-400" />
@@ -155,9 +156,9 @@ export const GuidedReplacementHddCard: React.FC<GuidedReplacementHddCardProps> =
           <AlertTitle className="text-xs">{t('express.guidedSetup.hddSuccessTitle')}</AlertTitle>
           <AlertDescription className="text-[11px] font-mono break-all">
             {t('express.guidedSetup.hddSuccessDesc', {
-              bytes: hddReport.primary_bytes_written,
-              lba: hddReport.mirror_main_lba,
-              backup: hddReport.backup_bin_path,
+              bytes: hddReport.p1MainBytesWritten || hddReport.diskBytes,
+              lba: hddReport.mirrorMainLba,
+              backup: hddReport.backupBinPath,
             })}
           </AlertDescription>
         </Alert>

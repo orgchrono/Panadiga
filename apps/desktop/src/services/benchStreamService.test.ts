@@ -13,6 +13,7 @@ import {
 } from './benchStreamService';
 import { handleMockCommand, subscribeMockEventStream } from '@/test/mocks/mockDispatcher';
 import { installTestIpcBridge } from '@/test/mocks/testHostBridges';
+import { computeCanonicalNonceDigest } from '@/utils/nonceDigest';
 
 function makeSnapshot(seq: number): BenchSnapshot {
   return {
@@ -196,7 +197,9 @@ describe('benchStreamService (Plano B stream + ephemeral nonces)', () => {
     const nonceA = await requestLiveBgoNonce('unbrick_out/eh55_nor.bin');
     expect(nonceA.op_kind).toBe('nor_write');
     expect(nonceA.target).toBe('SA26..SA70');
-    expect(nonceA.input_sha256).toBe('unbrick_out/eh55_nor.bin');
+    expect(nonceA.input_sha256).toBe(
+      computeCanonicalNonceDigest('bgo_repair', 'unbrick_out/eh55_nor.bin'),
+    );
     expect(nonceA.ssot_contract_hash).toBe(SSOT_CONTRACT_HASH_STR);
 
     const repairOk = await handleMockCommand<{ readonly dryRunOnly: boolean }>('pico_eh55_bgo_repair_command', {

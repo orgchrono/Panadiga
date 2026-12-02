@@ -4,9 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastContext';
 import { Provider } from 'react-redux';
 import { createAppStore } from '@/store';
+import { setPicoSessionPort } from '@/store/slices/picoSessionSlice';
+import { handleMockCommand, subscribeMockEventStream } from '@/test/mocks/mockDispatcher';
 import {
   installAndroidIrTestBridge,
   installAndroidNativeTestBridge,
+  installTestIpcBridge,
 } from '@/test/mocks/testHostBridges';
 import { useIrCommanderViewModel } from './useIrCommanderViewModel';
 
@@ -18,6 +21,18 @@ const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     </Provider>
   );
 };
+
+async function triggerFirstDeckKey(
+  result: { current: ReturnType<typeof useIrCommanderViewModel> },
+) {
+  const firstKey = result.current.activeDeckProfile?.keys[0];
+  expect(firstKey).toBeDefined();
+  if (firstKey) {
+    await act(async () => {
+      await result.current.triggerKey(firstKey);
+    });
+  }
+}
 
 describe('useIrCommanderViewModel', () => {
   const transmitSpy = vi.fn(() =>
@@ -99,13 +114,7 @@ describe('useIrCommanderViewModel', () => {
       expect(result.current.verifiedMacros.length).toBeGreaterThan(0);
     });
 
-    const firstKey = result.current.activeDeckProfile?.keys[0];
-    expect(firstKey).toBeDefined();
-    if (!firstKey) return;
-
-    await act(async () => {
-      await result.current.triggerKey(firstKey);
-    });
+    await triggerFirstDeckKey(result);
 
     expect(transmitSpy).toHaveBeenCalledTimes(1);
     expect(result.current.state.lastWireHex).toBe('02 20 B0 00 3D 8D');
@@ -161,5 +170,50 @@ describe('useIrCommanderViewModel', () => {
     });
 
     expect(transmitSpy).toHaveBeenCalled();
+  });
+
+  it('forwards active picoSession.port as portName over PICO_TAURI transport', async () => {
+    installAndroidNativeTestBridge(undefined);
+    const localStore = createAppStore();
+    localStore.dispatch(setPicoSessionPort('COM10'));
+    const ipcSpy = vi.fn();
+    installTestIpcBridge({
+      invoke: <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+        ipcSpy(cmd, args);
+        return handleMockCommand<T>(cmd, args);
+      },
+      listen: subscribeMockEventStream,
+    });
+
+    const StoreWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+      <Provider store={localStore}>
+        <ToastProvider>{children}</ToastProvider>
+      </Provider>
+    );
+
+    try {
+      const { result } = renderHook(() => useIrCommanderViewModel(), { wrapper: StoreWrapper });
+      await waitFor(() => {
+        expect(result.current.activeDeckProfile?.keys.length).toBeGreaterThan(0);
+      });
+
+      act(() => {
+        result.current.changeTransport('PICO_TAURI');
+        result.current.changePicoGpio(16);
+        result.current.changeRepeatCount(1);
+      });
+
+      await triggerFirstDeckKey(result);
+
+      expect(ipcSpy).toHaveBeenCalledWith(
+        'pico_send_serial_command',
+        expect.objectContaining({
+          command: 'IRTX B000:3D GP16 1',
+          portName: 'COM10',
+        }),
+      );
+    } finally {
+      installTestIpcBridge({ invoke: handleMockCommand, listen: subscribeMockEventStream });
+    }
   });
 });

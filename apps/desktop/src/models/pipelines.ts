@@ -3,7 +3,7 @@
  * @brief Shared pipeline UI primitives plus Region/TV Calibration, Safe HDD Flash, and TBC/SD Hardening DTOs.
  */
 
-import type { LbsRegionPresetSlug, TvStandardSlug } from '@/constants';
+import type { LbsRegionPresetSlug, TvStandardSlug } from '@/constants/regionPresets';
 import type { DecryptedFrmTocEntry } from './crypto';
 import type { NvramCleanReport } from './nvram';
 import type {

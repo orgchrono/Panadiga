@@ -4,8 +4,8 @@
  */
 
 import type { RuntimeSettings } from '@/models';
-import { store } from './index';
+import { store as defaultStore, type AppStore } from './index';
 
-export function getRuntimeSettingsSnapshot(): RuntimeSettings {
-  return store.getState().workbench.runtimeSettings;
+export function getRuntimeSettingsSnapshot(targetStore: AppStore = defaultStore): RuntimeSettings {
+  return targetStore.getState().workbench.runtimeSettings;
 }

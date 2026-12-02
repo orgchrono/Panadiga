@@ -70,6 +70,16 @@ picofw_push_bus_t *picofw_push_global(void);
 /** Stage a null-terminated payload into the global SRAM push bus (with current probe timestamp). */
 bool picofw_push_emit_str(const char *type_tag, const char *payload);
 
+/** Append `suffix` (clamped safely with zero `snprintf` overlap) onto `frame_buf[prefix_len]` and stage it. */
+bool picofw_push_emit_prefix_and_str(
+    const char *type_tag,
+    char *frame_buf,
+    size_t frame_cap,
+    int prefix_len,
+    const char *suffix,
+    size_t max_suffix_len
+);
+
 /** Flush the global SRAM push bus cleanly over USB CDC / stdout. */
 bool picofw_push_flush_global(void);
 

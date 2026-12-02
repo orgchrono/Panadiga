@@ -1,6 +1,6 @@
 import { afterEach, vi } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
-import { handleMockCommand, subscribeMockEventStream } from './mocks/mockDispatcher';
+import { handleMockCommand, resetAllMockStates, subscribeMockEventStream } from './mocks/mockDispatcher';
 import { installTestIpcBridge } from './mocks/testHostBridges';
 import { resolveTestIpcBridge } from '@/services/hostBridge';
 
@@ -8,6 +8,7 @@ configure({ asyncUtilTimeout: 4000 });
 
 afterEach(() => {
   cleanup();
+  resetAllMockStates();
 });
 
 installTestIpcBridge({

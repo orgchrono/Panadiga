@@ -69,9 +69,14 @@ test.describe('DIGA Commander Android-Only Isolation & Workflows E2E', () => {
     await page.getByTestId('ir-open-import-btn').click();
     await page.getByTestId('ir-import-textarea').fill('name: Power\ntype: parsed\nprotocol: Kaseikyo');
     await page.getByTestId('ir-import-confirm-btn').click();
+    await expect(page.getByTestId('ir-import-textarea')).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: /Imported Panasonic Profile|Perfil Panasonic Importado/i }),
+    ).toBeVisible();
 
     await page.getByTestId('ir-tab-service').click();
     await page.getByTestId('ir-run-macro-test_service_enter').click();
+    await expect(page.getByText('WIRE: 02 20 B0 00 5F EF')).toBeVisible();
 
     await page.getByTestId('ir-tab-diagnostics').click();
     await expect(page.getByText('samsung SM-T805M')).toBeVisible();

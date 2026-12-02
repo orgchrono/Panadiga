@@ -4,12 +4,15 @@
  */
 
 import { useCallback, useState } from 'react';
+import { AIOF_FS0_VA_HEX } from '@/constants';
 import { useAsyncMountEffect } from '@/hooks/useAsyncMountEffect';
+import { translate } from '@/i18n/useTranslation';
 import {
   DIGAOS_CONFIG,
   DIGAOS_SSOT_CONTRACT_HASH_STR,
   type DigaOsConfigSpec,
 } from '@/models/generated/digaos';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import {
   fetchSsotStudioBundle,
   rgb565ToCssHex,
@@ -20,7 +23,6 @@ import {
 
 export { rgb565ToCssHex };
 
-const DEFAULT_MMIO_PROBE = '0x8800002C';
 const DEFAULT_CONTRAST_LEVEL = 82;
 const MIN_CONTRAST = 1;
 const MAX_CONTRAST = 100;
@@ -48,7 +50,7 @@ export function useSsotStudioViewModel(): SsotStudioViewModel {
   const [contractHashHex, setContractHashHex] = useState<string>(
     `0x${DIGAOS_SSOT_CONTRACT_HASH_STR}`,
   );
-  const [mmioInput, setMmioInput] = useState<string>(DEFAULT_MMIO_PROBE);
+  const [mmioInput, setMmioInput] = useState<string>(AIOF_FS0_VA_HEX);
   const [contrastValue, setContrastValue] = useState<string>(
     String(DIGAOS_CONFIG.themes[0]?.contrast_level ?? DEFAULT_CONTRAST_LEVEL),
   );
@@ -108,7 +110,7 @@ export function useSsotStudioViewModel(): SsotStudioViewModel {
   const validateMmioProbe = useCallback(async () => {
     const cleanAddr = mmioInput.trim();
     if (!cleanAddr) {
-      setValidationError('Enter a target MMIO hex address before validating.');
+      setValidationError(translate('studio.errEmptyMmioAddr'));
       setValidationStatus(null);
       return;
     }
@@ -133,13 +135,18 @@ export function useSsotStudioViewModel(): SsotStudioViewModel {
       };
       const result = await validateSsotCustomConfig(JSON.stringify(candidate, null, 2));
       if (!result.valid) {
-        setValidationError(result.errors.join(' | ') || `BLOCKED: unsafe address ${cleanAddr}`);
+        setValidationError(
+          result.errors.join(' | ') || translate('studio.errUnsafeAddr', { addr: cleanAddr }),
+        );
         return;
       }
       setConfig(candidate);
       setContractHashHex(result.contractHashHex);
       setValidationStatus(
-        `VALIDATED: ${cleanAddr} cleared SSOT safety firewall (DIGAOS_SSOT_CONTRACT_HASH ${result.contractHashHex}).`,
+        translate('studio.statusMmioValidated', {
+          addr: cleanAddr,
+          hash: result.contractHashHex,
+        }),
       );
     } catch (err) {
       setValidationError(err instanceof Error ? err.message : String(err));
@@ -158,11 +165,17 @@ export function useSsotStudioViewModel(): SsotStudioViewModel {
       const check = await validateSsotCustomConfig(jsonPayload);
       if (!check.valid) {
         setValidationError(
-          check.errors.join(' | ') || 'BLOCKED: DigaOS SSOT validation rejected save request.',
+          check.errors.join(' | ') || translate('studio.errSaveRejected'),
         );
         return;
       }
-      const res = await saveSsotCustomConfig(jsonPayload, check.contractHashHex);
+      const nonceId = await mintCanonicalOperationNonce(
+        'profile_promote',
+        'digaos_ssot',
+        'digaos_ssot',
+        check.contractHashHex,
+      );
+      const res = await saveSsotCustomConfig(jsonPayload, nonceId);
       setConfig(nextCfg);
       setContractHashHex(res.contractHashHex);
       setSaveMessage(res.message);

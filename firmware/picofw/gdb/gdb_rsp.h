@@ -86,6 +86,7 @@ typedef struct gdb_rsp_ctx {
     bool               cache_valid;
     uint32_t           flash_size_bytes;
     bool               upper_nor_unlocked;
+    bool               wireless_nor_allowed;
 #if defined(PICO_HOST_TEST) && (PICO_HOST_TEST != 0)
     char               test_last_resp[GDB_RSP_MAX_PACKET_LEN];
 #endif

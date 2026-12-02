@@ -9,14 +9,15 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useRef,
+  useState,
   type ReactNode,
 } from 'react';
 import { Toaster, toast as sonnerToast } from 'sonner';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { dismissToast, enqueueToast } from '@/store/slices/toastSlice';
+import { clearToasts, dismissToast, enqueueToast } from '@/store/slices/toastSlice';
 import type { ToastItem, ToastType } from '@/types/workbench';
-import { nextUniqueId } from '@/utils/formatters';
+import { createDisposableMap } from '@/utils/disposableRegistry';
+import { nextUniqueId } from '@/utils/idGenerator';
 
 export type { ToastItem, ToastType };
 
@@ -44,38 +45,43 @@ const SONNER_DISPATCH: Record<
 const ToastTimerContext = createContext<ToastTimerRegistry | null>(null);
 
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const dispatch = useAppDispatch();
   const activeTheme = useAppSelector(state => state.workbench.accessibility.theme);
-  const activeTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const [activeTimers] = useState(() =>
+    createDisposableMap<string, ReturnType<typeof setTimeout>>((handle) => clearTimeout(handle)),
+  );
 
-  const cancel = useCallback((id: string) => {
-    const existing = activeTimersRef.current.get(id);
-    if (existing !== undefined) {
-      clearTimeout(existing);
-      activeTimersRef.current.delete(id);
-    }
-  }, []);
+  const cancel = useCallback(
+    (id: string) => {
+      const existing = activeTimers.take(id);
+      if (existing !== undefined) {
+        clearTimeout(existing);
+      }
+    },
+    [activeTimers],
+  );
 
   const schedule = useCallback(
     (id: string, durationMs: number, onExpire: () => void) => {
       cancel(id);
       const handle = setTimeout(() => {
-        activeTimersRef.current.delete(id);
+        activeTimers.take(id);
         onExpire();
       }, durationMs);
-      activeTimersRef.current.set(id, handle);
+      activeTimers.track(id, handle);
     },
-    [cancel],
+    [activeTimers, cancel],
   );
 
   useEffect(
     () => () => {
-      activeTimersRef.current.forEach((handle, id) => {
+      activeTimers.disposeAll((handle, id) => {
         clearTimeout(handle);
         sonnerToast.dismiss(id);
       });
-      activeTimersRef.current.clear();
+      dispatch(clearToasts());
     },
-    [],
+    [activeTimers, dispatch],
   );
 
   const registry = useMemo<ToastTimerRegistry>(
@@ -83,16 +89,21 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     [schedule, cancel],
   );
 
+  const isDaylight = activeTheme === 'daylight-bench';
+
   return (
     <ToastTimerContext.Provider value={registry}>
       {children}
       <Toaster
-        theme={activeTheme === 'daylight-bench' ? 'light' : 'dark'}
-        position="bottom-right"
+        theme={isDaylight ? 'light' : 'dark'}
+        position="top-right"
+        offset={64}
         richColors
         closeButton
         toastOptions={{
-          className: 'font-mono text-xs border border-slate-800 bg-slate-950 text-slate-100 shadow-2xl',
+          className: isDaylight
+            ? 'font-mono text-xs border border-slate-300 bg-white text-slate-900 shadow-lg'
+            : 'font-mono text-xs border border-slate-800 bg-slate-950 text-slate-100 shadow-2xl',
         }}
       />
     </ToastTimerContext.Provider>

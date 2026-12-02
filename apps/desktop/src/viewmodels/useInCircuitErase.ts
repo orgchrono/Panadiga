@@ -3,7 +3,9 @@ import { IN_CIRCUIT_LOG_REPLAY_STEP_MS } from '@/constants';
 import { useManagedTimeouts } from '@/hooks/useManagedTimeouts';
 import { translate } from '@/i18n/useTranslation';
 import type { FirstContactBackupResult, InCircuitNvramEraseResult } from '@/models';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import { runPicoFirstContactBackup, runPicoInCircuitErase } from '@/services/picoService';
+import { extractCanonicalPortTarget } from '@/utils/portName';
 
 export interface UseInCircuitEraseOptions {
   selectedPort?: string;
@@ -87,7 +89,9 @@ export function useInCircuitErase({ selectedPort, onLog, onSuccess }: UseInCircu
     setState({ status: 'erasing' });
     onLog?.('info', 'HOST', translate('errors.erase.surgicalStart'));
     try {
-      const result = await runPicoInCircuitErase(selectedPort ?? '');
+      const cleanPort = extractCanonicalPortTarget(selectedPort);
+      const nonceId = await mintCanonicalOperationNonce('ram_probe', cleanPort, 'ram_loader', cleanPort);
+      const result = await runPicoInCircuitErase(selectedPort ?? '', nonceId);
       setState({ status: 'success', result });
       replayPicoLogLines(result.log_lines);
       onSuccess?.();

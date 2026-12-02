@@ -78,7 +78,7 @@ export const VaultSegregatedBucketsCard: React.FC<VaultSegregatedBucketsCardProp
           data-testid="express-vault-ingest-input"
           value={ingestPathInput}
           onChange={e => onChangeIngestPathInput(e.target.value)}
-          placeholder="ic5001_nor_8mb.bin | PANA_DVD.FRM"
+          placeholder={t('express.vault.ingestPlaceholder')}
           className="flex-1"
         />
         <Select

@@ -2,6 +2,7 @@
 
 mod commands;
 mod telemetry;
+mod telemetry_eval;
 mod transport;
 
 pub use commands::{

@@ -7,6 +7,7 @@ import { WorkbenchModeProvider, useWorkbenchMode } from '@/context/WorkbenchMode
 import { SettingsView } from '@/views/SettingsView';
 import { emitLocalEvent } from '@/services/ipc';
 import { store } from '@/store';
+import { readSplitterPercent, writeSplitterPercent } from '@/store/storage';
 import { resetPipeline, resetWorkbenchPreferences } from '@/store/slices/workbenchSlice';
 import { clearToasts } from '@/store/slices/toastSlice';
 import { setGlobalLocale } from '@/i18n/useTranslation';
@@ -32,13 +33,14 @@ describe('React UI Ecosystem Primitives (Resizable, RangeDnD, Pipeline, HUD, Son
     store.dispatch(clearToasts());
   });
 
-  it('ResizableSplitPane adjusts ratio via keyboard and resets on double-click', () => {
+  it('ResizableSplitPane adjusts ratio via keyboard, invokes persistence callback, and resets on double-click', () => {
+    const onLeftPercentChange = vi.fn();
     render(
       <ResizableSplitPane
         initialLeftPercent={40}
         minLeftPercent={20}
         maxLeftPercent={70}
-        storageKey="test.split"
+        onLeftPercentChange={onLeftPercentChange}
         left={<div>Left Pane</div>}
         right={<div>Right Pane</div>}
       />
@@ -49,10 +51,15 @@ describe('React UI Ecosystem Primitives (Resizable, RangeDnD, Pipeline, HUD, Son
 
     fireEvent.keyDown(separator, { key: 'ArrowRight' });
     expect(separator.getAttribute('aria-valuenow')).toBe('42');
-    expect(window.localStorage.getItem('test.split')).toBe('42');
+    expect(onLeftPercentChange).toHaveBeenLastCalledWith(42);
 
     fireEvent.doubleClick(separator);
     expect(separator.getAttribute('aria-valuenow')).toBe('40');
+    expect(onLeftPercentChange).toHaveBeenLastCalledWith(40);
+
+    writeSplitterPercent('panadiga.split.hex', 48.5);
+    expect(readSplitterPercent('panadiga.split.hex')).toBe(48.5);
+    expect(readSplitterPercent('panadiga.split.manuals')).toBeNull();
   });
 
   it('RangeDndScrubber applies presets and keyboard step bounds', () => {
@@ -73,7 +80,7 @@ describe('React UI Ecosystem Primitives (Resizable, RangeDnD, Pipeline, HUD, Son
     fireEvent.click(screen.getByRole('button', { name: 'NVRAM SA134..SA141' }));
     expect(onChangeRange).toHaveBeenCalledWith(63, 70);
 
-    const startSlider = screen.getByRole('slider', { name: 'Setores Flash início' });
+    const startSlider = screen.getByRole('slider', { name: /Setores Flash (start|início)/i });
     fireEvent.keyDown(startSlider, { key: 'ArrowRight' });
     expect(onChangeRange).toHaveBeenCalledWith(11, 30);
   });

@@ -16,6 +16,7 @@
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
 #include "hardware/pio.h"
+#include "hardware/sync.h"
 #include "pico/stdlib.h"
 #include "picofw_uart_duplex.pio.h"
 
@@ -26,7 +27,7 @@
 /* 28-bit max transfer count (`MODE=0`), required on RP2350 where bits [31:28]=0xF selects ENDLESS mode. */
 #define PICOFW_RX_DMA_TRANSFER_COUNT 0x0FFFFFFFUL
 
-static uint32_t s_rx_dma_ring[PICOFW_RX_DMA_WORDS] __attribute__((aligned(16384)));
+static volatile uint32_t s_rx_dma_ring[PICOFW_RX_DMA_WORDS] __attribute__((aligned(16384)));
 
 typedef struct picofw_pio_engine_drv {
     uint32_t active_baud;
@@ -308,6 +309,7 @@ bool picofw_pio_pop_rx_byte_ex(uint8_t *out_byte, bool *out_parity_err) {
     uint32_t raw = 0u;
     if (s_pio_drv.rx_dma_active && s_pio_drv.rx_dma_claimed) {
         const uint32_t rem = dma_channel_hw_addr((uint)s_pio_drv.rx_dma_chan)->transfer_count & PICOFW_RX_DMA_TRANSFER_COUNT;
+        __dmb();
         const uint32_t total_written = PICOFW_RX_DMA_TRANSFER_COUNT - rem;
         const uint32_t pending = total_written - s_pio_drv.rx_dma_total_read;
         if (pending == 0u) {

@@ -36,11 +36,13 @@ add_executable(picofw
     crypto/picofw_feistel.c
     crypto/picofw_compress.c
     crypto/picofw_decomp.c
+    crypto/picofw_lzss.c
     crypto/picofw_crypto_cli.c
     hal/picofw_ble_nus.c
     hal/picofw_bootsel_btn.c
     hal/picofw_bootsel_logic.c
     hal/picofw_hw.c
+    hal/picofw_hw_rail.c
     hal/picofw_led_logic.c
     hal/picofw_led.c
     hal/picofw_multicore.c
@@ -53,7 +55,9 @@ add_executable(picofw
     generated/picofw_ssot_tables.c
     flash/picofw_blackbox_codec.c
     flash/picofw_bus_policy.c
+    flash/picofw_bus_rsp_guard.c
     flash/picofw_bus_tx_guard.c
+    flash/picofw_bridge_tx_filter.c
     flash/picofw_flash_geo.c
     flash/picofw_fast_stream_codec.c
     flash/picofw_normap_codec.c
@@ -132,6 +136,7 @@ add_executable(picofw
     uart/picofw_pio_loop.c
     uart/picofw_uart_baud.c
     uart/picofw_uart_stream.c
+    uart/picofw_uart_bridge.c
     uart/picofw_uart_tx.c
     uart/picofw_pana_dumpnor.c
     uart/picofw_pana_dumpnor_verify.c
@@ -171,6 +176,7 @@ target_compile_options(picofw PRIVATE
     -Os
     -Wall
     -Wextra
+    -Werror
     -Wformat=2
     -Wformat-security
     -fno-common

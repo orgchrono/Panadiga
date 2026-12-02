@@ -3,7 +3,7 @@
  * Matches firmware/picofw/picofw_types.h & picofw_pico_main.c
  */
 
-export type ColdBreakinMode = 0 | 1 | 2 | 3;
+import type { ColdBreakinMode } from './picoSsot';
 
 export interface ColdBreakinModeInfo {
   mode: ColdBreakinMode;
@@ -15,23 +15,7 @@ export interface ColdBreakinModeInfo {
 
 export type OcdCoreState = 'HALTED' | 'RUNNING' | 'RESET' | 'UNKNOWN' | 'DISCONNECTED';
 
-export interface PicoDeviceStatus {
-  connected: boolean;
-  port: string;
-  baudRate: number;
-  vdd_volts: number;
-  target_powered: boolean;
-  breakin_mode: ColdBreakinMode;
-  core_state: OcdCoreState;
-  bus_freq_hz: number;
-  firmware_version: string;
-  chip_id: string; // e.g. "RP2040-B2"
-  total_probes: number;
-  hits_detected: number;
-  open_bus_high: number;
-  open_bus_low: number;
-  ram_loader_injected: boolean;
-  last_keepalive: string;
+export interface PicoWatchdogHealthFields {
   nsw5v_high?: boolean;
   fault_latch?: boolean;
   dropouts?: number;
@@ -41,6 +25,26 @@ export interface PicoDeviceStatus {
   wdt_reboot_src?: string;
   wdt_fault_stage?: string;
   wdt_last_cmd?: string;
+}
+
+export interface PicoDeviceStatus extends PicoWatchdogHealthFields {
+  connected: boolean;
+  port: string;
+  baudRate: number;
+  vdd_volts: number;
+  target_powered: boolean;
+  breakin_mode: ColdBreakinMode;
+  core_state: OcdCoreState;
+  bus_freq_hz: number;
+  firmware_version: string;
+  ssot_contract_hash?: string;
+  chip_id: string; // e.g. "RP2040-B2"
+  total_probes: number;
+  hits_detected: number;
+  open_bus_high: number;
+  open_bus_low: number;
+  ram_loader_injected: boolean;
+  last_keepalive: string;
 }
 
 export type PicoBenchSectionFilter =
@@ -79,12 +83,13 @@ export type PicoArchitecture = 'Rp2040' | 'Rp2350' | 'Bootloader' | 'Unknown';
 export interface PicoDeviceInfo {
   port_name: string;
   architecture: PicoArchitecture;
+  platform?: string;
   vid: number;
   pid: number;
   description: string;
 }
 
-export interface PicoStatusResponse {
+export interface PicoStatusResponse extends PicoWatchdogHealthFields {
   connected: boolean;
   port_name: string;
   baud_rate: number;
@@ -92,9 +97,7 @@ export interface PicoStatusResponse {
   target_powered: boolean;
   firmware_banner: string;
   message: string;
-  nsw5v_high?: boolean;
-  fault_latch?: boolean;
-  dropouts?: number;
+  ssot_contract_hash?: string;
 }
 
 export interface GdbBridgeStatus {

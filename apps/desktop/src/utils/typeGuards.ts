@@ -16,7 +16,14 @@ import type {
   TbcApplianceMode,
 } from '@/models';
 import type { LbsRegionPresetSlug, TvStandardSlug } from '@/constants';
-import type { DynamicKeymapProfile } from '@/models/ir';
+import type {
+  DynamicKeymapProfile,
+  DynamicRemoteKey,
+  KeyProtocol,
+  KeySection,
+  KeyTone,
+  PanasonicCategory,
+} from '@/models/ir';
 
 /** Narrows an unknown value to a plain string-keyed dictionary. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -170,12 +177,86 @@ export const isDavisDriveSelector: (value: unknown) => value is DavisDriveSelect
 export const isHddCapacityTargetOption: (value: unknown) => value is HddCapacityTargetOption =
   oneOfGuard(['dynamic', '250', '400', '300', '200', '160', '120', '80'] as const);
 
+export const isIrKeySection: (value: unknown) => value is KeySection = oneOfGuard([
+  'POWER_INPUT',
+  'NAVIGATION',
+  'TRANSPORT',
+  'TUNING_AUDIO',
+  'NUMERIC',
+  'RECORDING_EDIT',
+  'CUSTOM',
+] as const);
+
+export const isIrKeyProtocol: (value: unknown) => value is KeyProtocol = oneOfGuard([
+  'KASEIKYO',
+  'PRONTO_RAW',
+] as const);
+
+export const isIrKeyTone: (value: unknown) => value is KeyTone = oneOfGuard([
+  'NEUTRAL',
+  'PRIMARY',
+  'INFO',
+  'SUCCESS',
+  'WARNING',
+  'DANGER',
+  'DANGER_DARK',
+  'ACCENT',
+] as const);
+
+export const isPanasonicCategory: (value: unknown) => value is PanasonicCategory = oneOfGuard([
+  'ALL',
+  'DIGA',
+  'COMBO',
+  'VCR',
+  'DVD',
+  'TV',
+  'AUDIO',
+  'STB',
+  'PROJ',
+  'AC',
+  'OTHER',
+] as const);
+
+function isFiniteIrNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+export function isDynamicRemoteKey(value: unknown): value is DynamicRemoteKey {
+  if (!isRecord(value)) return false;
+  const hasBasicText =
+    typeof value.id === 'string' &&
+    typeof value.label === 'string' &&
+    typeof value.wire_preview === 'string';
+  const hasNums =
+    isFiniteIrNumber(value.device) &&
+    isFiniteIrNumber(value.subdevice) &&
+    isFiniteIrNumber(value.obc);
+  const hasBooleans =
+    typeof value.respect_remote_mode === 'boolean' &&
+    typeof value.confirm_required === 'boolean';
+  const validPronto =
+    value.pronto_hex === undefined || value.pronto_hex === null || typeof value.pronto_hex === 'string';
+  return (
+    hasBasicText &&
+    hasNums &&
+    hasBooleans &&
+    validPronto &&
+    isIrKeySection(value.section) &&
+    isIrKeyProtocol(value.protocol) &&
+    isIrKeyTone(value.tone)
+  );
+}
+
 export function isDynamicKeymapProfile(value: unknown): value is DynamicKeymapProfile {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
-    Array.isArray(value.keys)
+    typeof value.source_codeset_id === 'string' &&
+    isPanasonicCategory(value.category) &&
+    typeof value.is_user_modified === 'boolean' &&
+    Array.isArray(value.keys) &&
+    value.keys.every(isDynamicRemoteKey)
   );
 }
 

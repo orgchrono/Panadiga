@@ -8,7 +8,7 @@ test.describe('Panadiga Express Mode (3 Missions x 3 Clicks & JIT Safety) E2E', 
     await installMockIpcBridge(page);
     await page.addInitScript(() => {
       window.localStorage.removeItem('panadiga.workbench.compliance_ack_v1');
-      window.localStorage.removeItem('panadiga.workbench.mode_v1');
+      window.localStorage.removeItem('panadiga.workbench.mode');
     });
 
     await page.goto('/');
@@ -33,7 +33,7 @@ test.describe('Panadiga Express Mode (3 Missions x 3 Clicks & JIT Safety) E2E', 
     await page.goto('/');
 
     await expect(page.getByTestId('express-shell')).toBeVisible();
-    await expect(page.getByText('FAT16B (0x06) • 32 MiB • LBA 63')).toBeVisible();
+    await expect(page.getByText('Compatible SD Card • 32 MiB')).toBeVisible();
 
     await page.getByTestId('express-sd-mode-physical').click();
     await page.getByTestId('express-sd-drive-select').selectOption('\\\\.\\PhysicalDrive4');
@@ -75,7 +75,11 @@ test.describe('Panadiga Express Mode (3 Missions x 3 Clicks & JIT Safety) E2E', 
     await page.getByTestId('express-tab-u99').click();
     await expect(page.getByTestId('express-mission-u99')).toBeVisible();
 
-    await page.getByTestId('express-u99-run-btn').click();
+    const u99RunBtn = page.getByTestId('express-u99-run-btn');
+    await expect(u99RunBtn).toBeDisabled();
+    await page.getByTestId('express-u99-port-input').fill('COM10');
+    await expect(u99RunBtn).toBeEnabled();
+    await u99RunBtn.click();
     const safetySheet = page.getByTestId('pico-connection-safety-sheet');
     await expect(safetySheet).toBeVisible();
     await expect(safetySheet).toContainText('3.3V LVTTL');
@@ -89,7 +93,9 @@ test.describe('Panadiga Express Mode (3 Missions x 3 Clicks & JIT Safety) E2E', 
     await expect(confirmBtn).toBeEnabled();
     await confirmBtn.click();
 
-    await expect(page.getByTestId('express-u99-success')).toContainText('SA134..SA141');
+    await expect(page.getByTestId('express-u99-success')).toBeVisible();
+    await page.getByTestId('express-u99-tech-toggle').click();
+    await expect(page.getByTestId('express-u99-tech-content')).toContainText('SA134..SA141');
 
     // Second electrical P7501 action in the same session runs directly without re-opening safety sheet
     await page.getByTestId('express-tab-nor').click();
@@ -98,9 +104,13 @@ test.describe('Panadiga Express Mode (3 Missions x 3 Clicks & JIT Safety) E2E', 
     await page.getByTestId('express-nor-source-pico').click();
     await page.getByTestId('express-nor-inspect-btn').click();
     await expect(page.getByTestId('pico-connection-safety-sheet')).toHaveCount(0);
-    await expect(page.getByText('1. Bootloader IPL (SA0..SA10)')).toBeVisible();
-    await expect(page.getByText('2. BGO FTL Table (SA26..SA70)')).toBeVisible();
-    await expect(page.getByText('3. NVRAM U99 (SA134..SA141)')).toBeVisible();
+    await expect(page.getByText('1. Startup Boot Protection')).toBeVisible();
+    await expect(page.getByText('2. Main System Table')).toBeVisible();
+    await expect(page.getByText('3. Settings Memory (U99)')).toBeVisible();
+    await page.getByTestId('express-nor-tech-toggle').click();
+    await expect(page.getByTestId('express-nor-tech-content')).toContainText('SA0..SA10');
+    await expect(page.getByTestId('express-nor-tech-content')).toContainText('SA26..SA70');
+    await expect(page.getByTestId('express-nor-tech-content')).toContainText('SA134..SA141');
 
     await page.getByTestId('express-nor-repair-btn').click();
     await expect(page.getByTestId('express-nor-success')).toBeVisible();
@@ -132,7 +142,7 @@ test.describe('Panadiga Express Mode (3 Missions x 3 Clicks & JIT Safety) E2E', 
     await expect(page.getByTestId('express-vault-bucket-frm')).toContainText('PANA_DVD.FRM');
 
     await page.getByTestId('express-dvd-create-btn').click();
-    await expect(page.getByTestId('express-dvd-success')).toContainText('1x_or_drive_minimum_dao');
+    await expect(page.getByTestId('express-dvd-success')).toContainText('1x / Min DAO');
 
     await page.getByTestId('express-vault-run-gate-btn').click();
     await expect(page.getByTestId('express-vault-gate-status')).toContainText('PASS');
@@ -167,7 +177,7 @@ test.describe('Panadiga Express Mode (3 Missions x 3 Clicks & JIT Safety) E2E', 
 
     await expect(page.getByTestId('express-guided-tv-standard-select')).toHaveValue('pal_m');
     await page.getByTestId('express-guided-tv-inspect-btn').click();
-    await expect(page.getByTestId('express-guided-tv-audit')).toContainText('br_pal_m_r4');
+    await expect(page.getByTestId('express-guided-tv-audit')).toContainText('Brazil — PAL-M (Region 4)');
 
     await page.getByTestId('express-guided-tv-apply-btn').click();
     await expect(page.getByTestId('express-guided-tv-success')).toContainText('Checklist Only');

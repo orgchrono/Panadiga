@@ -167,15 +167,22 @@ bool digaos_shell_poll_once(digaos_shell_state_t *st, bool *out_cmd_ran) {
     st->idle_ticks += 1UL;
     if (st->idle_ticks >= DIGAOS_SHELL_IDLE_KEEPALIVE_POLLS) {
         st->idle_ticks = 0UL;
-        if (digaos_tbus_send_keepalive_255s()) {
+        const digaos_hw_plan_t *active = digaos_adapt_active_plan();
+        if ((active != NULL) && active->allow_am34_mmio && digaos_tbus_send_keepalive_255s()) {
             st->keepalives_sent += 1UL;
         }
     }
     return false;
 }
 
-void digaos_kernel_entry(void) {
+void digaos_kernel_entry_once(void) {
     digaos_uart0_init();
+    const digaos_hw_plan_t *active = digaos_adapt_active_plan();
+    if ((active == NULL) || !active->allow_am34_mmio) {
+        digaos_uart0_puts("[DIGAOS] UNVERIFIED_MMIO target: skipping AM34 MMIO bring-up\n");
+        digaos_uart0_puts(DIGAOS_PROMPT " ");
+        return;
+    }
     digaos_uart0_puts("\n[DIGAOS] Booting DigaOS in SDRAM (SA0..SA10 IPL RO E05)\n");
     digaos_uart0_puts("SW_GUARDS: 0xC000100C=LOCKED 0xDC0F0000=LOCKED IPL_RO=LOCKED\n");
     (void)probe_tbc_aiof_baseline(DIGAOS_TV_NTSC);
@@ -198,4 +205,16 @@ void digaos_kernel_entry(void) {
         digaos_uart0_puts("[DIGAOS] WARN: Peripheral bring-up incomplete\n");
     }
     digaos_uart0_puts(DIGAOS_PROMPT " ");
+}
+
+void digaos_kernel_entry(void) {
+    (void)digaos_adapt_set_active_model("DMR-EH55", 0UL, 0u);
+    digaos_kernel_entry_once();
+#if !defined(PANADIGA_DIGAOS_HOST_TEST) || (PANADIGA_DIGAOS_HOST_TEST == 0)
+    digaos_shell_state_t shell;
+    digaos_shell_init(&shell);
+    for (;;) {
+        (void)digaos_shell_poll_once(&shell, NULL);
+    }
+#endif
 }

@@ -1,0 +1,238 @@
+package com.panasonic.diga.engineering
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.os.Build
+import android.os.ParcelUuid
+import android.webkit.WebView
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+private const val BLE_GATT_CHUNK_BYTES = 20
+private const val BLE_GATT_CHUNK_DELAY_MS = 20L
+
+private val NUS_SERVICE_UUID = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
+private val NUS_RX_CHAR_UUID = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
+private val NUS_TX_CHAR_UUID = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
+private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
+
+/**
+ * Android Bluetooth Low Energy Nordic UART Service (NUS) transport for Pico W / Pico 2 W.
+ */
+internal class AndroidPicoBleTransport(
+    private val activity: TauriActivity,
+    private val webView: WebView,
+    private val ioLock: Any,
+    private val requestPermissions: () -> Boolean
+) {
+    private var bleGatt: BluetoothGatt? = null
+    private var bleRxChar: BluetoothGattCharacteristic? = null
+    private val bleRxBuffer = StringBuilder()
+
+    @SuppressLint("MissingPermission")
+    fun connect(timeoutMs: Int): String {
+        val res = JSONObject()
+        if (!requestPermissions()) {
+            res.put("connected", false)
+            res.put("message", "Permissões Bluetooth não concedidas pelo sistema Android.")
+            return res.toString()
+        }
+        val btMgr = activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter: BluetoothAdapter? = btMgr?.adapter
+        val scanner = adapter?.bluetoothLeScanner
+        if (adapter == null || !adapter.isEnabled || scanner == null) {
+            res.put("connected", false)
+            res.put("message", "Bluetooth desativado no dispositivo Android. Ative o Bluetooth e tente novamente.")
+            return res.toString()
+        }
+
+        val scanLatch = CountDownLatch(1)
+        var connectedOk = false
+        var deviceLabel = "Panadiga-BLE-Pico"
+        var failReason = "Nenhuma sonda Pico W/2W anunciando Nordic UART Service encontrada."
+
+        val scanCb = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                val dev = result.device ?: return
+                scanner.stopScan(this)
+                deviceLabel = dev.name ?: dev.address
+                if (dev.bondState != BluetoothDevice.BOND_BONDED) {
+                    runCatching { dev.createBond() }
+                    failReason = "Pareamento BLE obrigatório (E05): conclua o bonding Android com '$deviceLabel' antes de conectar."
+                    scanLatch.countDown()
+                    return
+                }
+                bleGatt?.close()
+                bleGatt = dev.connectGatt(activity, false, object : BluetoothGattCallback() {
+                    override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                        if (newState == BluetoothProfile.STATE_CONNECTED) {
+                            gatt.discoverServices()
+                        } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                            failReason = "Desconectado do GATT ($status)"
+                            scanLatch.countDown()
+                        }
+                    }
+
+                    override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                        val svc = gatt.getService(NUS_SERVICE_UUID)
+                        val rx = svc?.getCharacteristic(NUS_RX_CHAR_UUID)
+                        val tx = svc?.getCharacteristic(NUS_TX_CHAR_UUID)
+                        if (rx == null || tx == null) {
+                            failReason = "Nordic UART Service ausente no periférico."
+                            scanLatch.countDown()
+                            return
+                        }
+                        bleRxChar = rx
+                        gatt.setCharacteristicNotification(tx, true)
+                        val desc = tx.getDescriptor(CCCD_UUID)
+                        if (desc != null) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                gatt.writeDescriptor(desc, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                desc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                                @Suppress("DEPRECATION")
+                                gatt.writeDescriptor(desc)
+                            }
+                        }
+                        connectedOk = true
+                        scanLatch.countDown()
+                    }
+
+                    @Deprecated("Used below API 33")
+                    override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+                        @Suppress("DEPRECATION")
+                        val bytes = characteristic.value ?: return
+                        handleIncomingBytes(bytes)
+                    }
+
+                    override fun onCharacteristicChanged(
+                        gatt: BluetoothGatt,
+                        characteristic: BluetoothGattCharacteristic,
+                        value: ByteArray
+                    ) {
+                        handleIncomingBytes(value)
+                    }
+                })
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                failReason = "Falha BLE Scan (código $errorCode)"
+                scanLatch.countDown()
+            }
+        }
+
+        val filters = listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(NUS_SERVICE_UUID)).build())
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        scanner.startScan(filters, settings, scanCb)
+        val completed = scanLatch.await(timeoutMs.coerceIn(3000, 15000).toLong(), TimeUnit.MILLISECONDS)
+        if (!completed) {
+            scanner.stopScan(scanCb)
+        }
+        res.put("connected", connectedOk)
+        res.put("deviceName", deviceLabel)
+        res.put("message", if (connectedOk) "BLE Nordic UART conectado: $deviceLabel" else failReason)
+        return res.toString()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun executeTransfer(command: String, timeoutMs: Int): String {
+        val outObj = JSONObject()
+        synchronized(ioLock) {
+            val gatt = bleGatt
+            val rx = bleRxChar
+            if (gatt == null || rx == null) {
+                outObj.put("ok", false)
+                outObj.put("output", "BLE NUS não conectado.")
+                return outObj.toString()
+            }
+            if (gatt.device.bondState != BluetoothDevice.BOND_BONDED) {
+                outObj.put("ok", false)
+                outObj.put("output", "BLOCKED (E05): Dispositivo BLE sem bonding ativo (${gatt.device.bondState}).")
+                return outObj.toString()
+            }
+            synchronized(bleRxBuffer) { bleRxBuffer.setLength(0) }
+            val payload = (command.trim() + "\r\n").toByteArray(StandardCharsets.UTF_8)
+            var offset = 0
+            while (offset < payload.size) {
+                val end = minOf(offset + BLE_GATT_CHUNK_BYTES, payload.size)
+                val chunk = payload.copyOfRange(offset, end)
+                val writeOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    gatt.writeCharacteristic(
+                        rx,
+                        chunk,
+                        BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    ) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    rx.value = chunk
+                    @Suppress("DEPRECATION")
+                    gatt.writeCharacteristic(rx)
+                }
+                if (!writeOk) {
+                    outObj.put("ok", false)
+                    outObj.put("output", "Falha GATT writeCharacteristic no envio de '$command'.")
+                    return outObj.toString()
+                }
+                offset = end
+                if (offset < payload.size) {
+                    Thread.sleep(BLE_GATT_CHUNK_DELAY_MS)
+                }
+            }
+
+            val deadline = System.currentTimeMillis() + timeoutMs.coerceIn(500, 125000)
+            while (System.currentTimeMillis() < deadline) {
+                val snap = synchronized(bleRxBuffer) { bleRxBuffer.toString() }
+                if (AndroidPicoGuard.isWireReplyComplete(snap)) {
+                    break
+                }
+                Thread.sleep(60)
+            }
+            val rawOutput = synchronized(bleRxBuffer) { bleRxBuffer.toString() }
+            val output = rawOutput.trim()
+            if (output.isEmpty()) {
+                outObj.put("ok", false)
+                outObj.put("output", "Timeout BLE NUS aguardando resposta de '$command'.")
+                return outObj.toString()
+            }
+            outObj.put("ok", AndroidPicoGuard.isWireReplyComplete(rawOutput))
+            outObj.put("output", output)
+            return outObj.toString()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun disconnect() {
+        bleGatt?.disconnect()
+        bleGatt?.close()
+        bleGatt = null
+        bleRxChar = null
+    }
+
+    private fun handleIncomingBytes(bytes: ByteArray) {
+        val text = String(bytes, StandardCharsets.UTF_8)
+        synchronized(bleRxBuffer) { bleRxBuffer.append(text) }
+        val escaped = JSONObject.quote(text)
+        activity.runOnUiThread {
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('panadiga-ble-rx', { detail: $escaped }));",
+                null
+            )
+        }
+    }
+}

@@ -51,7 +51,8 @@
       "cowPatchSavedMsg": "Saved to {{path}}",
       "cowPatchTitle": "Copy-on-Write Patch Applied",
       "cowPatchFailedTitle": "NVRAM Patch Blocked / Failed",
-      "invalidOffset": "Invalid NVRAM offset: enter a non-negative 32-bit hex (e.g. 0x0) or decimal integer."
+      "invalidOffset": "Invalid NVRAM offset: enter a non-negative 32-bit hex (e.g. 0x0) or decimal integer.",
+      "livePicoSource": "Live Pico {{source}} ({{port}}) @ {{addr}}"
     },
     "pico": {
       "usbOtgNotConnected": "USB-OTG device not connected.",
@@ -95,6 +96,7 @@
       "sc0Stopped": "SC0 BRIDGE closed with '~~~'",
       "sc0StopFailed": "Failed stopping SC0 BRIDGE: {{reason}}",
       "gdbStarting": "Starting GDB RSP Bridge server on {{addr}} (Port: {{port}})...",
+      "gdbAutoStubPort": "AUTO / Stub AM34",
       "gdbStarted": "GDB RSP Bridge active ({{port}})! Connect debugger via: (gdb) target remote {{addr}}",
       "gdbStartFailed": "Failed starting GDB bridge: {{reason}}",
       "gdbStopping": "Stopping GDB RSP Bridge server...",
@@ -180,7 +182,8 @@
     },
     "hex": {
       "offsetNavTitle": "Offset Navigation",
-      "jumpedToOffset": "Jumped to offset 0x{{hex}}"
+      "jumpedToOffset": "Jumped to offset 0x{{hex}}",
+      "readFailedTitle": "Hex dump read failed"
     },
     "pipelines": {
       "calibrationInspectFailed": "Region/TV bundle inspection failed",

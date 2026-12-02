@@ -4,6 +4,7 @@ import { translate } from '@/i18n/useTranslation';
 import type { MainCapacityInspectionReport, MainCapacityPatchReport } from '@/models';
 import { inspectHddCapacity, patchHddCapacity } from '@/services/storageCryptoService';
 import { emitHddInspectedEvent } from '@/services/systemService';
+import { useActiveAppStore } from '@/store/hooks';
 import { getRuntimeSettingsSnapshot } from '@/store/runtimeSettingsBridge';
 import {
   computePreviewBlocks,
@@ -13,12 +14,13 @@ import {
 } from '@/utils/hddCapacity';
 
 export function useHddCapacityViewModel() {
+  const activeStore = useActiveAppStore();
   const { showToast } = useToast();
   const [inputPath, setInputPath] = useState<string>('');
   const [outputPath, setOutputPath] = useState<string>('');
   const [mode, setMode] = useState<PatchMode>('dynamic');
   const [targetGb, setTargetGb] = useState<number>(
-    () => getRuntimeSettingsSnapshot().storage.hdd_default_capacity_gb,
+    () => getRuntimeSettingsSnapshot(activeStore).storage.hdd_default_capacity_gb,
   );
   const [limitInDynamicMode, setLimitInDynamicMode] = useState<boolean>(false);
   const [passthroughMode, setPassthroughMode] = useState<CapacityPassthroughMode>('unchanged');

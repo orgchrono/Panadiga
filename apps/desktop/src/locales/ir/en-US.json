@@ -20,7 +20,9 @@
     "vfd": {
       "header": "FL DISPLAY / IR TELEMETRY",
       "txActive": "TX ACTIVE",
-      "txFailed": "IR transmission failed"
+      "txFailed": "IR transmission failed",
+      "readyPrimary": "DIGA COMMANDER READY",
+      "readySecondary": "KASEIKYO 37010 Hz · SET 1"
     },
     "macro": {
       "runningProgress": "Running macro step {{step}} of {{total}}...",
@@ -132,7 +134,8 @@
       "devLabel": "Device (hex)",
       "subLabel": "Subdevice (hex)",
       "obcLabel": "OBC (hex)",
-      "prontoLabel": "Pronto Hex"
+      "prontoLabel": "Pronto Hex",
+      "prontoPlaceholder": "0000 0070 0000 0032 ..."
     }
   }
 }

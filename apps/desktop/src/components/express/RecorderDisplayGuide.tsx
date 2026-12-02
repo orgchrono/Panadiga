@@ -1,6 +1,7 @@
 import React from 'react';
 import { MonitorCheck } from 'lucide-react';
 import { EmptyState } from '@/components/ui';
+import { DEFAULT_DIGA_MODEL_ID } from '@/constants';
 import type { TranslationKey } from '@/i18n/translations';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -50,8 +51,13 @@ const VFD_STAGES: readonly VfdStageDef[] = [
   },
 ];
 
-export const RecorderDisplayGuide: React.FC = () => {
+export interface RecorderDisplayGuideProps {
+  readonly selectedModel?: string;
+}
+
+export const RecorderDisplayGuide: React.FC<RecorderDisplayGuideProps> = ({ selectedModel }) => {
   const { t } = useTranslation();
+  const modelLabel = selectedModel?.trim() || DEFAULT_DIGA_MODEL_ID;
 
   return (
     <section
@@ -61,7 +67,7 @@ export const RecorderDisplayGuide: React.FC = () => {
       <div className="space-y-0.5">
         <h4 className="text-xs font-mono font-bold text-slate-100 flex items-center gap-2">
           <MonitorCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{t('express.vfdGuide.title')}</span>
+          <span>{t('express.vfdGuide.title', { model: modelLabel })}</span>
         </h4>
         <p className="text-[11px] text-slate-400 font-sans">{t('express.vfdGuide.subtitle')}</p>
       </div>

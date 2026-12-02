@@ -1,29 +1,34 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createDisposableSet } from '@/utils/disposableRegistry';
 
 /**
- * Manages a cancellable `AbortController` slot without mutating `.current` directly,
+ * Manages a cancellable `AbortController` slot without `useRef(new Set())` mutations,
  * cancelling any previously active controller on re-acquire or component unmount.
  */
 export function useAbortSlot() {
-  const activeControllersRef = useRef<Set<AbortController>>(new Set());
+  const [controllers] = useState(() =>
+    createDisposableSet<AbortController>(ctrl => ctrl.abort()),
+  );
 
   const abortAll = useCallback(() => {
-    activeControllersRef.current.forEach((ctrl) => ctrl.abort());
-    activeControllersRef.current.clear();
-  }, []);
+    controllers.disposeAll();
+  }, [controllers]);
 
   const acquire = useCallback((): AbortController => {
     abortAll();
     const controller = new AbortController();
-    activeControllersRef.current.add(controller);
+    controllers.track(controller);
     return controller;
-  }, [abortAll]);
+  }, [abortAll, controllers]);
 
-  const release = useCallback((controller: AbortController) => {
-    activeControllersRef.current.delete(controller);
-  }, []);
+  const release = useCallback(
+    (controller: AbortController) => {
+      controllers.untrack(controller);
+    },
+    [controllers],
+  );
 
   useEffect(() => abortAll, [abortAll]);
 
-  return { acquire, abortAll, release };
+  return useMemo(() => ({ acquire, abortAll, release }), [acquire, abortAll, release]);
 }

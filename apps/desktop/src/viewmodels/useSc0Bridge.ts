@@ -8,6 +8,7 @@ import type {
   Sc0BridgeStatus,
   SerialLogEntry,
 } from '@/models';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import {
   getSc0BridgeStatus,
   sendSc0BridgeInput,
@@ -15,9 +16,16 @@ import {
   stopSc0Bridge,
   subscribePicoBridgeData,
 } from '@/services/picoService';
+import { useActiveAppStore } from '@/store/hooks';
 import { updatePicoSessionSc0Status } from '@/store/picoSessionBridge';
-import { createIdGenerator } from '@/utils/formatters';
+import { createIdGenerator } from '@/utils/idGenerator';
+import { extractCanonicalPortTarget } from '@/utils/portName';
+import { parseSc0BridgeBootModeClient } from '@/utils/sc0BridgeGuard';
 import { registerAsyncSubscriptions } from '@/utils/subscription';
+
+const SC0_MIN_BAUD_RATE = 1200;
+const SC0_MAX_BAUD_RATE = 460_800;
+const DECIMAL_RADIX = 10;
 
 export type { BridgeStreamLine };
 
@@ -53,6 +61,7 @@ export function useSc0Bridge({
   onExecuteDiagnostic,
   onLog,
 }: UseSc0BridgeOptions) {
+  const activeStore = useActiveAppStore();
   const [bridgeStatus, setBridgeStatus] = useState<Sc0BridgeStatus>(DEFAULT_BRIDGE_STATUS);
   const [bridgeLogs, setBridgeLogs] = useState<BridgeStreamLine[]>([]);
   const [baudRate, setBaudRate] = useState<string>(String(PICO_DEFAULT_BAUD_RATE));
@@ -82,38 +91,51 @@ export function useSc0Bridge({
               }));
             } else if (chunk.text.includes('finalizada') || chunk.text.includes('BRIDGE: OK')) {
               setBridgeStatus((prev) => ({ ...prev, running: false, last_event: chunk.text }));
+              updatePicoSessionSc0Status(false, activeStore);
             }
           }).catch((err) => {
             setError(translate('errors.pico.sc0SubscribeFailed', { reason: String(err) }));
             return () => {};
           }),
       ]),
-    [],
+    [activeStore],
   );
-
-  useEffect(() => {
-    updatePicoSessionSc0Status(bridgeStatus.running);
-  }, [bridgeStatus.running]);
 
   const refreshBridgeStatus = useCallback(async (): Promise<void> => {
     try {
       const status = await getSc0BridgeStatus();
       if (status && typeof status.running === 'boolean') {
         setBridgeStatus(status);
+        updatePicoSessionSc0Status(status.running, activeStore);
       }
     } catch {
       /* Ignore transient poll errors in browser/test harness */
     }
-  }, []);
+  }, [activeStore]);
 
   const startBridge = useCallback(async (): Promise<void> => {
+    const parsedMode = parseSc0BridgeBootModeClient(bootMode);
+    if (!parsedMode.ok) {
+      const reasonMsg = translate('errors.pico.sc0StartFailed', { reason: parsedMode.reason });
+      setError(reasonMsg);
+      onLog?.('error', 'HOST', reasonMsg);
+      return;
+    }
     const targetPort = selectedPort || 'AUTO';
     setIsBusy(true);
     setError(null);
     try {
-      const parsedBaud = Number.parseInt(baudRate, 10) || PICO_DEFAULT_BAUD_RATE;
-      const status = await startSc0Bridge(targetPort, parsedBaud, bootMode);
+      const rawBaud = Number.parseInt(baudRate, DECIMAL_RADIX) || PICO_DEFAULT_BAUD_RATE;
+      const parsedBaud = Math.min(SC0_MAX_BAUD_RATE, Math.max(SC0_MIN_BAUD_RATE, rawBaud));
+      const nonceId = await mintCanonicalOperationNonce(
+        'ram_probe',
+        extractCanonicalPortTarget(targetPort),
+        'sc0_bridge',
+        `${parsedBaud}:${parsedMode.normalizedMode}`,
+      );
+      const status = await startSc0Bridge(targetPort, parsedBaud, bootMode, nonceId);
       setBridgeStatus(status);
+      updatePicoSessionSc0Status(status.running, activeStore);
       onLog?.(
         'info',
         'HOST',
@@ -130,7 +152,7 @@ export function useSc0Bridge({
     } finally {
       setIsBusy(false);
     }
-  }, [selectedPort, baudRate, bootMode, onLog]);
+  }, [activeStore, selectedPort, baudRate, bootMode, onLog]);
 
   const stopBridge = useCallback(async (): Promise<void> => {
     setIsBusy(true);
@@ -138,6 +160,7 @@ export function useSc0Bridge({
     try {
       const status = await stopSc0Bridge();
       setBridgeStatus(status);
+      updatePicoSessionSc0Status(status.running, activeStore);
       onLog?.('info', 'HOST', translate('errors.pico.sc0Stopped'));
     } catch (err) {
       const msg = String(err);
@@ -146,7 +169,7 @@ export function useSc0Bridge({
     } finally {
       setIsBusy(false);
     }
-  }, [onLog]);
+  }, [activeStore, onLog]);
 
   const sendBridgePayload = useCallback(
     async (mode: Sc0BridgeInputMode, payload: string): Promise<void> => {

@@ -3,7 +3,7 @@
 use serde::Serialize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::SyncSender;
 use std::thread::JoinHandle;
 
 use crate::state::ScopedMutex;
@@ -36,7 +36,7 @@ pub(super) enum BridgeWorkerMsg {
 }
 
 pub(super) struct ActiveSc0Bridge {
-    pub tx: Sender<BridgeWorkerMsg>,
+    pub tx: SyncSender<BridgeWorkerMsg>,
     pub join: Option<JoinHandle<()>>,
 }
 
@@ -82,7 +82,13 @@ impl Sc0BridgeController {
     }
 
     pub(super) fn set_active(&self, active: bool) {
-        self.active.store(active, Ordering::SeqCst);
+        self.active.store(active, Ordering::Release);
+    }
+
+    pub(super) fn try_acquire_active(&self) -> bool {
+        self.active
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
     }
 
     pub(super) fn replace_status(&self, status: Sc0BridgeStatusDto) {
@@ -114,7 +120,7 @@ impl Sc0BridgeController {
         });
     }
 
-    pub(super) fn sender(&self) -> Option<Sender<BridgeWorkerMsg>> {
+    pub(super) fn sender(&self) -> Option<SyncSender<BridgeWorkerMsg>> {
         self.session
             .with_lock(|slot| slot.as_ref().map(|s| s.tx.clone()))
     }

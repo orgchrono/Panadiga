@@ -13,7 +13,7 @@ import type {
   P7501PinMapping,
   PicoCommandArgOption,
   PicoCommandSpec,
-} from '@/models';
+} from '@/models/picoSsot';
 import {
   HARDWARE_THRESHOLDS_SPEC,
   INDEXED_SERVICE_MANUALS_COUNT,

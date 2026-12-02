@@ -17,7 +17,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  EmptyState,
 } from '@/components/ui';
 import { SD_MBR_FAT16B_TYPE_HEX, SD_MBR_START_LBA } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -29,6 +28,7 @@ import type {
 } from '@/models';
 import { DigaModelSelect } from './DigaModelSelect';
 import { ExpressModeChoiceGroup } from './ExpressModeChoiceGroup';
+import { formatSdStageLabel } from './expressStageLabels';
 import { RecorderDisplayGuide } from './RecorderDisplayGuide';
 import { SdPhysicalDrivePicker } from './SdPhysicalDrivePicker';
 import { TechnicalDetailsDrawer, type TechnicalDetailRow } from './TechnicalDetailsDrawer';
@@ -98,8 +98,8 @@ export const SdRecoveryMission: React.FC<SdRecoveryMissionProps> = ({
           value: `MBR ${SD_MBR_FAT16B_TYPE_HEX} • ${sdReport.volume_mb} MiB • LBA ${sdReport.inspection.active_partition_lba ?? SD_MBR_START_LBA}`,
         },
         {
-          label: 'Mn103Vm Gate',
-          value: `${sdReport.emu_gate.passed ? 'PASS' : 'FAIL'} (${sdReport.emu_gate.executedSteps} steps • cleanroom=${String(sdReport.cleanroom_only)})`,
+          label: t('express.sdMission.gateSummaryLabel'),
+          value: `${sdReport.emu_gate.passed ? t('express.common.pass') : t('express.common.fail')} (${sdReport.emu_gate.executedSteps})`,
         },
         { label: t('express.technical.backupLabel'), value: sdReport.target },
       ]
@@ -203,7 +203,7 @@ export const SdRecoveryMission: React.FC<SdRecoveryMissionProps> = ({
               {sdProgress && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-mono text-cyan-300">
-                    <span className="truncate">{sdProgress.detail}</span>
+                    <span className="truncate">{formatSdStageLabel(sdProgress.stage || sdProgress.detail, t)}</span>
                     <span>{progressPct}%</span>
                   </div>
                   <progress value={progressPct} max={PCT_FULL} className="w-full h-2 rounded-full bg-slate-900 accent-emerald-400" />
@@ -237,18 +237,10 @@ export const SdRecoveryMission: React.FC<SdRecoveryMissionProps> = ({
               <AlertTitle>{t('express.sdMission.successTitle')}</AlertTitle>
               <AlertDescription className="space-y-1 text-xs">
                 <div className="font-mono break-all">{sdReport.target}</div>
-                {sdReport.next_steps.length === 0 ? (
-                  <EmptyState compact title={t('express.vfdGuide.emptySteps')} />
-                ) : (
-                  <ul className="list-disc pl-4 text-slate-200 space-y-0.5 pt-1">
-                    {sdReport.next_steps.map(step => (
-                      <li key={step}>{step}</li>
-                    ))}
-                  </ul>
-                )}
+                <div className="text-slate-200 pt-1">{t('express.sdMission.nextStepsHint')}</div>
               </AlertDescription>
             </Alert>
-            <RecorderDisplayGuide />
+            <RecorderDisplayGuide selectedModel={selectedModel} />
           </div>
         )}
 

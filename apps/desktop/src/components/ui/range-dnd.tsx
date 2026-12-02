@@ -169,7 +169,7 @@ export const RangeDndScrubber: React.FC<RangeDndScrubberProps> = ({
           max={clampedEnd}
           step={step}
           value={clampedStart}
-          aria-label={`${label} início`}
+          aria-label={`${label} ${t('shell.ui.rangeStartAria')}`}
           onChange={(e) => onChangeRange(Math.min(Number(e.target.value), clampedEnd), clampedEnd)}
           onPointerDown={(e) => beginDrag('start', e)}
           onKeyDown={(e) => {
@@ -190,7 +190,7 @@ export const RangeDndScrubber: React.FC<RangeDndScrubberProps> = ({
           max={max}
           step={step}
           value={clampedEnd}
-          aria-label={`${label} fim`}
+          aria-label={`${label} ${t('shell.ui.rangeEndAria')}`}
           onChange={(e) =>
             onChangeRange(clampedStart, Math.max(Number(e.target.value), clampedStart))
           }

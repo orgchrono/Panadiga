@@ -42,7 +42,10 @@ static void mock_reset_hw(void) {
     /* Simulate RP2350 reset-default pull-down on GP3 so picofw_hw_init MUST clear it */
     picofw_mock_pins[P7501_PIN_NSW5V].pull_down = true;
     /* Pre-latch dangerous output HIGH on GP3/GP5 to verify picofw_hw_init clears it */
-    picofw_mock_pins[P7501_PIN_XRESET].dir_out = false;
+    picofw_mock_pins[P7501_PIN_NSW5V].dir_out = true;
+    picofw_mock_pins[P7501_PIN_NSW5V].out_level = true;
+    picofw_mock_pins[P7501_PIN_XRESET].dir_out = true;
+    picofw_mock_pins[P7501_PIN_XRESET].out_level = true;
     picofw_mock_pins[P7501_PIN_XRESET].ext_input_level = true;
 }
 
@@ -252,13 +255,16 @@ int main(void) {
     assert(picofw_hw_is_nsw5v_fault_latched());
     assert(!picofw_hw_is_rail_healthy());
 
-    /* Cannot ACK while rail is LOW or while JIG is strapped LOW */
+    /* Cannot ACK while rail is LOW or while JIG is strapped LOW; 10 recovery polls must keep S08 latched */
     assert(!picofw_hw_ack_fault());
     picofw_mock_pins[P7501_PIN_NSW5V].ext_input_level = true;
     picofw_mock_adc_raw = 4095u;
-    picofw_mock_now_us += 60000ULL;
-    picofw_hw_poll_rail_recovery();
-    assert(picofw_hw_is_nsw5v_fault_latched());
+    for (int poll_i = 0; poll_i < 10; ++poll_i) {
+        picofw_mock_now_us += 60000ULL;
+        picofw_hw_poll_rail_recovery();
+        assert(picofw_hw_is_nsw5v_fault_latched());
+        assert(!picofw_hw_is_rail_healthy());
+    }
 
     picofw_hw_sw_uart_set_low(true);
     assert(!picofw_hw_ack_fault());

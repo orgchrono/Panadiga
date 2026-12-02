@@ -3,6 +3,10 @@
  * @brief Non-destructive 1-Click Self-Test runner for Express Mode with passive P7501 Standby Guard.
  */
 
+import {
+  PICO_LVTTL_ABSOLUTE_MAX_VOLTS,
+  PICO_MIN_VDD_THRESHOLD_VOLTS,
+} from '@/constants';
 import { translate } from '@/i18n/useTranslation';
 import type {
   ExpressSelfTestReport,
@@ -22,8 +26,6 @@ import {
 } from '@/services/vaultService';
 import { formatExpressError } from './sdMissionLogic';
 
-const LVTTL_SAFE_CEILING_V = 3.6;
-const FALLBACK_MIN_VDD_V = 2.5;
 const VOLTAGE_DECIMALS = 2;
 
 export type {
@@ -45,7 +47,7 @@ async function runProfilesSelfCheck(): Promise<{
     const passed =
       report.valid &&
       report.safetyChecksPassed > 0 &&
-      spec.thresholds.max_vdd_ceiling_volts <= LVTTL_SAFE_CEILING_V;
+      spec.thresholds.max_vdd_ceiling_volts <= PICO_LVTTL_ABSOLUTE_MAX_VOLTS;
     return {
       spec,
       check: {
@@ -217,7 +219,7 @@ export async function runExpressSelfTest(): Promise<ExpressSelfTestReport> {
     runEmulatorSelfCheck(),
     runMediaSelfCheck(),
   ]);
-  const minVddThreshold = spec?.thresholds.min_vdd_threshold_volts ?? FALLBACK_MIN_VDD_V;
+  const minVddThreshold = spec?.thresholds.min_vdd_threshold_volts ?? PICO_MIN_VDD_THRESHOLD_VOLTS;
   const { check: probeCheck, standbyDetected } = await runPassiveProbeSelfCheck(minVddThreshold);
   const checks = [profilesCheck, emulatorCheck, mediaCheck, probeCheck] as const;
 

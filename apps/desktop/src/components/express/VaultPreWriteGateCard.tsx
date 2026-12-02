@@ -75,11 +75,17 @@ export const VaultPreWriteGateCard: React.FC<VaultPreWriteGateCardProps> = props
       </Button>
 
       {props.emuGateReport && (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px] font-mono text-emerald-200 space-y-1">
+        <div
+          className={
+            props.emuGateReport.passed
+              ? 'rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px] font-mono text-emerald-200 space-y-1'
+              : 'rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-[11px] font-mono text-rose-200 space-y-1'
+          }
+        >
           <div>
             {t('express.gate.summaryLine1', {
-              ipl: String(props.emuGateReport.iplUntouched),
-              mmio: String(props.emuGateReport.lethalMmioBlocked),
+              ipl: props.emuGateReport.iplUntouched ? t('express.common.yes') : t('express.common.no'),
+              mmio: props.emuGateReport.lethalMmioBlocked ? t('express.common.yes') : t('express.common.no'),
             })}
           </div>
           <div>
@@ -106,7 +112,7 @@ export const VaultPreWriteGateCard: React.FC<VaultPreWriteGateCardProps> = props
                 data-testid="express-vault-hdd-input"
                 value={props.hddDevicePath}
                 onChange={e => props.onChangeHddDevicePath(e.target.value)}
-                placeholder="\\\\.\\PhysicalDrive2"
+                placeholder={t('express.gate.hddTargetPlaceholder')}
               />
             </div>
           ) : (
@@ -128,7 +134,7 @@ export const VaultPreWriteGateCard: React.FC<VaultPreWriteGateCardProps> = props
             data-testid="express-vault-hdd-confirm-input"
             value={props.hddConfirmToken}
             onChange={e => props.onChangeHddConfirmToken(e.target.value)}
-            placeholder="CONFIRM-PhysicalDrive2"
+            placeholder={t('express.gate.hddConfirmPlaceholder')}
           />
         </div>
 
@@ -156,7 +162,9 @@ export const VaultPreWriteGateCard: React.FC<VaultPreWriteGateCardProps> = props
             <AlertTitle className="text-xs">{t('express.gate.hddWriteDone')}</AlertTitle>
             <AlertDescription className="text-[11px] font-mono">
               {t('express.gate.writeSummary', {
-                readback: String(props.hddReport.readbackVerified),
+                readback: props.hddReport.readbackVerified
+                  ? t('express.common.yes')
+                  : t('express.common.no'),
                 bytes: props.hddReport.p1MainBytesWritten,
               })}
             </AlertDescription>

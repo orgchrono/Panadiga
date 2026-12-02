@@ -3,6 +3,7 @@
  * @brief Pure Nordic UART Service (NUS) BLE constants, reply completion codec, and 20-byte GATT chunker.
  */
 
+import { P7501_WIRE_STRUCTURED_PREFIXES } from '@/constants';
 import { SSOT_WIRE_TERMINAL_MARKERS } from '@/models/generated/ssot';
 import type {
   BluetoothDevice,
@@ -38,8 +39,8 @@ export interface BleUartClient {
   readonly isSupported: () => boolean;
   readonly isConnected: () => boolean;
   readonly connect: () => Promise<BleDeviceInfo>;
-  readonly send: (message: string) => Promise<void>;
-  readonly sendAndAwaitReply: (command: string, timeoutMs?: number) => Promise<string>;
+  readonly send: (message: string, nonceId?: string) => Promise<void>;
+  readonly sendAndAwaitReply: (command: string, timeoutMs?: number, nonceId?: string) => Promise<string>;
   readonly onReceive: (callback: BleDataCallback) => () => void;
   readonly disconnect: () => void;
 }
@@ -81,12 +82,7 @@ export function isBleReplyComplete(buffer: string): boolean {
   }
   const hasStructuredFrames = lines.some((line) => {
     const t = line.trimStart();
-    return (
-      t.startsWith('@PICO_') ||
-      t.startsWith('@P7501_') ||
-      t.startsWith('@PROG ') ||
-      t.startsWith('@EVT ')
-    );
+    return P7501_WIRE_STRUCTURED_PREFIXES.some((prefix) => t.startsWith(prefix));
   });
   if (hasStructuredFrames) {
     return false;

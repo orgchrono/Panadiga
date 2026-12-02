@@ -181,11 +181,12 @@ bool picofw_wdt_loop_step(
         return false;
     }
     const uint64_t now_us = time_us_64();
-    const uint64_t max_ceiling_us =
-        start_us + ((uint64_t)PICOFW_WDT_MAX_CMD_WINDOW_MS * 1000ULL);
-    const uint64_t effective_deadline =
-        (deadline_us < max_ceiling_us) ? deadline_us : max_ceiling_us;
-    if (now_us >= effective_deadline) {
+    const uint64_t max_dur_us =
+        (uint64_t)PICOFW_WDT_MAX_CMD_WINDOW_MS * 1000ULL;
+    const uint64_t req_dur_us = (uint64_t)(deadline_us - start_us);
+    const uint64_t effective_dur_us =
+        (req_dur_us < max_dur_us) ? req_dur_us : max_dur_us;
+    if ((uint64_t)(now_us - start_us) >= effective_dur_us) {
         return false;
     }
     tight_loop_contents();

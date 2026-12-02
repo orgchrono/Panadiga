@@ -3,8 +3,9 @@ import { useToast } from '@/context/ToastContext';
 import { translate } from '@/i18n/useTranslation';
 import type { PicoBenchSectionFilter, PicoDiagnosticResult } from '@/models';
 import { isAndroidNativeBridgeAvailable } from '@/services/androidBridge';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { useActiveAppStore, useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
+  applyPicoSessionVoltage,
   clearPicoCommandRequest,
   clearPicoSerialLine,
 } from '@/store/picoSessionBridge';
@@ -22,6 +23,7 @@ import { useSerialConsole } from './useSerialConsole';
  * Granular Diagnostic Studio, GDB RSP Bridge, In-Circuit Erase, and Reactive Console.
  */
 export function usePicoBenchViewModel() {
+  const activeStore = useActiveAppStore();
   const {
     ssot,
     isLoaded: isSsotLoaded,
@@ -30,30 +32,15 @@ export function usePicoBenchViewModel() {
     reload: reloadSsot,
   } = useHardwareSsot();
 
-  const console = useSerialConsole();
+  const handleDiagnosticTelemetry = useCallback((result: PicoDiagnosticResult) => {
+    if (result.vdd_volts !== null && result.vdd_volts !== undefined) {
+      applyPicoSessionVoltage(result.vdd_volts, result.command_id, result.success, activeStore);
+    }
+  }, [activeStore]);
+
+  const console = useSerialConsole({ onCommandTelemetry: handleDiagnosticTelemetry });
   const device = usePicoDevice({ onLog: console.addLog });
-  const { setDeviceStatus, applyMeasuredVoltage } = device;
-
-  const handleDiagnosticTelemetry = useCallback(
-    (result: PicoDiagnosticResult) => {
-      if (result.vdd_volts !== null && result.vdd_volts !== undefined) {
-        applyMeasuredVoltage(result.vdd_volts, result.command_id, result.success);
-      }
-    },
-    [applyMeasuredVoltage],
-  );
-
-  useEffect(() => {
-    const latest = console.latestCommandTelemetry;
-    if (!latest) return undefined;
-    const controller = new AbortController();
-    void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) {
-        handleDiagnosticTelemetry(latest);
-      }
-    });
-    return () => controller.abort();
-  }, [console.latestCommandTelemetry, handleDiagnosticTelemetry]);
+  const { setDeviceStatus } = device;
 
   const { showToast } = useToast();
   const diagnostics = usePicoDiagnostics({
@@ -72,6 +59,7 @@ export function usePicoBenchViewModel() {
   const addConsoleLog = console.addLog;
   const selectedPort = device.selectedPort;
   const firstAvailablePort = device.availablePorts[0] ?? '';
+  const hasScannedPorts = device.hasScannedPorts;
   const selectDevicePort = device.setSelectedPort;
 
   const setSectionFilter = useCallback(
@@ -82,7 +70,7 @@ export function usePicoBenchViewModel() {
   );
 
   useEffect(() => {
-    if (!queuedCommandRequest) return undefined;
+    if (!queuedCommandRequest || (!selectedPort && !hasScannedPorts)) return undefined;
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (controller.signal.aborted) return;
@@ -90,7 +78,7 @@ export function usePicoBenchViewModel() {
         selectDevicePort(firstAvailablePort);
         return;
       }
-      clearPicoCommandRequest();
+      clearPicoCommandRequest(activeStore);
       if (!selectedPort) {
         const msg = translate('errors.pipelines.nvramPortRequired');
         addConsoleLog('warn', 'HOST', msg);
@@ -101,9 +89,11 @@ export function usePicoBenchViewModel() {
     });
     return () => controller.abort();
   }, [
+    activeStore,
     addConsoleLog,
     executeDiagnosticCommand,
     firstAvailablePort,
+    hasScannedPorts,
     queuedCommandRequest,
     selectDevicePort,
     selectedPort,
@@ -111,7 +101,7 @@ export function usePicoBenchViewModel() {
   ]);
 
   useEffect(() => {
-    if (!queuedSerialLine) return undefined;
+    if (!queuedSerialLine || (!selectedPort && !hasScannedPorts)) return undefined;
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (controller.signal.aborted) return;
@@ -119,7 +109,7 @@ export function usePicoBenchViewModel() {
       if (!selectedPort && effectivePort) {
         selectDevicePort(effectivePort);
       }
-      clearPicoSerialLine();
+      clearPicoSerialLine(activeStore);
       if (!effectivePort) {
         const msg = translate('errors.serial.noPortSelected');
         addConsoleLog('warn', 'HOST', msg);
@@ -130,8 +120,10 @@ export function usePicoBenchViewModel() {
     });
     return () => controller.abort();
   }, [
+    activeStore,
     addConsoleLog,
     firstAvailablePort,
+    hasScannedPorts,
     queuedSerialLine,
     selectDevicePort,
     selectedPort,
@@ -170,8 +162,13 @@ export function usePicoBenchViewModel() {
       ...device.deviceStatus,
       vdd_volts: effectiveVddVolts,
       target_powered:
-        isTargetPowered(effectiveVddVolts, ssot.thresholds.min_vdd_threshold_volts) ||
-        device.deviceStatus.target_powered,
+        isTargetPowered(
+          effectiveVddVolts,
+          ssot.thresholds.min_vdd_threshold_volts,
+          ssot.thresholds.max_vdd_ceiling_volts,
+        ) &&
+        device.deviceStatus.nsw5v_high !== false &&
+        device.deviceStatus.fault_latch !== true,
     };
   }, [device.deviceStatus, diagnostics.latestResult?.vdd_volts, ssot]);
 

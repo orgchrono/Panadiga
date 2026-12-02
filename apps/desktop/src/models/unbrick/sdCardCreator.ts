@@ -3,7 +3,8 @@
  * @brief One-click FAT16B SD card creator, target drive safety advisory, and progress event DTOs.
  */
 
-import type { PreWriteGateReport } from '../vault';
+import type { StorageMediaRole } from '../hdd';
+import type { PreWriteGateReport } from '../preWriteGate';
 import type { SdDiskInspectionReport, SdLoaderProfile } from './sdInspectionAndKit';
 
 export type SdCreatorStage =
@@ -34,7 +35,7 @@ export interface SdTargetDriveInfo {
   readonly display_name: string;
   readonly size_bytes: number;
   readonly size_gb: number;
-  readonly drive_role: string;
+  readonly drive_role: StorageMediaRole;
   readonly bus_type: string;
   readonly removable: boolean;
   readonly safe_sd_target: boolean;
@@ -47,7 +48,7 @@ export interface Fat16PlacedFileReport {
   readonly name_8_3: string;
   readonly size_bytes: number;
   readonly first_cluster: number;
-  readonly sector_count: number;
+  readonly cluster_count: number;
   readonly sha256: string;
 }
 

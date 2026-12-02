@@ -152,6 +152,7 @@
       "badgeClamped": "TRAVA ATIVA: {{gb}} GB (0xC6)",
       "badgeWaiting": "AGUARDANDO BINÁRIO",
       "inputLabel": "Arquivo de Origem (Partição 1 0x02000000, MAIN raw ou hdd_100.bin)",
+      "inputPlaceholder": "firmware_and_images/extracted_partitions/hdd_partition_firmware_0x02000000.bin",
       "inspectBtn": "Inspecionar",
       "outputLabel": "Arquivo de Saída Patcheado (Opcional — gera automático se vazio)",
       "outputPlaceholder": "Ex: extracted_partitions/hdd_partition_firmware_0x02000000_PATCHED_DYNAMIC.bin",

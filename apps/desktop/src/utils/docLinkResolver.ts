@@ -12,7 +12,7 @@ export interface ResolvedDocRef {
   isExternal: boolean;
 }
 
-const ROOT_DOC_NAMES = new Set([
+const ROOT_DOC_NAMES: readonly string[] = Object.freeze([
   'README.md',
   'README.pt-BR.md',
   'AUDITORIA_COMPLETA.md',
@@ -131,7 +131,7 @@ export function resolveDocReference(rawHref: string, currentRelPath: string | nu
       ? pathPart.replace(/^\.\//, '')
       : normalizePosixSegments(toRepoVirtualPath(currentRelPath).slice(0, -1), pathPart);
 
-  if (ROOT_DOC_NAMES.has(repoRel)) {
+  if (ROOT_DOC_NAMES.includes(repoRel)) {
     return { targetPath: `repo:${repoRel}`, anchor, isExternal: false };
   }
   if (repoRel.startsWith('docs/')) {

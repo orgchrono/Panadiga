@@ -12,7 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { PICO_BROWNOUT_FLOOR_VOLTS } from '@/constants';
+import { DEFAULT_DIGA_MODEL_ID, PICO_BROWNOUT_FLOOR_VOLTS } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
 import type { ViewKey, WorkbenchExperienceMode } from '@/models';
 import type { WorkbenchDocksState } from '@/types/workbench';
@@ -22,6 +22,7 @@ import { StatusBadge } from './StatusBadge';
 export interface HeaderProps {
   currentView?: ViewKey;
   currentViewTitle: string;
+  selectedModel?: string;
   mode?: WorkbenchExperienceMode;
   onToggleMode?: () => void;
   onRefresh?: () => void;
@@ -40,6 +41,7 @@ export interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   currentView,
   currentViewTitle,
+  selectedModel,
   mode = 'engineering',
   onToggleMode,
   onRefresh,
@@ -56,6 +58,8 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { t } = useTranslation();
   const powered = isTargetPowered(vddVolts, minVddThreshold);
+  const modelLabel =
+    selectedModel && selectedModel !== 'AUTO' ? selectedModel : DEFAULT_DIGA_MODEL_ID;
 
   const dockToggles: ReadonlyArray<{
     readonly key: string;
@@ -119,7 +123,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-xs font-mono font-medium text-slate-400 uppercase tracking-wider shrink-0">
-                PANADIGA // DMR-EH55
+                PANADIGA // {modelLabel}
               </span>
               <span className="text-slate-600 hidden sm:inline">/</span>
               <span

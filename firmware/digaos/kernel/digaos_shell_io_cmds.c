@@ -142,8 +142,7 @@ bool digaos_shcmd_bgo(const char *arg) {
     (void)arg;
     const digaos_hw_plan_t *plan = digaos_adapt_active_plan();
     digaos_unbrick_status_t st;
-    if ((plan == NULL) || !plan->allow_am34_mmio ||
-        !digaos_nor_inspect_aperture(&plan->bgo, &st)) {
+    if (!digaos_nor_inspect_with_plan(plan, &st)) {
         digaos_uart0_puts("[DIGAOS] ERR BGO_UNAVAILABLE_FOR_MODEL\n");
         return false;
     }

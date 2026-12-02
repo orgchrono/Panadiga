@@ -72,5 +72,27 @@ mod tests {
         assert!(ipl_err.unwrap_err().contains("E05"));
 
         assert!(inspect_sd_disk_command("   ".to_string()).is_err());
+        assert!(inspect_sd_disk_command(r"\\.\PhysicalDrive0".to_string()).is_err());
+        assert!(inspect_sd_disk_command("C:".to_string()).is_err());
+        assert!(
+            crate::commands::frm_pack::resolve_safe_read_path(r"\\server\share\payload.bin")
+                .is_err()
+        );
+        assert!(
+            crate::commands::frm_pack::resolve_safe_write_dir(
+                &panadiga_core::constants::resolve_workspace_root()
+                    .join("profiles")
+                    .to_string_lossy()
+            )
+            .is_err()
+        );
+        assert!(
+            crate::commands::frm_pack::resolve_safe_write_dir(
+                &panadiga_core::constants::resolve_workspace_root()
+                    .join("tools")
+                    .to_string_lossy()
+            )
+            .is_err()
+        );
     }
 }

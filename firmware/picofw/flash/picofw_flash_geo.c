@@ -117,7 +117,16 @@ bool picofw_flash_set_active_size(uint32_t flash_size_bytes) {
     if (!is_supported_flash_size(flash_size_bytes)) {
         return false;
     }
-    s_default_session.active_flash_size = flash_size_bytes;
+    if (s_default_session.active_flash_size != flash_size_bytes) {
+        s_default_session.active_flash_size = flash_size_bytes;
+        s_default_session.jedec_verified = false;
+        s_default_session.upper_nor_unlocked = false;
+        if (s_default_session.profile_selected &&
+            ((size_t)s_default_session.active_profile < PICOFW_TARGET_PROFILE_COUNT) &&
+            (k_picofw_ssot_target_profiles[s_default_session.active_profile].total_bytes != flash_size_bytes)) {
+            s_default_session.profile_selected = false;
+        }
+    }
     return true;
 }
 
@@ -133,10 +142,17 @@ bool picofw_flash_set_target_profile_by_id(picofw_ssot_target_profile_id_t profi
         return false;
     }
     const picofw_ssot_target_profile_t *prof = &k_picofw_ssot_target_profiles[profile_id];
+    const bool size_changed = (s_default_session.active_flash_size != prof->total_bytes);
+    const bool prof_changed = !s_default_session.profile_selected ||
+                              (s_default_session.active_profile != profile_id);
     s_default_session.active_profile = profile_id;
     s_default_session.profile_selected = true;
     s_default_session.active_flash_size = prof->total_bytes;
-    if (!prof->upper_nor_unlock_allowed || prof->full_nor_readonly || !prof->writable_nvram) {
+    if (size_changed) {
+        s_default_session.jedec_verified = false;
+    }
+    if (size_changed || prof_changed ||
+        !prof->upper_nor_unlock_allowed || prof->full_nor_readonly || !prof->writable_nvram) {
         s_default_session.upper_nor_unlocked = false;
     }
     return true;
@@ -156,11 +172,18 @@ bool picofw_flash_set_target_profile_name(const char *model_name) {
     return false;
 }
 
-picofw_flash_geometry_t picofw_flash_get_geometry(uint32_t flash_size_bytes) {
+picofw_flash_geometry_t picofw_flash_get_geometry_in_session(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_size_bytes
+) {
     const uint32_t eff_size = picofw_flash_normalize_size(flash_size_bytes);
-    const picofw_ssot_flash_chip_t *chip = picofw_flash_find_chip_by_size(eff_size);
-    const picofw_ssot_target_profile_t *prof = picofw_flash_get_target_profile();
-    const bool use_prof = s_default_session.profile_selected && (prof->total_bytes == eff_size);
+    const picofw_ssot_flash_chip_t *chip = picofw_flash_find_chip_for_session(ctx, eff_size);
+    const bool prof_valid = (ctx != NULL) && ctx->profile_selected &&
+        ((size_t)ctx->active_profile < PICOFW_TARGET_PROFILE_COUNT);
+    const picofw_ssot_target_profile_t *prof = prof_valid
+        ? &k_picofw_ssot_target_profiles[ctx->active_profile]
+        : &k_picofw_ssot_target_profiles[PICOFW_TARGET_PROFILE_DMR_EH55];
+    const bool use_prof = prof_valid && (prof->total_bytes == eff_size);
 
     const uint32_t nvram_size = use_prof ? prof->eemul_size : chip->nvram_size;
     const uint32_t nvram_offset = use_prof ? prof->eemul_offset : chip->nvram_offset;
@@ -192,12 +215,16 @@ picofw_flash_geometry_t picofw_flash_get_geometry(uint32_t flash_size_bytes) {
         geo.bgo_hw_end = geo.bgo_hw_base + PICOFW_BGO_PARTITION_SIZE;
         geo.bgo_sector_count = PICOFW_BGO_SECTOR_COUNT;
     } else if (eff_size == PICOFW_FLASH_SIZE_4MB) {
-        /* 4 MiB non-overlapping BGO: 0x84100000..0x8423FFFF (< NVRAM 0x843F0000) */
-        geo.bgo_hw_base = PICOFW_SSOT_CS0_UNCACHED_BASE + 0x00100000UL;
-        geo.bgo_hw_end = PICOFW_SSOT_CS0_UNCACHED_BASE + 0x00240000UL;
-        geo.bgo_sector_count = 20u;
+        /* 4 MiB SSOT BGO: 0x84200000..0x843EFFFF (31 x 64 KiB, non-overlapping NVRAM 0x843F0000) */
+        geo.bgo_hw_base = PICOFW_SSOT_CS0_UNCACHED_BASE + 0x00200000UL;
+        geo.bgo_hw_end = geo.bgo_hw_base + (31UL * 0x10000UL);
+        geo.bgo_sector_count = 31u;
     }
     return geo;
+}
+
+picofw_flash_geometry_t picofw_flash_get_geometry(uint32_t flash_size_bytes) {
+    return picofw_flash_get_geometry_in_session(&s_default_session, flash_size_bytes);
 }
 
 uint32_t picofw_flash_normalize_uncached_addr(uint32_t addr) {
@@ -208,13 +235,14 @@ uint32_t picofw_flash_normalize_uncached_addr(uint32_t addr) {
     return addr;
 }
 
-bool picofw_flash_get_sector_span_at(
+bool picofw_flash_get_sector_span_at_in_session(
+    const picofw_session_ctx_t *ctx,
     uint32_t flash_size_bytes,
     uint32_t addr,
     uint32_t *out_base_addr,
     uint32_t *out_size
 ) {
-    const picofw_flash_geometry_t geo = picofw_flash_get_geometry(flash_size_bytes);
+    const picofw_flash_geometry_t geo = picofw_flash_get_geometry_in_session(ctx, flash_size_bytes);
     uint32_t base_win = 0UL;
     uint32_t offset = 0UL;
     if ((addr >= PICOFW_SSOT_CS0_CACHED_BASE) &&
@@ -231,24 +259,35 @@ bool picofw_flash_get_sector_span_at(
         return false;
     }
 
-    const picofw_ssot_flash_chip_t *chip = picofw_flash_find_chip_by_size(geo.bytes);
-    uint32_t cursor = 0UL;
+    const picofw_ssot_flash_chip_t *chip = picofw_flash_find_chip_for_session(ctx, geo.bytes);
+    uint64_t cursor = 0ULL;
     for (uint8_t b = 0u; (b < chip->bank_count) && (b < 4u); ++b) {
-        const uint32_t ssz = chip->banks[b].sector_size;
-        const uint32_t bank_span = (uint32_t)chip->banks[b].count * ssz;
-        if ((ssz > 0UL) && (offset >= cursor) && (offset < (cursor + bank_span))) {
-            const uint32_t idx_in_bank = (offset - cursor) / ssz;
+        const uint64_t ssz = (uint64_t)chip->banks[b].sector_size;
+        const uint64_t bank_span = (uint64_t)chip->banks[b].count * ssz;
+        if ((ssz > 0ULL) && ((uint64_t)offset >= cursor) && ((uint64_t)offset < (cursor + bank_span))) {
+            const uint64_t idx_in_bank = ((uint64_t)offset - cursor) / ssz;
             if (out_base_addr != NULL) {
-                *out_base_addr = base_win + cursor + (idx_in_bank * ssz);
+                *out_base_addr = base_win + (uint32_t)(cursor + (idx_in_bank * ssz));
             }
             if (out_size != NULL) {
-                *out_size = ssz;
+                *out_size = (uint32_t)ssz;
             }
             return true;
         }
         cursor += bank_span;
     }
     return false;
+}
+
+bool picofw_flash_get_sector_span_at(
+    uint32_t flash_size_bytes,
+    uint32_t addr,
+    uint32_t *out_base_addr,
+    uint32_t *out_size
+) {
+    return picofw_flash_get_sector_span_at_in_session(
+        &s_default_session, flash_size_bytes, addr, out_base_addr, out_size
+    );
 }
 
 uint32_t picofw_flash_get_sector_size_at(uint32_t flash_size_bytes, uint32_t addr) {

@@ -275,6 +275,64 @@
       "mcpTitle": "Inicia a ponte streamable-http ghidra-mcp.exe em http://127.0.0.1:8081 conectada ao Ghidra (:8080)",
       "hxdTitle": "Abre o editor hexadecimal configurado no sistema com os binários da bancada",
       "terminalTitle": "Abre o shell nativo do sistema operacional no diretório do projeto"
+    },
+    "ble": {
+      "androidDefaultName": "Pico W BLE (Android GATT)",
+      "webDefaultName": "Pico W P7501 UART / Panadiga"
+    },
+    "noBusResponse": "Sem resposta no barramento para '{{cmd}}'",
+    "findings": {
+      "TBUS_AUDIT": {
+        "summary": "@P7501_TBUS_AUDIT frames={{frames}} br_rejected={{rejected}} nak7f={{nak7f}}"
+      },
+      "WDT_ACTIVE": {
+        "summary": "Watchdog de Hardware ATIVO (4000ms, não anulável)",
+        "detail": "O watchdog em hardware RP2040/RP2350 impõe isolamento automático Hi-Z e recuperação de scratch em travamentos."
+      },
+      "SD_HW_OK": {
+        "summary": "Stage-1: inicialização 4-bit do hardware SD OK",
+        "detail": "BOOT.BIN inicializou a interface SD sem erros (... SD init end) antes de tentar carregar DIGADIAG.FRM."
+      },
+      "FAT_FAIL": {
+        "summary": "Stage-1: erro de montagem/abertura FAT16 no cartão SD (-10010/-10020/-10025)",
+        "detail": "BOOT.BIN falhou ao montar FAT16 ou abrir DIGADIAG.FRM no cartão SD (verifique formatação SDSC FAT16 e nome 8.3 na raiz)."
+      },
+      "SD_DIAG_LOAD_FAIL": {
+        "summary": "Stage-1: falha na carga SD DIAG (DIGADIAG.FRM)",
+        "detail": "FUN_4400a97c não conseguiu ler 128 KiB de DIGADIAG.FRM (Mount/Open OK -> fat_read 0x20000 falhou ou <128 KiB)."
+      },
+      "SD_UNCOMPRESS_FAIL": {
+        "summary": "Stage-1: falha ao descompactar EXTRHEAD/zlib de DIGADIAG.FRM",
+        "detail": "DIGADIAG.FRM foi lido para a RAM, mas a descompressão ou validação Adler-32/EXTRFOOT falhou."
+      },
+      "DIAG_EXEC": {
+        "summary": "Stage-1: DIGADIAG.FRM descompactado e executado (EXEC)",
+        "detail": "O carregador Stage-1 transferiu a execução para o payload DIGADIAG.FRM de 128 KiB na SDRAM."
+      },
+      "PANAMON_ACTIVE": {
+        "summary": "Monitor de depuração PANAMON1> ativo na SC0",
+        "detail": "O prompt PANAMON1> de DIGADIAG.FRM está online na UART SC0 de P7501 e pronto para inspeção de memória/flash."
+      },
+      "ODD_NO_TRAY_80045300": {
+        "summary": "Drive óptico ODD não fecha bandeja / sem disco (80045300)",
+        "detail": "O drive óptico Matshita reportou ausência de bandeja/mídia (80045300) durante a sonda de boot."
+      },
+      "BGO_INIT_HALT": {
+        "summary": "Falha na inicialização BGO -> BOOT parado no modo NORMAL (RSP offline)",
+        "detail": "FUN_4400836f (bgo_driver_init) falhou e desviou BOOT.BIN para boot_panic_or_halt_7812 antes de fmu_sd_dispatcher(1), mantendo MAIN / _dev_SERIAL (PANARSP) parados."
+      },
+      "HUNG_U99": {
+        "summary": "Armadilha de watchdog/hung-up do MAIN AM34 / condição U99 observada",
+        "detail": "O firmware MAIN emitiu telemetria hung-up time changed associada à trava de recuperação U99."
+      },
+      "LASER_APC_05MW_83A7": {
+        "summary": "Falha APC do laser no drive 0x83A7 / 80040904 (checagem 0.5mW pré-rotação)",
+        "detail": "FUN_400db60c observou Ram88000194 = 0x000103A7 (falha APC 0.5mW) antes de acionar o motor spindle."
+      },
+      "SD_STATUS_MINUS_91006": {
+        "summary": "GetSD_Status ACMD13 rejeitou o cartão SD (-91006 / -0x1637e)",
+        "detail": "GetSD_Status inspecionou o byte 2 de ACMD13 (SD_CARD_TYPE) e retornou -91006 (-0x1637e), bloqueando a inicialização do barramento SD."
+      }
     }
   },
   "unbrick": {
@@ -303,6 +361,7 @@
       "title": "Construtor & Verificador de Kit SD Unbrick",
       "desc": "Extrai PROG, MAIN (ex.: MAIN3060NP / MAIN3410PQ) e DRV, aplica BGO + TBC Passthrough opcional + política de HDD e grava DIGADIAG.FRM + PANA__SD.FRM + SHA256SUMS.",
       "outputDir": "Diretório de Saída do Cartão SD",
+      "outputDirPlaceholder": "firmware_and_images/sd_unbrick_kit",
       "loaderProfile": "Perfil de Bootloader / Formato SD",
       "loaderVer061": "Loader ver0.61 (DMR-EH55 — DIGADIAG 262 KB M6930LB 8MB + PANA__SD FVU)",
       "loaderVer063": "Loader ver0.63 (DMR-EH58 — EXTRHEAD 128 KB + TOC 64B)",
@@ -316,6 +375,7 @@
       "hddCapacity120": "120 GB HDD (RTSD #6 — 0x037D73D0)",
       "hddCapacity80": "80 GB HDD (RTSD #7 — 0x02558FD0)",
       "sourceFrm": "Fonte PANA_DVD.FRM (resolvida automaticamente do catálogo SSOT)",
+      "sourceFrmPlaceholder": "firmware_and_images/PANA_DVD.FRM",
       "mainPath": "Binário MAIN Opcional (MAIN3060NP / MAIN3410PQ)",
       "mainPathPlaceholder": "Automático (determinístico via catálogo SSOT local; sem upload)",
       "bgoMode": "Modo BGO PROG061 (NVRAM U99)",
@@ -333,6 +393,7 @@
       "errorTitle": "Falha ao gerar Kit SD",
       "successTitle": "Kit SD Unbrick gravado e verificado",
       "verifyInputLabel": "Diretório SD para Verificar",
+      "verifyInputPlaceholder": "firmware_and_images/sd_unbrick_kit",
       "verifyBtn": "Verificar Mídia SD",
       "checksEmpty": "Nenhuma checagem executada ainda. Clique em Verificar Mídia SD.",
       "inspectDiskLabel": "Alvo Físico / Volume FAT16 / .img (ex: E: ou sd.img)",
@@ -357,7 +418,8 @@
       "inspectBtn": "Inspecionar Sites TBC",
       "patchBtn": "Aplicar Patch TBC",
       "patchedSuccess": "MAIN 3410PQ patchado para TBC Passthrough",
-      "sitesEmpty": "Nenhum site TBC carregado. Informe MAIN3410PQ e clique em Inspecionar."
+      "sitesEmpty": "Nenhum site TBC carregado. Informe MAIN3410PQ e clique em Inspecionar.",
+      "mainFwBadge": "MAIN FW"
     },
     "rsp": {
       "title": "Plano de Injeção Viva GDB RSP (_dev_SERIAL @ 0x515B2E00)",
@@ -378,6 +440,7 @@
       "injectTitle": "Injeção de Escrita ATAPI (0x3B / Vendor 0xED)",
       "targetVaLabel": "VA Alvo (opcional; IPL bloqueado por E05)",
       "payloadHexLabel": "Payload Hexadecimal",
+      "payloadHexPlaceholder": "DEADBEEF",
       "vendorEdToggle": "Usar CDB Vendor 0xED (FUN_400209f3)",
       "injectBtn": "Injetar Payload ATAPI",
       "serialTitle": "CLI Serial de Fábrica DRV Emulado",
@@ -392,7 +455,9 @@
       "kindCd": "cd (PANA_DVD.FRM)",
       "kindDvd": "dvd (MATSHITA)",
       "frmPathLabel": "Caminho do .FRM para Verificar",
+      "frmPathPlaceholder": "firmware_and_images/sd_unbrick_kit/PANA__SD.FRM",
       "outPathLabel": "Caminho de Saída para Empacotar (opcional)",
+      "outPathPlaceholder": "out/UNLOCK.FRM",
       "verifyFrmBtn": "Verificar Unlock .FRM",
       "packFrmBtn": "Empacotar Unlock .FRM"
     },

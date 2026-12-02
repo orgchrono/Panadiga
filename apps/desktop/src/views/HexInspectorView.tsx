@@ -12,6 +12,7 @@ import {
   MEIHDFS_PART1_OFFSET_BYTES,
 } from '@/constants';
 import { useHexInspectorViewModel } from '@/viewmodels/useHexInspectorViewModel';
+import { useSplitterPersistence } from '@/viewmodels/useSplitterPersistence';
 import { MetricCard } from '@/components/MetricCard';
 import { StatusBadge } from '@/components/StatusBadge';
 import { RangeDndScrubber, ResizableSplitPane } from '@/components/ui';
@@ -41,6 +42,7 @@ export const HexInspectorView: React.FC = () => {
     nextPage,
     prevPage,
   } = useHexInspectorViewModel();
+  const hexSplit = useSplitterPersistence('panadiga.split.hex', HEX_SPLIT_INITIAL_PCT);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12 font-mono">
@@ -172,10 +174,10 @@ export const HexInspectorView: React.FC = () => {
       />
 
       <ResizableSplitPane
-        initialLeftPercent={HEX_SPLIT_INITIAL_PCT}
+        initialLeftPercent={hexSplit.initialLeftPercent}
         minLeftPercent={HEX_SPLIT_MIN_PCT}
         maxLeftPercent={HEX_SPLIT_MAX_PCT}
-        storageKey="panadiga.split.hex"
+        onLeftPercentChange={hexSplit.onLeftPercentChange}
         ariaLabel={t('hex.splitAria')}
         left={
           <HexBookmarksPane

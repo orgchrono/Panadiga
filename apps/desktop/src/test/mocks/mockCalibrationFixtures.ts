@@ -180,6 +180,6 @@ export function buildHardenKitResponse(req: Record<string, unknown>): HardenSdUn
     },
     hardenedVerification: verification,
     dualFamilyParity: parity,
-    factoryProg061Blocked: readBooleanProp(req, 'allowFactoryProg061') === false ? false : false,
+    factoryProg061Blocked: readBooleanProp(req, 'allowFactoryProg061') !== true,
   };
 }

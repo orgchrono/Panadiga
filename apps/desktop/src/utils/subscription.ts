@@ -13,16 +13,8 @@ export function registerAsyncSubscriptions(
   const controller = new AbortController();
   const settledPromise = Promise.allSettled(subscribeFns.map(fn => fn()));
 
-  void settledPromise.then(results => {
-    if (!controller.signal.aborted) return;
-    results.forEach(result => {
-      if (result.status === 'fulfilled') {
-        result.value();
-      }
-    });
-  });
-
   return () => {
+    if (controller.signal.aborted) return;
     controller.abort();
     void settledPromise.then(results => {
       results.forEach(result => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Loader2, Radio, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Loader2, Radio, ShieldCheck } from 'lucide-react';
 import {
   Alert,
   AlertDescription,
@@ -11,11 +11,12 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  EmptyState,
-  Input,
 } from '@/components/ui';
+import { AM34_NVRAM_UNCACHED_BASE_HEX } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
 import type { NvramCleanProgressEvent, PicoPanamon1CleanNvramResponse } from '@/models';
+import { ExpressPicoPortField } from './ExpressPicoPortField';
+import { formatU99StageLabel } from './expressStageLabels';
 import { TechnicalDetailsDrawer, type TechnicalDetailRow } from './TechnicalDetailsDrawer';
 
 const PCT_FULL = 100;
@@ -58,16 +59,19 @@ export const U99QuickRescueMission: React.FC<U99QuickRescueMissionProps> = ({
     ? [
         { label: t('express.technical.backupLabel'), value: u99Report.backupPath },
         {
-          label: `${t('express.technical.sha256Label')} (Before)`,
+          label: `${t('express.technical.sha256Label')} (${t('express.technical.beforeSuffix')})`,
           value: u99Report.sha256Before,
         },
         {
-          label: `${t('express.technical.sha256Label')} (0xFF After)`,
+          label: `${t('express.technical.sha256Label')} (${t('express.technical.afterFfSuffix')})`,
           value: u99Report.sha256After,
         },
         {
           label: t('express.technical.geometryLabel'),
-          value: `SA134..SA141 @ 0x847F0000 (+${u99Report.bytesErased} B)`,
+          value: t('express.technical.nvramGeometryValue', {
+            addr: AM34_NVRAM_UNCACHED_BASE_HEX,
+            bytes: u99Report.bytesErased,
+          }),
         },
       ]
     : [];
@@ -92,54 +96,17 @@ export const U99QuickRescueMission: React.FC<U99QuickRescueMissionProps> = ({
       <CardContent className="space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Step 1: COM Port */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-mono font-bold text-cyan-300">
-                {t('express.u99Mission.step1Title')}
-              </h3>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={picoPortsLoading}
-                onClick={onRefreshPorts}
-                className="h-6 px-2 text-[11px] gap-1"
-              >
-                <RefreshCw className={picoPortsLoading ? 'w-3 h-3 animate-spin' : 'w-3 h-3'} />
-                <span>{t('express.u99Mission.refreshPortsBtn')}</span>
-              </Button>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="express-u99-port" className="text-[11px] font-mono text-slate-400">
-                {t('express.u99Mission.portLabel')}
-              </label>
-              <Input
-                id="express-u99-port"
-                data-testid="express-u99-port-input"
-                value={picoPortInput}
-                onChange={e => onChangePortInput(e.target.value)}
-              />
-            </div>
-
-            {picoPorts.length === 0 ? (
-              <EmptyState compact title={t('express.u99Mission.emptyPortsHint')} />
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {picoPorts.map(port => (
-                  <Button
-                    key={port}
-                    type="button"
-                    size="sm"
-                    variant={picoPortInput === port ? 'default' : 'outline'}
-                    onClick={() => onChangePortInput(port)}
-                    className="h-7 px-2 text-xs font-mono"
-                  >
-                    {port}
-                  </Button>
-                ))}
-              </div>
-            )}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <ExpressPicoPortField
+              picoPorts={picoPorts}
+              picoPortsLoading={picoPortsLoading}
+              picoPortInput={picoPortInput}
+              onChangePortInput={onChangePortInput}
+              onRefreshPorts={onRefreshPorts}
+              inputId="express-u99-port"
+              inputTestId="express-u99-port-input"
+              headerTitle={t('express.u99Mission.step1Title')}
+            />
           </div>
 
           {/* Step 2: Safety & Auto Backup */}
@@ -164,7 +131,7 @@ export const U99QuickRescueMission: React.FC<U99QuickRescueMissionProps> = ({
               {u99Progress && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-mono text-cyan-300">
-                    <span className="truncate">{u99Progress.detail}</span>
+                    <span className="truncate">{formatU99StageLabel(u99Progress.stage || u99Progress.detail, t)}</span>
                     <span>{progressPct}%</span>
                   </div>
                   <progress value={progressPct} max={PCT_FULL} className="w-full h-2 rounded-full bg-slate-900 accent-cyan-400" />
@@ -209,10 +176,10 @@ export const U99QuickRescueMission: React.FC<U99QuickRescueMissionProps> = ({
                 })}{' '}
                 •{' '}
                 {t('express.u99Mission.verifiedFfLabel', {
-                  status: u99Report.verifiedAllFf ? 'PASS' : 'FAIL',
+                  status: u99Report.verifiedAllFf ? t('express.common.pass') : t('express.common.fail'),
                 })}
               </div>
-              <div className="text-slate-200">{u99Report.nextStep}</div>
+              <div className="text-slate-200">{t('express.u99Mission.nextStepSummary')}</div>
             </AlertDescription>
           </Alert>
         )}

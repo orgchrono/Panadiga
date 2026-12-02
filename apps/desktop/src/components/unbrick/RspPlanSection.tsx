@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Loader2, Terminal } from 'lucide-react';
-import type { MainPassthroughRspPlan, NorDumperStubResult } from '@/models';
 import { Badge, Button, EmptyState, Input } from '@/components/ui';
+import { AM34_RSP_CALLBACK_VA_HEX } from '@/constants';
 import { useTranslation } from '@/i18n/useTranslation';
+import type { MainPassthroughRspPlan, NorDumperStubResult } from '@/models';
 
 interface RspPlanSectionProps {
   rspLoading: boolean;
@@ -25,7 +26,7 @@ export const RspPlanSection: React.FC<RspPlanSectionProps> = ({
   onBuildNorStub,
 }) => {
   const { t } = useTranslation();
-  const [callbackVa, setCallbackVa] = useState('0x50401F3C');
+  const [callbackVa, setCallbackVa] = useState<string>(AM34_RSP_CALLBACK_VA_HEX);
 
   const rspFrames = rspPlan?.passthrough_frames ?? [];
   const picoShortcuts = rspPlan?.pico_cli_shortcuts ?? [];
@@ -45,7 +46,7 @@ export const RspPlanSection: React.FC<RspPlanSectionProps> = ({
           value={callbackVa}
           aria-label={t('unbrick.rsp.callbackLabel')}
           onChange={e => setCallbackVa(e.target.value)}
-          placeholder="0x50401F3C"
+          placeholder={AM34_RSP_CALLBACK_VA_HEX}
         />
         <Button
           type="button"

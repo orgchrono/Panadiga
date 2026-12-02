@@ -20,6 +20,7 @@ import {
   inspectSafeTargetDisks,
   subscribeHddFlashProgress,
 } from '@/services/pipelineService';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import { isValidEh55CapacityGb, previewBlocks2Kb } from '@/utils/hddCapacity';
 import { getExpectedDriveConfirmToken } from '../useHddWriterViewModel';
 import { useDigestCopy, usePreflightSelection } from './usePipelineHelpers';
@@ -119,8 +120,11 @@ export function useHddSafeFlashViewModel() {
       return null;
     },
     executeFn: async () => {
+      const devPath = selectedDisk?.device_path ?? '';
+      const imgRef = imagePath.trim() || 'default_hdd';
+      const nonceId = await mintCanonicalOperationNonce('nor_write', devPath.trim(), 'hdd_flash_eh55', imgRef);
       const res = await flashEh55HddSafe({
-        devicePath: selectedDisk?.device_path ?? '',
+        devicePath: devPath,
         confirmDiskModelToken: confirmTokenInput.trim(),
         imagePath: imagePath.trim() || undefined,
         backupDir: backupDir.trim(),
@@ -130,6 +134,7 @@ export function useHddSafeFlashViewModel() {
             : Math.min(HDD_MIN_REGULAR_MEIHDFS_GB, targetGb),
         expectedMaxGb: Math.max(targetGb, DEFAULT_EH55_EXPECTED_MAX_GB),
         allowExtended4tb,
+        nonceId,
       });
       showToast({ type: 'success', title: translate('errors.pipelines.hddFlashed') });
       return res;

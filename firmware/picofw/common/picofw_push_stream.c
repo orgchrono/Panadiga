@@ -168,6 +168,32 @@ bool picofw_push_emit_str(const char *type_tag, const char *payload) {
     return picofw_push_stage_frame(picofw_push_global(), type_tag, push_now_us(), payload, len);
 }
 
+bool picofw_push_emit_prefix_and_str(
+    const char *type_tag,
+    char *frame_buf,
+    size_t frame_cap,
+    int prefix_len,
+    const char *suffix,
+    size_t max_suffix_len
+) {
+    if ((type_tag == NULL) || (frame_buf == NULL) || (suffix == NULL) ||
+        (prefix_len <= 0) || ((size_t)prefix_len >= frame_cap)) {
+        return false;
+    }
+    const size_t hlen = (size_t)prefix_len;
+    const size_t avail = frame_cap - 1u - hlen;
+    const size_t slen = strlen(suffix);
+    size_t copy_len = (slen > max_suffix_len) ? max_suffix_len : slen;
+    if (copy_len > avail) {
+        copy_len = avail;
+    }
+    if (copy_len > 0u) {
+        memcpy(frame_buf + hlen, suffix, copy_len);
+    }
+    frame_buf[hlen + copy_len] = '\0';
+    return picofw_push_emit_str(type_tag, frame_buf);
+}
+
 bool picofw_push_flush_global(void) {
     return picofw_push_flush(picofw_push_global());
 }

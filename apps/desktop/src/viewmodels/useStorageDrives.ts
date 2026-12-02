@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/context/ToastContext';
 import { translate } from '@/i18n/useTranslation';
 import type { DriveRoleFilter, PhysicalDriveInfo } from '@/models';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import {
   listHddDrives,
   listPhysicalDrives,
@@ -63,7 +64,9 @@ export function useStorageDrives(
     async (devicePath: string): Promise<boolean> => {
       setUnmountingPath(devicePath);
       try {
-        const unmounted = await unmountPhysicalDrive(devicePath);
+        const cleanDev = devicePath.trim();
+        const nonceId = await mintCanonicalOperationNonce('nor_write', cleanDev, 'hdd_unmount', cleanDev);
+        const unmounted = await unmountPhysicalDrive(devicePath, nonceId);
         showToast({
           type: 'success',
           title: translate('hdd.writer.unmountSuccessTitle'),

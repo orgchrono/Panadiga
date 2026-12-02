@@ -51,7 +51,8 @@
       "cowPatchSavedMsg": "Salvo em {{path}}",
       "cowPatchTitle": "Patch Copy-on-Write Aplicado",
       "cowPatchFailedTitle": "Patch NVRAM Bloqueado / Falhou",
-      "invalidOffset": "Offset NVRAM inválido: informe um inteiro u32 não-negativo em hex (ex: 0x0) ou decimal."
+      "invalidOffset": "Offset NVRAM inválido: informe um inteiro u32 não-negativo em hex (ex: 0x0) ou decimal.",
+      "livePicoSource": "Pico ao Vivo {{source}} ({{port}}) @ {{addr}}"
     },
     "pico": {
       "usbOtgNotConnected": "Dispositivo USB-OTG não conectado.",
@@ -95,6 +96,7 @@
       "sc0Stopped": "SC0 BRIDGE encerrada enviando '~~~'",
       "sc0StopFailed": "Erro ao encerrar SC0 BRIDGE: {{reason}}",
       "gdbStarting": "Iniciando Servidor Ponte GDB RSP em {{addr}} (Porta: {{port}})...",
+      "gdbAutoStubPort": "AUTO / Simulador AM34",
       "gdbStarted": "Ponte GDB RSP ativa ({{port}})! Conecte seu depurador com: (gdb) target remote {{addr}}",
       "gdbStartFailed": "Falha ao iniciar ponte GDB: {{reason}}",
       "gdbStopping": "Finalizando Servidor Ponte GDB RSP...",
@@ -180,7 +182,8 @@
     },
     "hex": {
       "offsetNavTitle": "Navegação de Offset",
-      "jumpedToOffset": "Saltado com sucesso para o offset 0x{{hex}}"
+      "jumpedToOffset": "Saltado com sucesso para o offset 0x{{hex}}",
+      "readFailedTitle": "Falha ao ler dump hexadecimal"
     },
     "pipelines": {
       "calibrationInspectFailed": "Falha na inspeção de calibração Região/TV",

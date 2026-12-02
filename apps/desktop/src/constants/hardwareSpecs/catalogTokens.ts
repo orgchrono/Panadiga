@@ -6,7 +6,7 @@
  * `hardware_catalog.json` never embeds raw magic addresses, baud rates, or passcode literals.
  */
 
-import { SSOT_AM34_BUS_CONSTANTS } from '@/models/generated/ssot';
+import { SSOT_AM34_BUS_CONSTANTS, SSOT_PICOFW_WIRE_TAGS } from '@/models/generated/ssot';
 
 import {
   AM34_FLASH_BASE_ADDR,
@@ -39,6 +39,14 @@ export const AM34_FLASH_SIZE_HEX = '0x800000';
 export const AM34_SDRAM_STUB_WRAP_ADDR = SSOT_AM34_BUS_CONSTANTS.digadiagLoadAddrHex;
 export const DIGADIAG_LOAD_ADDR_HEX = SSOT_AM34_BUS_CONSTANTS.digadiagLoadAddrHex;
 export const AM34_SDRAM_STUB_RAW_ADDR = SSOT_AM34_BUS_CONSTANTS.sdramStubRawAddrHex;
+
+/** Canonical PicoFW / legacy P7501 structured telemetry frame prefixes (derived from SSOT wire tags). */
+export const P7501_WIRE_STRUCTURED_PREFIXES: readonly string[] = Object.freeze([
+  `${SSOT_PICOFW_WIRE_TAGS.EVT.slice(0, 6)}`,
+  '@P7501_',
+  '@PROG ',
+  '@EVT ',
+]);
 
 export function formatHexU32(value: number, upperCase = true): string {
   const padded = (value >>> 0).toString(16).padStart(8, '0');

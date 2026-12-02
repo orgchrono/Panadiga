@@ -4,7 +4,7 @@
  */
 
 import ptBRJson from '@/locales/pt-BR/ssot.json';
-import type { ColdBreakinMode } from '@/models';
+import type { ColdBreakinMode } from '@/models/picoSsot';
 import hardwareCatalog from '../../../../../crates/panadiga-core/src/ssot/hardware_catalog.json';
 import { computeFlashGeometryAddresses } from './catalogTokens';
 

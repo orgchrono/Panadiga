@@ -51,6 +51,22 @@ bool picofw_bus_touches_cs0_aperture(uint32_t addr, size_t len);
 bool picofw_bus_is_cs0_alias_mirror(uint32_t flash_size_bytes, uint32_t addr, size_t len);
 
 /**
+ * Pure, global-free AM34 bus & NOR Flash access policy gate.
+ *
+ * Accepts all runtime state (`ctx` and `wireless_nor_allowed`) by explicit parameter without reading globals.
+ */
+picofw_bus_deny_t picofw_bus_check_access_pure(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_size_bytes,
+    uint32_t addr,
+    size_t len,
+    bool is_write,
+    bool is_erase,
+    bool upper_nor_unlocked,
+    bool wireless_nor_allowed
+);
+
+/**
  * Single authoritative AM34 bus & NOR Flash access gate.
  *
  * When `is_erase == true`, expands `addr` to its full physical sector `[sec_base, sec_base + sec_size)`
@@ -64,6 +80,13 @@ picofw_bus_deny_t picofw_bus_check_access(
     bool is_write,
     bool is_erase,
     bool upper_nor_unlocked
+);
+
+bool picofw_flash_is_protected_ipl_range_in_session(
+    const picofw_session_ctx_t *ctx,
+    uint32_t flash_size_bytes,
+    uint32_t addr,
+    size_t len
 );
 
 /** Human-readable static denial tag for CLI / audit logs. */
@@ -102,6 +125,8 @@ typedef struct picofw_bridge_tx_filter {
     size_t rsp_len;
     bool in_rsp;
     uint8_t rsp_hash_tail;
+    bool rsp_escaped;
+    bool rsp_hash_seen;
     bool rsp_overflow;
 } picofw_bridge_tx_filter_t;
 

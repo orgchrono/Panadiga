@@ -6,7 +6,7 @@
  *
  * Enforces runtime + compile-time barriers sourced from Rust SSOT (`generated/digaos_ssot.h`):
  *  - Lethal MMIO register (`0xC000100C..0xC000100F`)
- *  - SYSCON lockup aperture (`0xDC0F0000..0xDC0F0FFF`)
+ *  - SYSCON lockup aperture (`0xDC0F0000..0xDC0F000F`, 0x10 bytes preserving DAVIS stub at 0xDC0F0080)
  *  - Permanently Read-Only Layer-1 IPL Flash (`SA0..SA10`, `256 KiB` cached & uncached)
  *
  * @standard ISO/IEC 9899:2011 (C11)
@@ -146,7 +146,22 @@ _Static_assert(AM34_DIGAOS_LETHAL_MMIO_START == 0xC000100CUL, "0xC000100C lethal
 _Static_assert((AM34_DIGAOS_IPL_CS1_END - AM34_DIGAOS_IPL_CS1_BASE) == 0x00040000UL,
                "IPL Layer-1 guard must span full 256 KiB");
 _Static_assert(AM34_DIGAOS_AIOF_VMODESEL_OFF == 0x0000UL, "AIOF_VMODESEL offset must match SSOT +0x00");
-_Static_assert(AM34_DIGAOS_AVDD_DACOUT1_OFF == 0x0404UL, "AVDD_DACOUT1 offset must match SSOT +0x0404");
+_Static_assert(AM34_DIGAOS_AVDD_DACOUT1_OFF == 0x0558UL, "AVDD_DACOUT1 offset must match SSOT +0x0558");
+_Static_assert(AM34_DIGAOS_AVDD_VOUTMODE0_OFF == 0x0598UL, "AVDD_VOUTMODE0 offset must match SSOT +0x0598");
+_Static_assert((AM34_DIGAOS_AVDD_DACOUT1_OFF != AM34_DIGAOS_AVDD_INTMASK0_OFF) &&
+                   (AM34_DIGAOS_AVDD_DACOUT1_OFF != AM34_DIGAOS_AVDD_INTMASK1_OFF),
+               "AVDD_DACOUT1 must be strictly disjoint from INTMASK0/INTMASK1");
+_Static_assert((AM34_DIGAOS_AVDD_VOUTMODE0_OFF != AM34_DIGAOS_AVDD_INTMASK0_OFF) &&
+                   (AM34_DIGAOS_AVDD_VOUTMODE0_OFF != AM34_DIGAOS_AVDD_INTMASK1_OFF),
+               "AVDD_VOUTMODE0 must be strictly disjoint from INTMASK0/INTMASK1");
+_Static_assert(DIGAOS_SSOT_AVDD_CLK_READ_ONLY == 1U,
+               "AVDD +0x0402 is INTMASK0 in MV3BASE table and must be write-protected");
+_Static_assert((AM34_DIGAOS_AVDD_NPALCTL0_OFF != AM34_DIGAOS_AVDD_INTMASK0_OFF) &&
+                   (AM34_DIGAOS_AVDD_NPALCTL0_OFF != AM34_DIGAOS_AVDD_INTMASK1_OFF),
+               "AVDD_NPALCTL0 must be strictly disjoint from INTMASK0/INTMASK1");
+_Static_assert((AM34_DIGAOS_AVDD_REC656IN_OFF != AM34_DIGAOS_AVDD_INTMASK0_OFF) &&
+                   (AM34_DIGAOS_AVDD_REC656IN_OFF != AM34_DIGAOS_AVDD_INTMASK1_OFF),
+               "AVDD_REC656IN must be strictly disjoint from INTMASK0/INTMASK1");
 _Static_assert(AM34_DIGAOS_AVDD_REAL_DACOUT1_OFF == 0x0558UL, "AVDD_REAL_DACOUT1 offset must match verified MV3BASE +0x0558");
 _Static_assert(AM34_DIGAOS_AVDD_REAL_VOUTMODE0_OFF == 0x0598UL, "AVDD_REAL_VOUTMODE0 offset must match verified MV3BASE +0x0598");
 _Static_assert(AM34_DIGAOS_AVDD_DACOUT1_ENABLE == 0x0DDFU, "AVDD_DACOUT1 unmuted value must match silicon 0x0DDF (bit15=0, low byte 0xDF = 6 video DACs powered)");
@@ -203,7 +218,7 @@ static inline bool am34_mmio_is_ipl_addr(uint32_t addr) {
 
 /**
  * Returns `true` when `[addr, addr + width)` overlaps lethal MMIO (`0xC000100C..100F`),
- * SYSCON (`0xDC0F0000..1000`), or wraps across the 32-bit physical boundary.
+ * SYSCON (`0xDC0F0000..000F`), or wraps across the 32-bit physical boundary.
  * Writes across the entire CS0 NOR aperture (`0x80000000..0x87FFFFFF`) are additionally blocked via `am34_mmio_write_span_allowed`.
  */
 static inline bool am34_mmio_span_is_forbidden(uint32_t addr, uint32_t width) {
@@ -225,8 +240,20 @@ static inline bool am34_mmio_is_forbidden(uint32_t addr) {
     return am34_mmio_span_is_forbidden(addr, 1UL);
 }
 
+static inline bool am34_mmio_span_is_avdd_intmask_ro(uint32_t addr, uint32_t width) {
+    if (width == 0U) {
+        return false;
+    }
+    const uint32_t lo = AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_INTMASK0_OFF;
+    const uint32_t hi_excl = AM34_DIGAOS_AVDD_BASE + AM34_DIGAOS_AVDD_INTMASK1_OFF + 2UL;
+    const uint64_t end_excl = (uint64_t)addr + (uint64_t)width;
+    return (end_excl > (uint64_t)lo) && ((uint64_t)addr < (uint64_t)hi_excl);
+}
+
 static inline bool am34_mmio_write_span_allowed(uint32_t addr, uint32_t width) {
-    return !am34_mmio_span_is_forbidden(addr, width) && !am34_mmio_span_is_nor_ro(addr, width);
+    return !am34_mmio_span_is_forbidden(addr, width) &&
+           !am34_mmio_span_is_nor_ro(addr, width) &&
+           !am34_mmio_span_is_avdd_intmask_ro(addr, width);
 }
 
 static inline bool am34_mmio_write_allowed(uint32_t addr) {
@@ -260,7 +287,13 @@ static inline void digaos_host_mmio_write16(uint32_t addr, uint16_t val) {
 static inline void digaos_host_mmio_write8(uint32_t addr, uint8_t val) {
     *(volatile uint8_t *)(uintptr_t)addr = val;
 }
-void digaos_host_sleep_ms(uint32_t ms);
+static inline void digaos_host_sleep_ms(uint32_t ms) {
+    /* Calibrated AM34 bare-metal busy-wait delay (zero heap, zero float, bounded loop). */
+    for (uint32_t i = 0u; i < ms; ++i) {
+        for (volatile uint32_t spin = 0u; spin < 4096u; ++spin) {
+        }
+    }
+}
 #endif
 
 static inline bool am34_mmio_read32(uint32_t addr, uint32_t *out_val) {

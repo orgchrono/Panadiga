@@ -427,7 +427,8 @@ static void test_flash_sector_geo_64k_vs_8k(void) {
     assert(!picofw_flash_is_critical_boot_ipl_range(0x80040000UL, 4u));
     assert(!picofw_flash_is_critical_boot_ipl_range(0x84040000UL, 4u));
     assert(!picofw_flash_is_critical_boot_ipl_range(0x807F0000UL, 4u));
-    assert(!picofw_flash_is_critical_boot_ipl_range(0x80000000UL, 0u));
+    /* Zero-length access targeting SA0..SA10 fails closed as touching 1 byte at addr */
+    assert(picofw_flash_is_critical_boot_ipl_range(0x80000000UL, 0u));
 
     /* 8 MiB S29JL064H: 8x8 KiB bottom SA0..SA7 (<0x10000), 126x64 KiB main, 8x8 KiB top NVRAM */
     assert(picofw_flash_get_sector_size_at(PICOFW_FLASH_SIZE_8MB, 0x80000000UL) == 0x2000UL);
@@ -550,11 +551,21 @@ static void test_gdb_hardening_relock_ro_xml_bus_err_and_f14(void) {
     assert(strcmp(resp, "E01") == 0);
     picofw_target_bus_register_ops(&k_mock_bus_ops);
 
-    /* 5. F14 wireless 1-op quota consumed on GDB NOR write */
+    /* 5. F14 wireless 1-op quota consumed on GDB NOR write & isolated ctx independence */
     picofw_wireless_auth_state_t *ws = picofw_wireless_global_state();
     picofw_wireless_state_init(ws);
     ws->active_origin = PICOFW_ORIGIN_BLE_NUS;
     assert(picofw_wireless_handle_usb_auth_cmd(ws, PICOFW_ORIGIN_USB_CDC, "CONFIRM 1"));
+
+    gdb_rsp_ctx_t iso_ro;
+    gdb_rsp_ctx_init(&iso_ro);
+    gdb_rsp_ctx_set_active(&iso_ro, true);
+    iso_ro.wireless_nor_allowed = false;
+    gdb_rsp_ctx_test_inject_packet(&iso_ro, "M807F0000,4:aabbccdd");
+    gdb_rsp_ctx_test_get_last_response(&iso_ro, resp, sizeof(resp));
+    assert(strcmp(resp, "E05") == 0);
+    assert(ws->ble_nor_grant_remaining_ops == 1u);
+
     send_cmd_and_get_response("M807F0000,4:12345678", resp, sizeof(resp));
     assert(strcmp(resp, "OK") == 0);
     send_cmd_and_get_response("M807F0004,4:87654321", resp, sizeof(resp));

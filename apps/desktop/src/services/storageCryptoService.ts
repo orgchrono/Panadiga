@@ -21,6 +21,7 @@ import type {
   PartitionExtractionManifest,
   PhysicalDriveInfo,
 } from '@/models';
+import { getGlobalLocale, translate } from '@/i18n/useTranslation';
 import { formatHex32 } from '@/utils/formatters';
 import { parseP7501DumpBytes } from './diagnosticParser';
 import { invokeCommand } from './ipc';
@@ -77,7 +78,7 @@ export async function analyzeLiveNvramDump(
   const report = await invokeCommand<NvramCleanReport>('analyze_live_nvram_bytes', {
     bytes,
     baseBusAddress: effectiveBase,
-    sourceLabel: `Live Pico ${source} (${port}) @ ${baseHex}`,
+    sourceLabel: translate('errors.nvram.livePicoSource', { source, port, addr: baseHex }),
   });
 
   return {
@@ -85,7 +86,7 @@ export async function analyzeLiveNvramDump(
     port,
     base_bus_address: baseHex,
     captured_bytes: bytes.length,
-    captured_at: new Date().toLocaleTimeString('pt-BR', { hour12: false }),
+    captured_at: new Date().toLocaleTimeString(getGlobalLocale(), { hour12: false }),
     report,
   };
 }
@@ -132,44 +133,27 @@ export const listHddDrives = (): Promise<PhysicalDriveInfo[]> =>
 export const listSdCardDrives = (): Promise<PhysicalDriveInfo[]> =>
   invokeCommand<PhysicalDriveInfo[]>('list_sd_card_drives');
 
-export const unmountPhysicalDrive = async (devicePath: string): Promise<string[]> => {
-  const { mintOperationNonceId } = await import('./benchStreamService');
-  const nonceId = await mintOperationNonceId('nor_write', devicePath.trim(), 'unmount');
-  return invokeCommand<string[]>('unmount_physical_drive', {
+export const unmountPhysicalDrive = (devicePath: string, nonceId?: string): Promise<string[]> =>
+  invokeCommand<string[]>('unmount_physical_drive', {
     devicePath,
     ...(nonceId ? { nonceId } : {}),
   });
-};
 
 type HddWriteCmd = 'format_hdd_meihdfs' | 'write_hdd_image' | 'restore_hdd_mirrors';
 
-function hddWriteInputRef(cmd: HddWriteCmd, args: Record<string, unknown>): string {
-  if (cmd === 'format_hdd_meihdfs') {
-    return 'format_meihdfs';
-  }
-  if (cmd === 'restore_hdd_mirrors') {
-    return 'restore_mirrors';
-  }
-  const img = typeof args.imagePath === 'string' ? args.imagePath.trim() : '';
-  return img || 'default_hdd_image';
-}
-
-export const executeDiskWriteCommand = async (
+export const executeDiskWriteCommand = (
   cmd: HddWriteCmd,
   args: Record<string, unknown>,
-): Promise<DriveWriteReport> => {
-  const { mintOperationNonceId } = await import('./benchStreamService');
-  const target = typeof args.devicePath === 'string' ? args.devicePath.trim() : '';
-  const nonceId = await mintOperationNonceId('nor_write', target, hddWriteInputRef(cmd, args));
-  return invokeCommand<DriveWriteReport>(cmd, {
+  nonceId?: string,
+): Promise<DriveWriteReport> =>
+  invokeCommand<DriveWriteReport>(cmd, {
     ...args,
     ...(nonceId ? { nonceId } : {}),
   });
-};
 
 export const analyzeFrmBundle = (frmPath: string) => {
   const trimmedPath = frmPath.trim();
-  const frmArgs = trimmedPath ? { frmPath: trimmedPath, frm_path: trimmedPath } : undefined;
+  const frmArgs = trimmedPath ? { frmPath: trimmedPath } : undefined;
   return Promise.allSettled([
     invokeCommand<CryptanalysisReport>('analyze_frm', frmArgs),
     invokeCommand<FrmTocDumpReport>('dump_frm_toc', frmArgs),

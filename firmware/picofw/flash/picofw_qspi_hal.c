@@ -123,6 +123,9 @@ bool picofw_qspi_program_range_safe(
         !qspi_check_binary_boundary(qspi_offset)) {
         return false;
     }
+    /* Float GP4 TXD & GP3 NSW5V before IRQ-disabled QSPI write so dropout cannot backpower target. */
+    picofw_hw_release_txd_hiz(false);
+    picofw_hw_enforce_nsw5v_hiz();
     size_t off = 0u;
     uint32_t pages = 0u;
     while (off < len) {

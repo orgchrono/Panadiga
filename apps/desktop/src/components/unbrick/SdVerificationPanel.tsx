@@ -56,7 +56,7 @@ export const SdVerificationPanel: React.FC<SdVerificationPanelProps> = ({
               onChangeVerifyDir(e.target.value);
               if (verifyDirError) setVerifyDirError(null);
             }}
-            placeholder="firmware_and_images/sd_unbrick_kit"
+            placeholder={t('unbrick.sdKit.verifyInputPlaceholder')}
           />
           {verifyDirError && (
             <p id="sd-verify-dir-err" className="text-[11px] text-rose-400 font-mono">

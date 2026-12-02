@@ -3,12 +3,19 @@
  */
 
 import type { Sc0BridgeStatus } from '@/models';
+import {
+  encodeSc0BridgePayloadPreview,
+  hasSc0BridgeEscapeSequence,
+  scanSc0BridgeChunkForEscapeTail,
+} from '@/utils/sc0BridgeGuard';
 import { mockPicoDeviceStatus } from './mockData';
 
 function createMockPicoStateStore() {
   let connected = false;
   let port = '';
   let bootselDetected = false;
+  let trailingTildes = 0;
+  let bridgeClosedByEscape = false;
   let bridgeStatus: Sc0BridgeStatus = {
     running: false,
     port_name: '',
@@ -34,6 +41,8 @@ function createMockPicoStateStore() {
       bootselDetected = detected;
     },
     startBridge: (portName: string, baud: number, bootMode: string): Sc0BridgeStatus => {
+      trailingTildes = 0;
+      bridgeClosedByEscape = false;
       bridgeStatus = {
         running: true,
         port_name: portName,
@@ -45,6 +54,44 @@ function createMockPicoStateStore() {
       };
       return { ...bridgeStatus };
     },
+    consumeBridgeTx: (
+      inputMode: string,
+      payload: string,
+    ): { readonly allowed: boolean; readonly reason: string } => {
+      if (bridgeClosedByEscape) {
+        return {
+          allowed: false,
+          reason: "Payload SC0 Bridge bloqueado: sessão encerrada após escape '~~~'.",
+        };
+      }
+      if (hasSc0BridgeEscapeSequence(inputMode, payload)) {
+        return {
+          allowed: false,
+          reason:
+            "Payload SC0 Bridge bloqueado: sequência de escape '~~~' combinada com dados adicionais pode escapar para a CLI PICO>.",
+        };
+      }
+      const encoded = encodeSc0BridgePayloadPreview(inputMode, payload);
+      const scan = scanSc0BridgeChunkForEscapeTail(trailingTildes, encoded);
+      if (scan.hasEscapeTail) {
+        trailingTildes = 0;
+        bridgeClosedByEscape = true;
+        return {
+          allowed: false,
+          reason: "TX Bridge bloqueado: sequência '~~~' fragmentada com bytes adicionais recusada.",
+        };
+      }
+      trailingTildes = scan.nextTildes;
+      if (scan.sawEscape) {
+        bridgeClosedByEscape = true;
+        bridgeStatus = {
+          ...bridgeStatus,
+          running: false,
+          last_event: 'Ponte SC0 encerrada após ~~~',
+        };
+      }
+      return { allowed: true, reason: '' };
+    },
     recordBridgeExchange: (txLen: number, rxLen: number, lastEvent: string): void => {
       bridgeStatus = {
         ...bridgeStatus,
@@ -54,12 +101,30 @@ function createMockPicoStateStore() {
       };
     },
     stopBridge: (): Sc0BridgeStatus => {
+      trailingTildes = 0;
+      bridgeClosedByEscape = false;
       bridgeStatus = {
         ...bridgeStatus,
         running: false,
         last_event: 'Ponte SC0 encerrada cleanly (~~~)',
       };
       return { ...bridgeStatus };
+    },
+    reset: (): void => {
+      connected = false;
+      port = '';
+      bootselDetected = false;
+      trailingTildes = 0;
+      bridgeClosedByEscape = false;
+      bridgeStatus = {
+        running: false,
+        port_name: '',
+        baud_rate: 115200,
+        boot_mode: 'PASSIVE',
+        bytes_rx: 0,
+        bytes_tx: 0,
+        last_event: 'Ponte SC0 em standby',
+      };
     },
   });
 }

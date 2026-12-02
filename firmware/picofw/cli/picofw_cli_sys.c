@@ -95,12 +95,13 @@ void picofw_cli_cmd_status(const char *arg) {
         picofw_led_set_auto_mode(next_led);
     }
     printf("VDD: %sV (%s)\n", picofw_fmt_mv_volts(vdd_mv, s_vdd), state);
-    printf("[STANDBY] RXD=%d NSW5V=%d TXD=%d XRESET=%d SW_PU=%sV NSW5V_DROPS=%lu fault_latch=%u recoveries=%lu | State=%s\n",
+    printf("[STANDBY] RXD=%d NSW5V=%d TXD=%d XRESET=%d SW_PU=%sV NSW5V_DROPS=%lu fault_latch=%u recoveries=%lu ssot=%s | State=%s\n",
            rxd_h ? 1 : 0, nsw_h ? 1 : 0, txd_h ? 1 : 0, xrst_h ? 1 : 0,
            picofw_fmt_mv_volts(sw_pu_mv, s_pu),
            (unsigned long)picofw_hw_get_nsw5v_dropouts(),
            picofw_hw_is_nsw5v_fault_latched() ? 1u : 0u,
            (unsigned long)picofw_hw_get_nsw5v_recoveries(),
+           PICOFW_SSOT_HASH_STR,
            picofw_classify_standby_state_mv(vdd_mv, sw_pu_mv, nsw_h, txd_h, jig_latched));
     picofw_wdt_print_summary_line();
 }
@@ -171,12 +172,12 @@ static void run_selftest_loopback(void) {
 
     picofw_pio_begin_rx_session(PICOFW_BOOT_ACTION_PASSIVE);
     picofw_pio_drain_rx();
-    picofw_pio_tx_bytes_duplex(k_pattern, sizeof(k_pattern), false, true, NULL, NULL);
+    picofw_pio_tx_bytes_loopback(k_pattern, sizeof(k_pattern), NULL, NULL);
 
     uint8_t rx[8];
     size_t got = 0u;
-    const uint64_t deadline = time_us_64() + 25000ULL;
-    while (got < sizeof(rx) && time_us_64() < deadline) {
+    const uint64_t t0_us = time_us_64();
+    while (got < sizeof(rx) && (uint64_t)(time_us_64() - t0_us) < 25000ULL) {
         uint8_t b = 0u;
         if (picofw_pio_pop_rx_byte(&b)) {
             rx[got++] = b;

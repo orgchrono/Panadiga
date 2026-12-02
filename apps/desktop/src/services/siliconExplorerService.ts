@@ -17,7 +17,6 @@ import type {
   VolatileDiffEntry,
   VolatileDiffReport,
 } from '@/models';
-import { mintOperationNonceId } from './benchStreamService';
 import { invokeCommand } from './ipc';
 
 export type {
@@ -87,7 +86,7 @@ export const captureSiliconLiveSnapshot = (
     byteLen,
   });
 
-export async function applySiliconVolatilePatch(
+export function applySiliconVolatilePatch(
   portName: string,
   addrHex: string,
   patchHex: string,
@@ -97,34 +96,22 @@ export async function applySiliconVolatilePatch(
 ): Promise<VolatileDiffReport> {
   const canonicalAddrHex = normalizeSiliconAddrHex(addrHex);
   const canonicalPatchHex = normalizeSiliconPatchHex(patchHex);
-  const resolvedNonce = await mintOperationNonceId(
-    'ram_probe',
-    canonicalAddrHex,
-    canonicalPatchHex,
-    nonceId,
-  );
   return invokeCommand<VolatileDiffReport>('silicon_explorer_apply_volatile_patch', {
     portName,
     addrHex: canonicalAddrHex,
     patchHex: canonicalPatchHex,
     width,
     confirmVolatile,
-    ...(resolvedNonce ? { nonceId: resolvedNonce } : {}),
+    ...(nonceId ? { nonceId } : {}),
   });
 }
 
-export async function rollbackSiliconPatches(
+export function rollbackSiliconPatches(
   portName: string,
   nonceId?: string,
 ): Promise<RollbackReport> {
-  const resolvedNonce = await mintOperationNonceId(
-    'ram_probe',
-    'ndb_rollback',
-    'reverse_undo',
-    nonceId,
-  );
   return invokeCommand<RollbackReport>('silicon_explorer_rollback', {
     portName,
-    ...(resolvedNonce ? { nonceId: resolvedNonce } : {}),
+    ...(nonceId ? { nonceId } : {}),
   });
 }

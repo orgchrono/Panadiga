@@ -10,7 +10,8 @@ import {
 } from '@/components/ui';
 import { useTranslation } from '@/i18n/useTranslation';
 import type { DigaModelProfile, StrictVaultMissionState } from '@/models';
-import { VaultMediaAndGatePanel } from './VaultMediaAndGatePanel';
+import { VaultDvdCreatorCard } from './VaultDvdCreatorCard';
+import { VaultPreWriteGateCard } from './VaultPreWriteGateCard';
 import { VaultSegregatedBucketsCard } from './VaultSegregatedBucketsCard';
 import { VaultStepProfileAndPicoGrid } from './VaultStepProfileAndPicoGrid';
 
@@ -79,34 +80,38 @@ export const StrictVaultPipelineMission: React.FC<StrictVaultPipelineMissionProp
           onIngestIntoVault={() => void vm.ingestIntoVault()}
         />
 
-        <VaultMediaAndGatePanel
-          opticalBurners={vm.opticalBurners}
-          dvdTargetMode={vm.dvdTargetMode}
-          onSelectDvdTargetMode={vm.setDvdTargetMode}
-          selectedBurnerId={vm.selectedBurnerId}
-          onSelectBurnerId={vm.setSelectedBurnerId}
-          dvdConfirmToken={vm.dvdConfirmToken}
-          onChangeDvdConfirmToken={vm.setDvdConfirmToken}
-          dvdBusy={vm.dvdBusy}
-          dvdProgress={vm.dvdProgress}
-          dvdReport={vm.dvdReport}
-          dvdError={vm.dvdError}
-          onRefreshBurners={() => void vm.refreshBurners()}
-          onExecuteDvdCreate={() => void vm.executeDvdCreate()}
-          emuGateBusy={vm.emuGateBusy}
-          emuGateReport={vm.emuGateReport}
-          emuGateError={vm.emuGateError}
-          onExecuteMandatoryEmuGate={() => void vm.executeMandatoryEmuGate()}
-          hddTargets={vm.hddTargets}
-          hddDevicePath={vm.hddDevicePath}
-          onChangeHddDevicePath={vm.setHddDevicePath}
-          hddConfirmToken={vm.hddConfirmToken}
-          onChangeHddConfirmToken={vm.setHddConfirmToken}
-          hddBusy={vm.hddBusy}
-          hddReport={vm.hddReport}
-          hddError={vm.hddError}
-          onExecuteComposedHddFlash={() => void vm.executeComposedHddFlash()}
-        />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <VaultDvdCreatorCard
+            opticalBurners={vm.opticalBurners}
+            dvdTargetMode={vm.dvdTargetMode}
+            onSelectDvdTargetMode={vm.setDvdTargetMode}
+            selectedBurnerId={vm.selectedBurnerId}
+            onSelectBurnerId={vm.setSelectedBurnerId}
+            dvdConfirmToken={vm.dvdConfirmToken}
+            onChangeDvdConfirmToken={vm.setDvdConfirmToken}
+            dvdBusy={vm.dvdBusy}
+            dvdProgress={vm.dvdProgress}
+            dvdReport={vm.dvdReport}
+            dvdError={vm.dvdError}
+            onRefreshBurners={() => void vm.refreshBurners()}
+            onExecuteDvdCreate={() => void vm.executeDvdCreate()}
+          />
+          <VaultPreWriteGateCard
+            emuGateBusy={vm.emuGateBusy}
+            emuGateReport={vm.emuGateReport}
+            emuGateError={vm.emuGateError}
+            onExecuteMandatoryEmuGate={() => void vm.executeMandatoryEmuGate()}
+            hddTargets={vm.hddTargets}
+            hddDevicePath={vm.hddDevicePath}
+            onChangeHddDevicePath={vm.setHddDevicePath}
+            hddConfirmToken={vm.hddConfirmToken}
+            onChangeHddConfirmToken={vm.setHddConfirmToken}
+            hddBusy={vm.hddBusy}
+            hddReport={vm.hddReport}
+            hddError={vm.hddError}
+            onExecuteComposedHddFlash={() => void vm.executeComposedHddFlash()}
+          />
+        </div>
       </CardContent>
     </Card>
   );

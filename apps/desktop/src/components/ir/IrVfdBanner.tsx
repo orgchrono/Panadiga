@@ -67,10 +67,10 @@ export const IrVfdBanner: React.FC<IrVfdBannerProps> = ({
 
         <div className="rounded-lg bg-black/80 border border-emerald-500/25 px-3.5 py-2.5 font-mono">
           <div className="text-sm sm:text-base font-bold tracking-wide text-emerald-300 truncate">
-            {vfdPrimary}
+            {vfdPrimary || t('irCommander.vfd.readyPrimary')}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-400/75 mt-1">
-            <span className="truncate">{vfdSecondary}</span>
+            <span className="truncate">{vfdSecondary || t('irCommander.vfd.readySecondary')}</span>
             <span className="text-cyan-300/90">WIRE: {lastWireHex}</span>
           </div>
         </div>

@@ -101,7 +101,8 @@ void picofw_cmd_fast_read(const char *arg) {
         printf("FAST_READ: ERROR (Usage: FAST_READ <hex_va> <hex_len_mult_100>)\n");
         return;
     }
-    if (picofw_bus_is_lethal_mmio_range(start_va, (size_t)total_len)) {
+    if (picofw_bus_span_wraps_u32(start_va, (size_t)total_len) ||
+        picofw_bus_is_lethal_mmio_range(start_va, (size_t)total_len)) {
         picofw_cli_set_result("ERR", "E05");
         printf("FAST_READ: ERROR code=E05 reason=LETHAL_MMIO\n");
         return;
@@ -264,7 +265,9 @@ bool picofw_fast_write_bytes_hw(
         (void)picofw_fast_stub_exit_open();
     }
     /* Guaranteed fail-closed Upper NOR relock on ALL exit paths */
-    (void)picofw_bus_panamon1_cmd_open("U LOCK\r", 1000u, false, rep, sizeof(rep), &pm_ok);
+    const bool relocked =
+        picofw_bus_panamon1_cmd_open("U LOCK\r", 1000u, false, rep, sizeof(rep), &pm_ok) &&
+        (strstr(rep, "OK:") != NULL);
     picofw_pio_end_session();
 
     if (!write_ok) {
@@ -272,15 +275,22 @@ bool picofw_fast_write_bytes_hw(
             picofw_arena_release(PICOFW_ARENA_OWNER_FLASH);
         }
         picofw_cli_set_result("ERR", "EJEDEC");
-        printf("%s: ERROR code=EJEDEC ack=0x%02X relocked=YES\n", tag, (unsigned)ack);
+        printf("%s: ERROR code=EJEDEC ack=0x%02X relocked=%s\n",
+               tag, (unsigned)ack, relocked ? "YES" : "NO");
         return false;
     }
     const uint32_t crc = picofw_crc32_ieee(payload, pay_len);
     picofw_wireless_consume_nor_op(picofw_wireless_global_state());
     picofw_fast_emit_prog_push("WRITE", picofw_fast_va_to_sa(addr), (uint32_t)pay_len, (uint32_t)pay_len, crc);
-    printf("[%s] va=0x%08" PRIX32 " len=%u crc32=0x%08" PRIX32 " relocked=YES\n", tag, addr, (unsigned)pay_len, crc);
+    printf("[%s] va=0x%08" PRIX32 " len=%u crc32=0x%08" PRIX32 " relocked=%s\n",
+           tag, addr, (unsigned)pay_len, crc, relocked ? "YES" : "NO");
     if (own_arena) {
         picofw_arena_release(PICOFW_ARENA_OWNER_FLASH);
+    }
+    if (!relocked) {
+        picofw_cli_set_result("ERR", "ERELOCK");
+        printf("%s: ERROR code=ERELOCK va=0x%08" PRIX32 "\n", tag, addr);
+        return false;
     }
     return true;
 }
@@ -363,13 +373,16 @@ void picofw_cmd_fast_erase(const char *arg) {
                    (strstr(rep, "OK:ERASE") != NULL);
     }
     /* Guaranteed fail-closed Upper NOR relock on ALL exit paths */
-    (void)picofw_bus_panamon1_cmd_open("U LOCK\r", 1000u, false, rep, sizeof(rep), &pm_ok);
+    const bool relocked =
+        picofw_bus_panamon1_cmd_open("U LOCK\r", 1000u, false, rep, sizeof(rep), &pm_ok) &&
+        (strstr(rep, "OK:") != NULL);
     picofw_pio_end_session();
 
     if (!erase_ok) {
         picofw_arena_release(PICOFW_ARENA_OWNER_FAST_STREAM);
         picofw_cli_set_result("ERR", "EJEDEC");
-        printf("FAST_ERASE: ERROR code=EJEDEC va=0x%08" PRIX32 " relocked=YES\n", sector_va);
+        printf("FAST_ERASE: ERROR code=EJEDEC va=0x%08" PRIX32 " relocked=%s\n",
+               sector_va, relocked ? "YES" : "NO");
         return;
     }
     uint8_t *const verify_buf = g_picofw_cmd_arena.raw;
@@ -380,13 +393,19 @@ void picofw_cmd_fast_erase(const char *arg) {
     picofw_arena_release(PICOFW_ARENA_OWNER_FAST_STREAM);
     if (!all_ff) {
         picofw_cli_set_result("ERR", "EVERIFY");
-        printf("FAST_ERASE: ERROR code=EVERIFY va=0x%08" PRIX32 " verified_ff=NO relocked=YES\n", sector_va);
+        printf("FAST_ERASE: ERROR code=EVERIFY va=0x%08" PRIX32 " verified_ff=NO relocked=%s\n",
+               sector_va, relocked ? "YES" : "NO");
         return;
     }
     const uint16_t sa = picofw_fast_va_to_sa(sector_va);
     picofw_wireless_consume_nor_op(picofw_wireless_global_state());
     picofw_fast_emit_prog_push("ERASE", sa, 0x10000u, 0x10000u, 0u);
-    printf("[FAST_ERASE] va=0x%08" PRIX32 " sa=%u verified_ff=YES relocked=YES\n",
-           sector_va, (unsigned)sa);
+    printf("[FAST_ERASE] va=0x%08" PRIX32 " sa=%u verified_ff=YES relocked=%s\n",
+           sector_va, (unsigned)sa, relocked ? "YES" : "NO");
+    if (!relocked) {
+        picofw_cli_set_result("ERR", "ERELOCK");
+        printf("FAST_ERASE: ERROR code=ERELOCK va=0x%08" PRIX32 "\n", sector_va);
+        return;
+    }
     printf("FAST_ERASE: OK\n");
 }

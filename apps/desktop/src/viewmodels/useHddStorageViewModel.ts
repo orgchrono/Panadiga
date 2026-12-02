@@ -32,12 +32,12 @@ export function useHddStorageViewModel() {
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(
-    async (customPath?: string) => {
+    async (targetPath: string, signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
-      const targetPath = customPath !== undefined ? customPath : imagePath;
       try {
         const { report, allocReport } = await inspectHddImage(targetPath);
+        if (signal?.aborted) return;
         setHddReport(report);
         setMeihdfsReport(allocReport);
         emitHddInspectedEvent(true);
@@ -45,25 +45,33 @@ export function useHddStorageViewModel() {
           setImagePath(report.image_path);
         }
       } catch (err) {
+        if (signal?.aborted) return;
         const msg = err instanceof Error ? err.message : String(err);
         setError(msg);
         logger.warn('HddStorageViewModel', 'Failed loading HDD forensics', err);
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
     },
-    [imagePath],
+    [],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (!controller.signal.aborted) {
-        void loadData();
+        void loadData('', controller.signal);
       }
     });
     return () => controller.abort();
   }, [loadData]);
+
+  const refresh = useCallback(
+    (customPath?: string) => loadData(customPath !== undefined ? customPath : imagePath),
+    [imagePath, loadData],
+  );
 
   const extractPartitions = useCallback(async () => {
     setExtracting(true);
@@ -142,6 +150,6 @@ export function useHddStorageViewModel() {
     setImagePath,
     error,
     extractPartitions,
-    refresh: loadData,
+    refresh,
   };
 }

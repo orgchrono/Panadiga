@@ -112,19 +112,23 @@ class AndroidIrExecutor(context: Context) {
             .put("device", devObj)
     }
 
-    fun loadSettings(): JSONObject =
-        JSONObject()
-            .put("timingUnitOverride", prefs.getString(KEY_TIMING_UNIT_OVERRIDE, "") ?: "")
+    fun loadSettings(): JSONObject {
+        val rawOverride = prefs.getString(KEY_TIMING_UNIT_OVERRIDE, "AUTO") ?: "AUTO"
+        val normalizedOverride = rawOverride.trim().ifEmpty { "AUTO" }
+        return JSONObject()
+            .put("timingUnitOverride", normalizedOverride)
             .put("repeatCount", prefs.getInt(KEY_REPEAT_COUNT, 1).coerceIn(1, 3))
             .put("customProfilesJson", prefs.getString(KEY_CUSTOM_PROFILES_JSON, "[]") ?: "[]")
+    }
 
     fun saveSettings(timingUnitOverride: String, repeatCount: Int): JSONObject {
         val clampedRepeat = repeatCount.coerceIn(1, 3)
+        val cleanOverride = timingUnitOverride.trim().ifEmpty { "AUTO" }
         prefs.edit()
-            .putString(KEY_TIMING_UNIT_OVERRIDE, timingUnitOverride)
+            .putString(KEY_TIMING_UNIT_OVERRIDE, cleanOverride)
             .putInt(KEY_REPEAT_COUNT, clampedRepeat)
             .apply()
-        return loadSettings()
+        return loadSettings().put("ok", true)
     }
 
     fun saveCustomProfilesJson(profilesJson: String): Boolean {

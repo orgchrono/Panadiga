@@ -4,6 +4,7 @@
  */
 
 import { PICO_FLOATING_PIN_VOLTS_THRESHOLD } from '@/constants';
+import { translate } from '@/i18n/useTranslation';
 import type { DiagnosticFinding, PicoDiagnosticResult } from '@/models/pico';
 import { extractTelemetryFindings } from './findingsRules';
 import {
@@ -47,7 +48,11 @@ function makeTbusAuditFinding(ta: NonNullable<ParsedWireProtocolSummary['tbusAud
   return {
     code: 'TBUS_AUDIT',
     severity: sev,
-    summary: `@P7501_TBUS_AUDIT frames=${ta.frames} br_rejected=${ta.br_rejected} nak7f=${ta.nak7f}`,
+    summary: translate('pico.findings.TBUS_AUDIT.summary', {
+      frames: ta.frames,
+      rejected: ta.br_rejected,
+      nak7f: ta.nak7f,
+    }),
     detail: `ops=${ta.ops.join(',') || 'NONE'}`,
   };
 }
@@ -147,7 +152,7 @@ export function parseDiagnosticOutput(
     summary:
       displayLines[displayLines.length - 1] ??
       meaningfulLines[meaningfulLines.length - 1] ??
-      `Sem resposta no barramento para '${rawCommand}'`,
+      translate('pico.noBusResponse', { cmd: rawCommand }),
     raw_output: rawOutput,
     vdd_volts: vddVolts,
     detected_flash_mb: parseFlashMb(rawOutput) ?? wire.identFlashMb,

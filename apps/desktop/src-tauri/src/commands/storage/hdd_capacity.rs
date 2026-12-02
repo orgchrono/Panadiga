@@ -38,18 +38,20 @@ pub fn list_sd_card_drives() -> IpcResult<Vec<panadiga_core::hdd::PhysicalDriveI
     panadiga_core::hdd::list_sd_card_drives().map_err(PanadigaIpcError::from)
 }
 
-fn require_hdd_write_nonce(
+pub(super) fn require_hdd_write_nonce(
     state: &tauri::State<'_, crate::state::PanadigaBackendState>,
     nonce_id: Option<&str>,
     device_path: &str,
-    input_ref: &str,
+    domain: &str,
+    payload: &str,
 ) -> IpcResult<()> {
+    let digest = panadiga_core::bench::canonical_nonce_digest(domain, payload);
     crate::commands::hardware_diag::require_destructive_nonce(
         state.inner(),
         nonce_id,
         panadiga_core::bench::OpKind::NorWrite,
         device_path.trim(),
-        input_ref,
+        &digest,
     )
 }
 
@@ -60,7 +62,13 @@ pub fn unmount_physical_drive(
     device_path: String,
     nonce_id: Option<String>,
 ) -> IpcResult<Vec<String>> {
-    require_hdd_write_nonce(&state, nonce_id.as_deref(), &device_path, "unmount")?;
+    require_hdd_write_nonce(
+        &state,
+        nonce_id.as_deref(),
+        &device_path,
+        "hdd_unmount",
+        device_path.trim(),
+    )?;
     panadiga_core::hdd::unmount_drive_partitions(&device_path).map_err(PanadigaIpcError::from)
 }
 
@@ -73,7 +81,14 @@ pub fn format_hdd_meihdfs(
     confirmation_token: String,
     nonce_id: Option<String>,
 ) -> IpcResult<panadiga_core::hdd::DriveWriteReport> {
-    require_hdd_write_nonce(&state, nonce_id.as_deref(), &device_path, "format_meihdfs")?;
+    let sectors_payload = total_sectors.to_string();
+    require_hdd_write_nonce(
+        &state,
+        nonce_id.as_deref(),
+        &device_path,
+        "hdd_format_meihdfs",
+        &sectors_payload,
+    )?;
     let layout = panadiga_core::hdd::mkfs::generate_meihdfs_layout(total_sectors, None)?;
     panadiga_core::hdd::write_meihdfs_procedural_to_drive(
         &device_path,
@@ -97,7 +112,13 @@ pub fn write_hdd_image(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("default_hdd_image");
-    require_hdd_write_nonce(&state, nonce_id.as_deref(), &device_path, input_ref)?;
+    require_hdd_write_nonce(
+        &state,
+        nonce_id.as_deref(),
+        &device_path,
+        "hdd_write_image",
+        input_ref,
+    )?;
     let img_path = match image_path
         .as_deref()
         .map(str::trim)
@@ -127,7 +148,13 @@ pub fn restore_hdd_mirrors(
     confirmation_token: String,
     nonce_id: Option<String>,
 ) -> IpcResult<panadiga_core::hdd::DriveWriteReport> {
-    require_hdd_write_nonce(&state, nonce_id.as_deref(), &device_path, "restore_mirrors")?;
+    require_hdd_write_nonce(
+        &state,
+        nonce_id.as_deref(),
+        &device_path,
+        "hdd_restore_mirrors",
+        device_path.trim(),
+    )?;
     panadiga_core::hdd::restore_meihdfs_from_mirrors(&device_path, &confirmation_token)
         .map_err(PanadigaIpcError::from)
 }

@@ -29,7 +29,7 @@ describe('ExpressView Dual-Pipeline Missions, JIT Safety Sheet & Engineering Sid
 
     expect(screen.getByTestId('express-shell')).toBeTruthy();
     expect(screen.getByTestId('express-mission-sd')).toBeTruthy();
-    expect(screen.getByText('FAT16B (0x06) • 32 MiB • LBA 63')).toBeTruthy();
+    expect(screen.getByText('Compatible SD Card • 32 MiB')).toBeTruthy();
 
     // Switch to Physical SD and pick 64 GiB SDXC drive to verify advisory & CONFIRM token gate
     fireEvent.click(screen.getByTestId('express-sd-mode-physical'));
@@ -79,7 +79,11 @@ describe('ExpressView Dual-Pipeline Missions, JIT Safety Sheet & Engineering Sid
     fireEvent.click(screen.getByTestId('express-tab-u99'));
     expect(await screen.findByTestId('express-mission-u99')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('express-u99-run-btn'));
+    const u99Btn = screen.getByTestId('express-u99-run-btn');
+    expect(u99Btn).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByTestId('express-u99-port-input'), { target: { value: 'COM10' } });
+    expect(u99Btn).toHaveProperty('disabled', false);
+    fireEvent.click(u99Btn);
     const sheet = await screen.findByTestId('pico-connection-safety-sheet');
     expect(sheet.textContent).toContain('3.3V LVTTL');
     expect(sheet.textContent).toContain('NSW5V');
@@ -93,7 +97,8 @@ describe('ExpressView Dual-Pipeline Missions, JIT Safety Sheet & Engineering Sid
     fireEvent.click(confirmBtn);
 
     expect(await screen.findByTestId('express-u99-success')).toBeTruthy();
-    expect(screen.getByTestId('express-u99-success').textContent).toContain('SA134..SA141');
+    fireEvent.click(screen.getByTestId('express-u99-tech-toggle'));
+    expect(screen.getByTestId('express-u99-tech-content').textContent).toContain('SA134..SA141');
 
     // Mission 3: Safe 8 MiB NOR Backup & Repair (capture via Pico should NOT re-open safety sheet)
     fireEvent.mouseDown(screen.getByTestId('express-tab-nor'));
@@ -104,10 +109,14 @@ describe('ExpressView Dual-Pipeline Missions, JIT Safety Sheet & Engineering Sid
     fireEvent.click(screen.getByTestId('express-nor-inspect-btn'));
     await waitFor(() => {
       expect(screen.queryByTestId('pico-connection-safety-sheet')).toBeNull();
-      expect(screen.getByText('1. Bootloader IPL (SA0..SA10)')).toBeTruthy();
-      expect(screen.getByText('2. BGO FTL Table (SA26..SA70)')).toBeTruthy();
-      expect(screen.getByText('3. NVRAM U99 (SA134..SA141)')).toBeTruthy();
+      expect(screen.getByText('1. Startup Boot Protection')).toBeTruthy();
+      expect(screen.getByText('2. Main System Table')).toBeTruthy();
+      expect(screen.getByText('3. Settings Memory (U99)')).toBeTruthy();
     });
+    fireEvent.click(screen.getByTestId('express-nor-tech-toggle'));
+    expect(screen.getByTestId('express-nor-tech-content').textContent).toContain('SA0..SA10');
+    expect(screen.getByTestId('express-nor-tech-content').textContent).toContain('SA26..SA70');
+    expect(screen.getByTestId('express-nor-tech-content').textContent).toContain('SA134..SA141');
 
     fireEvent.click(screen.getByTestId('express-nor-repair-btn'));
     expect(await screen.findByTestId('express-nor-success')).toBeTruthy();
@@ -161,7 +170,7 @@ describe('ExpressView Dual-Pipeline Missions, JIT Safety Sheet & Engineering Sid
 
     // Synthesize ISO 9660 Level 1 (1x DAO) & verify Mn103Vm gate unlocks write button
     fireEvent.click(screen.getByTestId('express-dvd-create-btn'));
-    expect((await screen.findByTestId('express-dvd-success')).textContent).toContain('1x_or_drive_minimum_dao');
+    expect((await screen.findByTestId('express-dvd-success')).textContent).toContain('1x / Min DAO');
 
     fireEvent.click(screen.getByTestId('express-vault-run-gate-btn'));
     await waitFor(() => {

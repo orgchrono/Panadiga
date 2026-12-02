@@ -10,6 +10,7 @@
 #include "common/picofw_hex.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static char to_ascii_upper(char c) {
     return (c >= 'a' && c <= 'z') ? (char)(c - ('a' - 'A')) : c;
@@ -179,7 +180,8 @@ bool picofw_buf_is_all_ff(const uint8_t *buf, size_t len) {
         ++i;
     }
     while ((i + 4u) <= len) {
-        const uint32_t w = *(const uint32_t *)(const void *)(buf + i);
+        uint32_t w = 0u;
+        memcpy(&w, buf + i, sizeof(w));
         if (w != 0xFFFFFFFFUL) {
             return false;
         }

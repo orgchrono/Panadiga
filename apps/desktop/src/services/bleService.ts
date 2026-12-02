@@ -4,7 +4,7 @@
  */
 
 import { translate } from '@/i18n/useTranslation';
-import { formatErrorMessage } from '@/utils/formatters';
+import { guardPicoClientCommand } from './picoClientGuard';
 import {
   connectAndroidBleNus,
   disconnectAndroidBleNus,
@@ -15,20 +15,19 @@ import {
 import {
   BLE_ANDROID_CONNECT_TIMEOUT_MS,
   BLE_CMD_TIMEOUT_MS,
-  BLE_GATT_CHUNK_BYTES,
   BLE_MIN_TIMEOUT_MS,
   NUS_RX_CHARACTERISTIC_UUID,
   NUS_SERVICE_UUID,
   NUS_TX_CHARACTERISTIC_UUID,
-  extractCharacteristicDataView,
   isBleReplyComplete,
   splitGattChunks,
-  writeGattChunksSequential,
   type BleActiveSession,
   type BleDataCallback,
   type BleDeviceInfo,
   type BleUartClient,
 } from './bleGattCodec';
+import { connectWebBluetoothGatt, writeWebBluetoothCommand } from './bleGattTransport';
+import { createBleReplyWaiter, createSerializedBleReplyQueue } from './bleReplyWaiter';
 import { resolveBluetoothNavigator, subscribeWindowEvent } from './hostBridge';
 
 export {
@@ -43,12 +42,14 @@ export {
 };
 
 /**
- * Pure closure factory encapsulating Web Bluetooth & Android BLE NUS transport state
- * without OOP classes, `let` bindings, or shared module globals.
+ * Closed factory encapsulating Web Bluetooth & Android BLE NUS transport state
+ * via closure-private `let` bindings (no OOP classes or shared module globals).
  */
 export function createBleUartService(): BleUartClient {
   const receiveCallbacks = new Set<BleDataCallback>();
-  const sessions = new Map<'active', BleActiveSession>();
+  const enqueueBleOperation = createSerializedBleReplyQueue();
+  let activeSession: BleActiveSession | null = null;
+  let sessionAbortController: AbortController | null = null;
 
   const emitChunk = (chunk: string): void => {
     receiveCallbacks.forEach((cb) => cb(chunk));
@@ -65,7 +66,7 @@ export function createBleUartService(): BleUartClient {
   };
 
   const setSession = (patch: Partial<BleActiveSession>): void => {
-    sessions.set('active', {
+    activeSession = {
       device: null,
       server: null,
       rxCharacteristic: null,
@@ -75,11 +76,13 @@ export function createBleUartService(): BleUartClient {
       onDisconnected: null,
       onCharacteristicChanged: null,
       ...patch,
-    });
+    };
   };
 
   const cleanup = (): void => {
-    const current = sessions.get('active');
+    sessionAbortController?.abort();
+    sessionAbortController = null;
+    const current = activeSession;
     current?.unsubAndroidRx?.();
     if (current?.device && current.onDisconnected) {
       current.device.removeEventListener('gattserverdisconnected', current.onDisconnected);
@@ -90,7 +93,7 @@ export function createBleUartService(): BleUartClient {
         current.onCharacteristicChanged,
       );
     }
-    sessions.delete('active');
+    activeSession = null;
   };
 
   const isSupported = (): boolean => {
@@ -100,10 +103,8 @@ export function createBleUartService(): BleUartClient {
     return resolveBluetoothNavigator() !== null;
   };
 
-  const isConnected = (): boolean => {
-    const current = sessions.get('active');
-    return Boolean(current?.androidNativeConnected || current?.server?.connected);
-  };
+  const isConnected = (): boolean =>
+    Boolean(activeSession?.androidNativeConnected || activeSession?.server?.connected);
 
   const onReceive = (callback: BleDataCallback): (() => void) => {
     receiveCallbacks.add(callback);
@@ -115,170 +116,90 @@ export function createBleUartService(): BleUartClient {
   const connect = async (): Promise<BleDeviceInfo> => {
     if (isAndroidNativeBridgeAvailable()) {
       cleanup();
+      sessionAbortController = new AbortController();
       const unsubAndroidRx = subscribeWindowEvent('panadiga-ble-rx', handleAndroidRxEvent);
       const res = connectAndroidBleNus(BLE_ANDROID_CONNECT_TIMEOUT_MS);
       if (!res.connected) {
         unsubAndroidRx();
+        cleanup();
         throw new Error(res.message || translate('errors.ble.androidConnectFailed'));
       }
       setSession({ androidNativeConnected: true, unsubAndroidRx });
       return {
         id: res.deviceName || 'ANDROID-BLE-PICO-W',
-        name: res.deviceName || 'Pico W BLE (Android GATT)',
+        name: res.deviceName || translate('pico.ble.androidDefaultName'),
         connected: true,
       };
     }
 
-    const bluetooth = resolveBluetoothNavigator();
-    if (!bluetooth) {
-      throw new Error(translate('errors.ble.webBluetoothUnavailable'));
-    }
-
-    try {
-      cleanup();
-      const device = await bluetooth.requestDevice({
-        filters: [
-          { namePrefix: 'Pico' },
-          { namePrefix: 'Panadiga' },
-          { services: [NUS_SERVICE_UUID] },
-        ],
-        optionalServices: [NUS_SERVICE_UUID],
-      });
-
-      const onDisconnected = (): void => {
-        cleanup();
-      };
-      device.addEventListener('gattserverdisconnected', onDisconnected);
-      setSession({ device, onDisconnected });
-      if (!device.gatt) {
-        throw new Error(translate('errors.ble.gattUnavailable'));
-      }
-
-      const server = await device.gatt.connect();
-      const service = await server.getPrimaryService(NUS_SERVICE_UUID);
-      const rxCharacteristic = await service.getCharacteristic(NUS_RX_CHARACTERISTIC_UUID);
-      const txCharacteristic = await service.getCharacteristic(NUS_TX_CHARACTERISTIC_UUID);
-
-      const utf8StreamDecoder = new TextDecoder('utf-8');
-      await txCharacteristic.startNotifications();
-      const onCharacteristicChanged = (event: Event): void => {
-        const value = extractCharacteristicDataView(event);
-        if (value) {
-          emitChunk(utf8StreamDecoder.decode(value, { stream: true }));
-        }
-      };
-      txCharacteristic.addEventListener('characteristicvaluechanged', onCharacteristicChanged);
-
-      setSession({
-        device,
-        server,
-        rxCharacteristic,
-        txCharacteristic,
-        onDisconnected,
-        onCharacteristicChanged,
-      });
-
-      return {
-        id: device.id,
-        name: device.name || 'Pico W P7501 UART / Panadiga',
-        connected: true,
-      };
-    } catch (err: unknown) {
-      cleanup();
-      throw new Error(translate('errors.ble.connectFailed', { reason: formatErrorMessage(err) }));
-    }
+    cleanup();
+    sessionAbortController = new AbortController();
+    const { session, info } = await connectWebBluetoothGatt(
+      emitChunk,
+      () => cleanup(),
+      (patch) => setSession(patch),
+      cleanup,
+    );
+    setSession(session);
+    return info;
   };
 
-  const send = async (message: string): Promise<void> => {
-    const active = sessions.get('active');
-    if (active?.androidNativeConnected && isAndroidNativeBridgeAvailable()) {
-      const res = sendAndroidBleCommand(message.trim(), BLE_CMD_TIMEOUT_MS);
+  const sendRaw = async (cleanCmd: string, nonceId?: string): Promise<void> => {
+    if (activeSession?.androidNativeConnected && isAndroidNativeBridgeAvailable()) {
+      const res = sendAndroidBleCommand(cleanCmd, BLE_CMD_TIMEOUT_MS, nonceId);
       if (!res.ok) {
         throw new Error(res.output || translate('errors.ble.gattSendFailed'));
-      }
-      if (res.output) {
-        emitChunk(res.output);
       }
       return;
     }
 
-    if (!resolveBluetoothNavigator()) {
-      throw new Error(translate('errors.ble.channelNotConnected'));
-    }
+    await writeWebBluetoothCommand(activeSession, cleanCmd);
+  };
 
-    if (!active?.rxCharacteristic) {
-      throw new Error(translate('errors.ble.channelUnavailableSend'));
+  const send = async (message: string, nonceId?: string): Promise<void> => {
+    const guarded = guardPicoClientCommand(message);
+    if (!guarded.ok) {
+      throw new Error(guarded.errorMessage);
     }
-
-    const rxChar = active.rxCharacteristic;
-    const data = new TextEncoder().encode(message.endsWith('\n') ? message : `${message}\n`);
-    await writeGattChunksSequential(rxChar, splitGattChunks(data, BLE_GATT_CHUNK_BYTES));
+    return enqueueBleOperation(() => sendRaw(guarded.command, nonceId));
   };
 
   const sendAndAwaitReply = async (
     command: string,
     timeoutMs = BLE_CMD_TIMEOUT_MS,
+    nonceId?: string,
   ): Promise<string> => {
-    const active = sessions.get('active');
-    if (active?.androidNativeConnected && isAndroidNativeBridgeAvailable()) {
-      const res = sendAndroidBleCommand(command.trim(), timeoutMs);
-      if (!res.ok) {
-        throw new Error(res.output || translate('errors.ble.gattReplyFailed'));
-      }
-      return res.output;
+    const guarded = guardPicoClientCommand(command);
+    if (!guarded.ok) {
+      throw new Error(guarded.errorMessage);
     }
+    const cleanCmd = guarded.command;
 
-    const chunks = new Map<'buf', string>();
-    const cleanupRef = new Map<'off', () => void>();
-    const effectiveTimeoutMs = Math.max(BLE_MIN_TIMEOUT_MS, timeoutMs);
-
-    return new Promise<string>((resolve, reject) => {
-      const settle = (result: string) => {
-        cleanupRef.get('off')?.();
-        resolve(result);
-      };
-      const timer = setTimeout(() => {
-        cleanupRef.get('off')?.();
-        const collected = (chunks.get('buf') ?? '').trim();
-        if (collected.length === 0) {
-          reject(
-            new Error(
-              translate('errors.ble.nusTimeout', {
-                timeoutMs: effectiveTimeoutMs,
-                command,
-              }),
-            ),
-          );
-          return;
+    return enqueueBleOperation(async () => {
+      if (activeSession?.androidNativeConnected && isAndroidNativeBridgeAvailable()) {
+        const res = sendAndroidBleCommand(cleanCmd, timeoutMs, nonceId);
+        if (!res.ok) {
+          throw new Error(res.output || translate('errors.ble.gattReplyFailed'));
         }
-        resolve(collected);
-      }, effectiveTimeoutMs);
+        return res.output;
+      }
 
-      const off = onReceive((chunk) => {
-        const next = `${chunks.get('buf') ?? ''}${chunk}`;
-        chunks.set('buf', next);
-        if (isBleReplyComplete(next)) {
-          clearTimeout(timer);
-          settle(next.trim());
-        }
-      });
-      cleanupRef.set('off', off);
-
-      send(command).catch((err: unknown) => {
-        clearTimeout(timer);
-        off();
-        reject(err instanceof Error ? err : new Error(String(err)));
-      });
+      return createBleReplyWaiter(
+        onReceive,
+        (cmd) => sendRaw(cmd, nonceId),
+        cleanCmd,
+        Math.max(BLE_MIN_TIMEOUT_MS, timeoutMs),
+        sessionAbortController?.signal,
+      );
     });
   };
 
   const disconnect = (): void => {
-    const current = sessions.get('active');
-    if (current?.androidNativeConnected) {
+    if (activeSession?.androidNativeConnected) {
       disconnectAndroidBleNus();
     }
-    if (current?.server?.connected) {
-      current.server.disconnect();
+    if (activeSession?.server?.connected) {
+      activeSession.server.disconnect();
     }
     cleanup();
   };

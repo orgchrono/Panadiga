@@ -208,6 +208,36 @@ bool picofw_parse_hex_u32_span(const char *start, size_t len, uint32_t *out_val)
     return picofw_scan_hex_u32(start, len, 0u, out_val) == len;
 }
 
+bool picofw_scan_panamon_write_span(const char *buf, size_t len, size_t sep_pos, size_t *out_span) {
+    if ((buf == NULL) || (out_span == NULL)) {
+        return false;
+    }
+    *out_span = 1u;
+    if ((sep_pos >= len) || ((buf[sep_pos] != ',') && (buf[sep_pos] != ' '))) {
+        return true;
+    }
+    size_t vp = sep_pos + 1u;
+    while ((buf[sep_pos] == ' ') && (vp < len) && (buf[vp] == ' ')) {
+        vp++;
+    }
+    uint32_t wval = 0u;
+    const size_t vc = picofw_scan_hex_u32(buf, len, vp, &wval);
+    if (vc == 0u) {
+        return (buf[sep_pos] != ',') &&
+            !((vp < len) && (picofw_hex_char_to_nibble(buf[vp]) >= 0));
+    }
+    size_t digits = vc;
+    if ((digits >= 2u) && (buf[vp] == '0') && ((buf[vp + 1u] == 'x') || (buf[vp + 1u] == 'X'))) {
+        digits -= 2u;
+    }
+    size_t span = (digits > 2u) ? ((digits + 1u) / 2u) : 1u;
+    if ((span > 1u) && (span < 4u)) {
+        span = 4u;
+    }
+    *out_span = span;
+    return true;
+}
+
 const char *picofw_parse_hex_delim(
     const char *str,
     uint32_t *out_val,

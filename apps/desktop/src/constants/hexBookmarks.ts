@@ -1,7 +1,8 @@
 import enUSJson from '@/locales/en-US/hdd.json';
 import ptBRJson from '@/locales/pt-BR/hdd.json';
-import type { HexBookmark } from '@/models';
-import { SPANSION_NVRAM_BASE_OFFSET, type SupportedLocale } from './hardwareSpecs';
+import type { HexBookmark } from '@/models/hex';
+import { SPANSION_NVRAM_BASE_OFFSET } from './hardwareSpecs/physicalConstants';
+import type { SupportedLocale } from './hardwareSpecs/ssotBuilder';
 
 type BookmarkLocaleKey = keyof typeof ptBRJson.hex.bookmarkItems;
 

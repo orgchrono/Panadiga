@@ -45,10 +45,12 @@ bool panarsp_drain_for_ms(
     bool stop_on_rsp_frame,
     size_t inspect_from
 ) {
-    const uint64_t deadline_us = time_us_64() + ((uint64_t)wait_ms * 1000ULL);
-    uint64_t frame_grace_us = 0ULL;
+    const uint64_t t0_us = time_us_64();
+    const uint64_t wait_dur_us = (uint64_t)wait_ms * 1000ULL;
+    uint64_t frame_grace_t0_us = 0ULL;
+    bool frame_grace_armed = false;
 
-    while (time_us_64() < deadline_us) {
+    while ((uint64_t)(time_us_64() - t0_us) < wait_dur_us) {
         picofw_pio_poll_sw_uart_release();
         uint8_t b = 0u;
         bool pushed = false;
@@ -56,13 +58,14 @@ bool panarsp_drain_for_ms(
             panarsp_push_rx(cap, b, false);
             pushed = true;
         }
-        if (stop_on_rsp_frame && pushed && frame_grace_us == 0ULL) {
+        if (stop_on_rsp_frame && pushed && !frame_grace_armed) {
             picofw_rsp_frame_info_t info;
             if (picofw_rsp_inspect_frame_from(cap->buf, cap->len, inspect_from, &info) && info.checksum_ok) {
-                frame_grace_us = time_us_64() + 40000ULL;
+                frame_grace_t0_us = time_us_64();
+                frame_grace_armed = true;
             }
         }
-        if (frame_grace_us != 0ULL && time_us_64() >= frame_grace_us) {
+        if (frame_grace_armed && (uint64_t)(time_us_64() - frame_grace_t0_us) >= 40000ULL) {
             return true;
         }
         picofw_wdt_kick();

@@ -4,13 +4,34 @@
  */
 
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import { GDB_DEFAULT_LISTEN_ADDR, PICO_DEFAULT_BAUD_RATE } from '@/constants';
+import {
+  GDB_DEFAULT_LISTEN_ADDR,
+  PICO_DEFAULT_BAUD_RATE,
+  PICO_MIN_VDD_THRESHOLD_VOLTS,
+} from '@/constants';
 import type {
+  OcdCoreState,
   PicoBenchSectionFilter,
   PicoDeviceStatus,
   PicoDiagnosticResult,
   SerialLogEntry,
 } from '@/models';
+import { isTargetPowered } from '@/utils/formatters';
+
+function resolveNextCoreState(
+  prevState: OcdCoreState,
+  powered: boolean,
+  commandId?: string,
+  commandSuccess?: boolean,
+): OcdCoreState {
+  if ((commandId === 'IDENTIFY' || commandId === 'BREAK_IN') && commandSuccess) {
+    return 'HALTED';
+  }
+  if (!powered) {
+    return 'RESET';
+  }
+  return prevState === 'DISCONNECTED' ? 'RUNNING' : prevState;
+}
 
 export const DEFAULT_DISCONNECTED_SESSION_STATUS: PicoDeviceStatus = Object.freeze({
   connected: false,
@@ -48,13 +69,16 @@ export interface PicoSessionState {
   readonly model: string;
   readonly latestDiagnostic: PicoDiagnosticResult | null;
   readonly runningCommandId: string | null;
-  readonly serialLogs: SerialLogEntry[];
+  readonly serialLogs: readonly SerialLogEntry[];
   readonly gdbRunning: boolean;
   readonly gdbListenAddr: string;
   readonly sc0Active: boolean;
   readonly queuedCommandRequest: QueuedPicoCommandRequest | null;
   readonly queuedSerialLine: QueuedPicoSerialLine | null;
   readonly sectionFilter: PicoBenchSectionFilter;
+  readonly lastVoltageAlertLevel: 'ok' | 'low' | 'over';
+  readonly initialPollDone: boolean;
+  readonly autoAttemptedPort: string;
 }
 
 const initialState: PicoSessionState = {
@@ -70,6 +94,9 @@ const initialState: PicoSessionState = {
   queuedCommandRequest: null,
   queuedSerialLine: null,
   sectionFilter: 'all',
+  lastVoltageAlertLevel: 'ok',
+  initialPollDone: false,
+  autoAttemptedPort: '',
 };
 
 const picoSessionSlice = createSlice({
@@ -91,7 +118,7 @@ const picoSessionSlice = createSlice({
     setPicoSessionRunningCommand(state, action: PayloadAction<string | null>) {
       return { ...state, runningCommandId: action.payload };
     },
-    setPicoSessionSerialLogs(state, action: PayloadAction<SerialLogEntry[]>) {
+    setPicoSessionSerialLogs(state, action: PayloadAction<readonly SerialLogEntry[]>) {
       return { ...state, serialLogs: action.payload };
     },
     setPicoSessionGdbStatus(
@@ -116,6 +143,62 @@ const picoSessionSlice = createSlice({
     setPicoSectionFilter(state, action: PayloadAction<PicoBenchSectionFilter>) {
       return { ...state, sectionFilter: action.payload };
     },
+    setLastVoltageAlertLevel(state, action: PayloadAction<'ok' | 'low' | 'over'>) {
+      return { ...state, lastVoltageAlertLevel: action.payload };
+    },
+    setInitialPollDone(state, action: PayloadAction<boolean>) {
+      return { ...state, initialPollDone: action.payload };
+    },
+    setAutoAttemptedPort(state, action: PayloadAction<string>) {
+      return { ...state, autoAttemptedPort: action.payload };
+    },
+    applyPicoSessionMeasuredVoltage(
+      state,
+      action: PayloadAction<{
+        readonly vddVolts: number;
+        readonly commandId?: string;
+        readonly commandSuccess?: boolean;
+      }>,
+    ) {
+      const { vddVolts, commandId, commandSuccess } = action.payload;
+      if (!state.status || typeof vddVolts !== 'number' || Number.isNaN(vddVolts)) {
+        return state;
+      }
+      const prev = state.status;
+      const nextVdd =
+        vddVolts > 0
+          ? vddVolts
+          : commandId === 'STATUS' || !prev.connected
+            ? vddVolts
+            : prev.vdd_volts;
+      const nextPowered = isTargetPowered(nextVdd, PICO_MIN_VDD_THRESHOLD_VOLTS);
+      return {
+        ...state,
+        status: {
+          ...prev,
+          vdd_volts: nextVdd,
+          target_powered: nextPowered,
+          core_state: resolveNextCoreState(prev.core_state, nextPowered, commandId, commandSuccess),
+        },
+      };
+    },
+    appendPicoSessionSerialLog(
+      state,
+      action: PayloadAction<{ readonly entry: SerialLogEntry; readonly cap: number }>,
+    ) {
+      const { entry, cap } = action.payload;
+      if (cap <= 0) {
+        return { ...state, serialLogs: [] };
+      }
+      if (state.serialLogs.some((item) => item.id === entry.id)) {
+        return state;
+      }
+      const kept = cap > 1 ? state.serialLogs.slice(-(cap - 1)) : [];
+      return {
+        ...state,
+        serialLogs: [...kept, entry],
+      };
+    },
   },
 });
 
@@ -131,5 +214,10 @@ export const {
   setQueuedPicoCommandRequest,
   setQueuedPicoSerialLine,
   setPicoSectionFilter,
+  setLastVoltageAlertLevel,
+  setInitialPollDone,
+  setAutoAttemptedPort,
+  applyPicoSessionMeasuredVoltage,
+  appendPicoSessionSerialLog,
 } = picoSessionSlice.actions;
 export const picoSessionReducer = picoSessionSlice.reducer;

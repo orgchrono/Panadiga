@@ -160,6 +160,7 @@ export interface ExtrheadHeader {
   dst_len: number;
   dst_addr: number;
   src_len: number;
+  src_addr?: number;
   footer_offset: number;
   header_checksum: number;
   adler_step: number;

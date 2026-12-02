@@ -18,7 +18,7 @@ _start:
     clr     d0
 .Lzero_bss:
     cmp     a1, a0
-    bge     .Lbss_done
+    bcc     .Lbss_done
     movbu   d0, (a0)
     inc     a0
     bra     .Lzero_bss

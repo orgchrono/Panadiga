@@ -238,9 +238,9 @@ def main(argv: list[str] | None = None) -> int:
 
     mmio_windows = [
         {"name": n, "start": "0x%08X" % lo, "end": "0x%08X" % hi}
-        for n, lo, hi in zero_undef._BUILTIN_MMIO_WINDOWS
+        for n, lo, hi in zero_undef.MMIO_WINDOWS
     ]
-    ssot_map = build_model_ssot_map(opts.model, symbols, mmio_windows, ["0xC000100C"])
+    ssot_map = build_model_ssot_map(opts.model, symbols, mmio_windows, ["0xC000100C", "0xDC0F0000"])
     map_path = opts.map_out or (TOOLS_GHIDRA / ("ghidra_ssot_maps_%s.json" % slug))
     map_path.parent.mkdir(parents=True, exist_ok=True)
     map_path.write_text(json.dumps(ssot_map, indent=2) + "\n", encoding="utf-8")

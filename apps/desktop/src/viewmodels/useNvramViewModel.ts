@@ -10,7 +10,7 @@ import {
   patchNvramOffset,
 } from '@/services/storageCryptoService';
 import { emitNvramCleanedEvent } from '@/services/systemService';
-import { useAppSelector } from '@/store/hooks';
+import { useActiveAppStore, useAppSelector } from '@/store/hooks';
 import { clearLiveNvramCapture, getLatestLiveNvramCapture } from '@/store/nvramCaptureBridge';
 import { parseNvramOffsetInput } from '@/utils/formatters';
 import { logger } from '@/utils/logger';
@@ -37,6 +37,7 @@ function pickDefaultSector(sectors: readonly FlashSectorInfo[]): FlashSectorInfo
 }
 
 export function useNvramViewModel() {
+  const activeStore = useActiveAppStore();
   const { showToast } = useToast();
   const { acquire, release } = useAbortSlot();
   const liveCapture = useAppSelector((state) => state.nvramCapture.latestCapture);
@@ -81,11 +82,11 @@ export function useNvramViewModel() {
         setFileReport(data);
         const isCleaned = data.nvram_non_ff_bytes === 0;
         setCleanSuccess(isCleaned);
-        if (!getLatestLiveNvramCapture()) {
+        if (!getLatestLiveNvramCapture(activeStore)) {
           emitNvramCleanedEvent(isCleaned);
         }
       } catch (err) {
-        if (!controller.signal.aborted && !getLatestLiveNvramCapture()) {
+        if (!controller.signal.aborted && !getLatestLiveNvramCapture(activeStore)) {
           const msg = err instanceof Error ? err.message : String(err);
           setError(msg);
           logger.error('NvramViewModel', 'Failed analyzing flash dump', err);
@@ -97,7 +98,7 @@ export function useNvramViewModel() {
         }
       }
     },
-    [acquire, release],
+    [acquire, activeStore, release],
   );
 
   useEffect(() => {
@@ -119,7 +120,7 @@ export function useNvramViewModel() {
       setCapturingLive(true);
       setError(null);
       try {
-        const captured = await captureLivePicoNvramDump(explicitPort, baseAddr, wordCount);
+        const captured = await captureLivePicoNvramDump(explicitPort, baseAddr, wordCount, activeStore);
         showToast({
           type: 'success',
           title: translate('errors.nvram.liveCaptureTitle'),
@@ -143,14 +144,14 @@ export function useNvramViewModel() {
         setCapturingLive(false);
       }
     },
-    [showToast],
+    [activeStore, showToast],
   );
 
   const clearLiveCaptureAndReload = useCallback(async () => {
-    clearLiveNvramCapture();
+    clearLiveNvramCapture(activeStore);
     setCleanSuccess(false);
     await loadAnalysis(customInputPath);
-  }, [customInputPath, loadAnalysis]);
+  }, [activeStore, customInputPath, loadAnalysis]);
 
   const executeSurgicalClean = useCallback(async () => {
     setCleaning(true);

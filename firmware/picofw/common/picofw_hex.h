@@ -49,6 +49,9 @@ size_t picofw_scan_hex_u32(const char *buf, size_t len, size_t start, uint32_t *
 /** Parse an exact non-null-terminated slice `start[0..len]` as hex u32 (`0x` optional). */
 bool picofw_parse_hex_u32_span(const char *start, size_t len, uint32_t *out_val);
 
+/** Parse optional PANAMON write-value token after `','` or `' '` and return written byte span. */
+bool picofw_scan_panamon_write_span(const char *buf, size_t len, size_t sep_pos, size_t *out_span);
+
 /** Parse hex digits until `delim` (e.g. `,`, `:`, `\0`) and return pointer right after `delim` (or NULL). */
 const char *picofw_parse_hex_delim(
     const char *str,

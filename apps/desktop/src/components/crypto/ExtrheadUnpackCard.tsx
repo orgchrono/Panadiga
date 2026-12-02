@@ -82,7 +82,7 @@ export const ExtrheadUnpackCard: React.FC<ExtrheadUnpackCardProps> = ({
               setInputPath(e.target.value);
               if (inputError) setInputError(null);
             }}
-            placeholder="firmware_and_images/out/MAIN3060NP.bin"
+            placeholder={t('crypto.packager.unpackPathPlaceholder')}
             className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
           />
           {inputError && (
@@ -116,7 +116,7 @@ export const ExtrheadUnpackCard: React.FC<ExtrheadUnpackCardProps> = ({
             type="text"
             value={outPath}
             onChange={(e) => setOutPath(e.target.value)}
-            placeholder="firmware_and_images/out/unpacked.bin"
+            placeholder={t('crypto.packager.unpackOutPlaceholder')}
             className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
           />
         </label>
@@ -171,7 +171,11 @@ export const ExtrheadUnpackCard: React.FC<ExtrheadUnpackCardProps> = ({
               />
               <StatusBadge
                 variant={unpackResult.footer_present ? 'info' : 'warning'}
-                label={unpackResult.footer_present ? 'EXTRFOOT OK' : 'NO EXTRFOOT'}
+                label={t(
+                  unpackResult.footer_present
+                    ? 'crypto.packager.extrfootOk'
+                    : 'crypto.packager.extrfootMissing',
+                )}
               />
             </div>
           </div>

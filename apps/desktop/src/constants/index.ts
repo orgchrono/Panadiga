@@ -12,6 +12,7 @@ export * from './runtimeDefaults';
 export * from './uiLayout';
 export * from './hardwareSpecs/catalogTokens';
 export * from './hardwareSpecs/physicalConstants';
+export * from './hardwareSpecs/probeDefaults';
 export * from './hardwareSpecs/spansionS29jl064hTopology';
 export * from './hardwareSpecs/ssotBuilder';
 

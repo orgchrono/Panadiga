@@ -57,12 +57,13 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
     expect(reports[0].message).toContain('as unknown');
   });
 
-  it('forbids let bindings and mutating array methods in FP layers', () => {
+  it('forbids let bindings, this expressions, and mutating array methods in FP layers', () => {
     const { visitors, reports } = createRuleHarness(
       archPlugin.rules['no-let-or-mutation'],
       'C:/repo/apps/desktop/src/components/Foo.tsx',
     );
     visitors.VariableDeclaration?.({ kind: 'let' });
+    visitors.ThisExpression?.({ type: 'ThisExpression' });
     visitors.CallExpression?.({
       callee: {
         type: 'MemberExpression',
@@ -71,7 +72,14 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
       },
     });
 
-    expect(reports).toHaveLength(2);
+    expect(reports).toHaveLength(3);
+
+    const boundaryCheck = createRuleHarness(
+      archPlugin.rules['no-let-or-mutation'],
+      'C:/repo/apps/desktop/src/components/ui/error-boundary.tsx',
+    );
+    boundaryCheck.visitors.ThisExpression?.({ type: 'ThisExpression' });
+    expect(boundaryCheck.reports).toHaveLength(0);
   });
 
   it('permits let only inside FACTORY_LET_ALLOWLIST create* factory closures and blocks UI/other util let', () => {
@@ -84,12 +92,13 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
       kind: 'let',
       declarations: [{ type: 'VariableDeclarator', id: { type: 'Identifier', name: 'count' } }],
     };
-    const factoryFn = {
+    const factoryFn: Record<string, unknown> = {
       type: 'FunctionDeclaration',
       id: { type: 'Identifier', name: 'createCounter' },
       params: [],
-      body: { type: 'BlockStatement', body: [letDecl] },
     };
+    const factoryBody = { type: 'BlockStatement', body: [letDecl], parent: factoryFn };
+    factoryFn.body = factoryBody;
     const innerCallback = {
       type: 'ArrowFunctionExpression',
       params: [],
@@ -101,11 +110,15 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
       left: { type: 'Identifier', name: 'count' },
       parent: innerCallback,
     };
-    const letDeclWithParent = { ...letDecl, parent: factoryFn };
+    const letDeclWithParent = { ...letDecl, parent: factoryBody };
 
     utilCheck.visitors.VariableDeclaration?.(letDeclWithParent);
     utilCheck.visitors.AssignmentExpression?.(assignExpr);
     expect(utilCheck.reports).toHaveLength(0);
+
+    const nestedBlock = { type: 'BlockStatement', parent: factoryBody };
+    utilCheck.visitors.VariableDeclaration?.({ ...letDecl, parent: nestedBlock });
+    expect(utilCheck.reports).toHaveLength(1);
 
     const unallowlistedUtilCheck = createRuleHarness(
       archPlugin.rules['no-let-or-mutation'],
@@ -119,7 +132,7 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
       archPlugin.rules['no-let-or-mutation'],
       'C:/repo/apps/desktop/src/components/BadWidget.tsx',
     );
-    componentCheck.visitors.VariableDeclaration?.({ ...letDecl, parent: factoryFn });
+    componentCheck.visitors.VariableDeclaration?.({ ...letDecl, parent: factoryBody });
     expect(componentCheck.reports).toHaveLength(1);
   });
 
@@ -231,5 +244,198 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
     expect(reports).toHaveLength(2);
     expect(reports[0].message).toContain('<button>');
     expect(reports[1].message).toContain('CSS custom properties');
+  });
+
+  it('blocks make* top-level factories, unallowlisted service collections, useRef(new Set()), and aria-label template prose', () => {
+    const factoryCheck = createRuleHarness(
+      archPlugin.rules['no-global-state-or-side-effects'],
+      'C:/repo/apps/desktop/src/services/fooService.ts',
+    );
+    factoryCheck.visitors.Program?.({
+      body: [
+        {
+          type: 'VariableDeclaration',
+          kind: 'const',
+          declarations: [
+            {
+              type: 'VariableDeclarator',
+              id: { type: 'Identifier', name: 'store' },
+              init: { type: 'CallExpression', callee: { type: 'Identifier', name: 'makeFooStore' } },
+            },
+          ],
+        },
+      ],
+    });
+    factoryCheck.visitors.NewExpression?.({
+      type: 'NewExpression',
+      callee: { type: 'Identifier', name: 'Map' },
+      parent: { type: 'Program' },
+    });
+    expect(factoryCheck.reports).toHaveLength(2);
+
+    const hookCheck = createRuleHarness(
+      archPlugin.rules['no-let-or-mutation'],
+      'C:/repo/apps/desktop/src/hooks/useManagedTimeouts.ts',
+    );
+    hookCheck.visitors.CallExpression?.({
+      type: 'CallExpression',
+      callee: { type: 'Identifier', name: 'useRef' },
+      arguments: [{ type: 'NewExpression', callee: { type: 'Identifier', name: 'Set' } }],
+    });
+    hookCheck.visitors.CallExpression?.({
+      type: 'CallExpression',
+      callee: {
+        type: 'MemberExpression',
+        computed: false,
+        property: { type: 'Identifier', name: 'add' },
+      },
+    });
+    expect(hookCheck.reports).toHaveLength(2);
+
+    const ariaCheck = createRuleHarness(
+      archPlugin.rules['zero-hardcode'],
+      'C:/repo/apps/desktop/src/components/Sample.tsx',
+    );
+    ariaCheck.visitors.JSXAttribute?.({
+      type: 'JSXAttribute',
+      name: { type: 'JSXIdentifier', name: 'aria-label' },
+      value: {
+        type: 'JSXExpressionContainer',
+        expression: {
+          type: 'TemplateLiteral',
+          quasis: [{ value: { raw: ' ' } }, { value: { raw: ' início' } }],
+        },
+      },
+    });
+    ariaCheck.visitors.JSXAttribute?.({
+      type: 'JSXAttribute',
+      name: { type: 'JSXIdentifier', name: 'aria-label' },
+      value: { type: 'Literal', value: 'Fechar' },
+    });
+    expect(ariaCheck.reports).toHaveLength(2);
+
+    const mutBypass = createRuleHarness(
+      archPlugin.rules['no-let-or-mutation'],
+      'C:/repo/apps/desktop/src/utils/foo.ts',
+    );
+    mutBypass.visitors.CallExpression?.({
+      callee: {
+        type: 'MemberExpression',
+        computed: false,
+        object: {
+          type: 'MemberExpression',
+          computed: false,
+          property: { type: 'Identifier', name: 'push' },
+        },
+        property: { type: 'Identifier', name: 'call' },
+      },
+    });
+    expect(mutBypass.reports).toHaveLength(1);
+
+    const bypassGlobals = createRuleHarness(
+      archPlugin.rules['no-global-state-or-side-effects'],
+      'C:/repo/apps/desktop/src/utils/bar.ts',
+    );
+    bypassGlobals.visitors.CallExpression?.({
+      callee: {
+        type: 'MemberExpression',
+        computed: true,
+        object: { type: 'Identifier', name: 'Object' },
+        property: { type: 'Literal', value: 'defineProperty' },
+      },
+    });
+    bypassGlobals.visitors.Program?.({
+      body: [
+        {
+          type: 'VariableDeclaration',
+          kind: 'const',
+          declarations: [
+            {
+              type: 'VariableDeclarator',
+              id: { type: 'Identifier', name: 'holder' },
+              init: {
+                type: 'ObjectExpression',
+                properties: [
+                  {
+                    type: 'Property',
+                    value: { type: 'NewExpression', callee: { type: 'Identifier', name: 'Map' } },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(bypassGlobals.reports).toHaveLength(2);
+  });
+
+  it('catches @ts-* comments, Reflect.defineProperty, template mutations, bind/collection.call, and .ts/dynamic imports', () => {
+    const suppressCheck = createRuleHarness(
+      archPlugin.rules['no-lint-suppression'],
+      'C:/repo/apps/desktop/src/utils/foo.ts',
+      [{ value: ' @ts-ignore reason' }, { value: ' @ts-expect-error keep' }, { value: ' @ts-nocheck' }],
+    );
+    suppressCheck.visitors.Program?.({});
+    expect(suppressCheck.reports).toHaveLength(3);
+
+    const mutBypass = createRuleHarness(
+      archPlugin.rules['no-let-or-mutation'],
+      'C:/repo/apps/desktop/src/utils/foo.ts',
+    );
+    mutBypass.visitors.CallExpression?.({
+      callee: {
+        type: 'MemberExpression',
+        computed: true,
+        property: {
+          type: 'TemplateLiteral',
+          expressions: [],
+          quasis: [{ value: { raw: 'push', cooked: 'push' } }],
+        },
+      },
+    });
+    mutBypass.visitors.CallExpression?.({
+      callee: {
+        type: 'MemberExpression',
+        computed: false,
+        object: {
+          type: 'MemberExpression',
+          computed: false,
+          property: { type: 'Identifier', name: 'set' },
+        },
+        property: { type: 'Identifier', name: 'bind' },
+      },
+    });
+    expect(mutBypass.reports).toHaveLength(2);
+
+    const reflectCheck = createRuleHarness(
+      archPlugin.rules['no-global-state-or-side-effects'],
+      'C:/repo/apps/desktop/src/utils/bar.ts',
+    );
+    for (const method of ['defineProperty', 'setPrototypeOf']) {
+      reflectCheck.visitors.CallExpression?.({
+        callee: {
+          type: 'MemberExpression',
+          computed: false,
+          object: { type: 'Identifier', name: 'Reflect' },
+          property: { type: 'Identifier', name: method },
+        },
+      });
+    }
+    expect(reflectCheck.reports).toHaveLength(2);
+
+    const mvvmCheck = createRuleHarness(
+      archPlugin.rules['mvvm-strict-boundaries'],
+      'C:/repo/apps/desktop/src/viewmodels/useFoo.ts',
+    );
+    mvvmCheck.visitors.ImportDeclaration?.({
+      type: 'ImportDeclaration',
+      source: { value: '@/services/ipc.ts' },
+    });
+    mvvmCheck.visitors.ImportExpression?.({
+      type: 'ImportExpression',
+      source: { type: 'Identifier', name: 'dynamicTarget' },
+    });
+    expect(mvvmCheck.reports).toHaveLength(2);
   });
 });

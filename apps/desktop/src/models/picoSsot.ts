@@ -2,7 +2,7 @@
  * Hardware SSOT, Transport & P7501 Pico Command Spec Models
  */
 
-import type { ColdBreakinMode } from './pico';
+export type ColdBreakinMode = 0 | 1 | 2 | 3;
 
 export type PicoTransportMode = 'usb' | 'usb-otg' | 'ble';
 

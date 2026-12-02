@@ -14,7 +14,7 @@ import type {
   PicoEh55NorDumpResponse,
   PicoPanamon1CleanNvramResponse,
 } from '@/models';
-import { requestLiveBgoNonce } from '@/services/benchStreamService';
+import { mintCanonicalOperationNonce, requestLiveBgoNonce } from '@/services/benchStreamService';
 import {
   picoEh55BgoAudit,
   picoEh55BgoRepair,
@@ -63,7 +63,14 @@ export async function runU99RescueMission(params: {
   params.onProgress(buildInitialNvramProgress(params.cleanPort));
   const unlisten = await subscribeNvramCleanProgress(params.onProgress);
   try {
-    const report = await picoPanamon1CleanNvram({ portName: params.cleanPort });
+    const cleanPort = params.cleanPort.trim().split(/\s+/)[0] ?? '';
+    const nonceId = await mintCanonicalOperationNonce(
+      'nor_write',
+      'SA134..SA141',
+      'panamon1_nvram_clean',
+      cleanPort,
+    );
+    const report = await picoPanamon1CleanNvram({ portName: cleanPort, nonceId });
     params.onReport(report);
     emitNvramCleanedEvent(true);
     params.showToast({

@@ -9,8 +9,9 @@ import {
   subscribePicoNvramLiveCapture,
   subscribePicoTelemetry,
 } from '@/services/picoService';
+import { store as defaultStore, type AppStore } from '@/store';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { recordLiveNvramCapture } from '@/store/nvramCaptureBridge';
+import { recordLiveCapture } from '@/store/slices/nvramCaptureSlice';
 import {
   applyTelemetryStatus,
   fetchHardwareSsot,
@@ -21,13 +22,8 @@ import { registerAsyncSubscriptions } from '@/utils/subscription';
 
 export type { ShellTelemetryStatus };
 
-export function resetHardwareSsotCacheForTests(): void {
-  storeReset();
-}
-
-import { store } from '@/store';
-function storeReset(): void {
-  store.dispatch(resetSsotState());
+export function resetHardwareSsotCacheForTests(targetStore: AppStore = defaultStore): void {
+  targetStore.dispatch(resetSsotState());
 }
 
 /**
@@ -49,7 +45,7 @@ export function useShellTelemetryListener(): ShellTelemetryStatus {
       () =>
         subscribePicoNvramLiveCapture(evt => {
           if (evt?.report) {
-            recordLiveNvramCapture(evt);
+            dispatch(recordLiveCapture(evt));
           }
         }),
     ]);
@@ -70,9 +66,13 @@ export function useHardwareSsot() {
   const error = useAppSelector(state => state.shell.ssotError);
 
   useEffect(() => {
-    if (!ssotLoaded && !ssotLoading && error === null) {
-      void dispatch(fetchHardwareSsot(false));
-    }
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted && !ssotLoaded && !ssotLoading && error === null) {
+        void dispatch(fetchHardwareSsot(false));
+      }
+    });
+    return () => controller.abort();
   }, [dispatch, ssotLoaded, ssotLoading, error]);
 
   const reload = useCallback(() => {

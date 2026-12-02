@@ -10,13 +10,17 @@
  */
 
 #include "flash/picofw_bus_policy.h"
+#include "flash/picofw_bus_tx_guard_internal.h"
 #include "flash/picofw_flash.h"
 #include "common/picofw_hex.h"
 
 #include <string.h>
 
-static char bus_ascii_upper(uint8_t c) {
-    return (c >= (uint8_t)'a' && c <= (uint8_t)'z') ? (char)(c - ('a' - 'A')) : (char)c;
+static bool bus_deny(picofw_bus_deny_t *out_reason, picofw_bus_deny_t reason) {
+    if (out_reason != NULL) {
+        *out_reason = reason;
+    }
+    return false;
 }
 
 static bool bus_is_delim_char(uint8_t c) {
@@ -26,157 +30,11 @@ static bool bus_is_delim_char(uint8_t c) {
            (c == (uint8_t)'>') || (c == (uint8_t)'#') || (c == (uint8_t)'"');
 }
 
-static size_t bus_parse_hex_u32_slice(
-    const uint8_t *buf,
-    size_t len,
-    size_t start,
-    uint32_t *out_val
-) {
-    size_t pos = start;
-    uint32_t val = 0u;
-    size_t total_digits = 0u;
-    while (pos < len) {
-        const int nib = picofw_hex_char_to_nibble((char)buf[pos]);
-        if (nib < 0) {
-            break;
-        }
-        if (total_digits >= 8u) {
-            return 0u;
-        }
-        ++total_digits;
-        val = (val << 4) | (uint32_t)nib;
-        ++pos;
-    }
-    if (total_digits == 0u) {
-        return 0u;
-    }
-    *out_val = val;
-    return pos - start;
-}
-
-static bool bus_payload_matches_ci_at(
-    const uint8_t *buf,
-    size_t len,
-    size_t pos,
-    const char *lit
-) {
-    for (size_t i = 0u; lit[i] != '\0'; ++i) {
-        if ((pos + i) >= len) {
-            return false;
-        }
-        if (bus_ascii_upper(buf[pos + i]) != bus_ascii_upper((uint8_t)lit[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static size_t count_vflash_unescaped_bytes(const uint8_t *payload, size_t len, size_t start) {
-    size_t count = 0u;
-    for (size_t d = start; (d < len) && (payload[d] != (uint8_t)'#'); ++d) {
-        if (payload[d] == (uint8_t)0x7Du) {
-            if (((d + 1u) < len) && (payload[d + 1u] != (uint8_t)'#')) {
-                ++d;
-            }
-        }
-        ++count;
-    }
-    return count;
-}
-
-static bool bus_check_rsp_packets(
-    const uint8_t *payload,
-    size_t len,
-    picofw_bus_deny_t *out_reason
-) {
-    const picofw_session_ctx_t *sess = picofw_session_default_ctx();
-    const uint32_t flash_bytes = picofw_flash_get_active_size();
-    const bool upper_ok = picofw_flash_is_upper_nor_unlocked();
-
-    for (size_t i = 0u; i < len; ++i) {
-        if ((payload[i] != (uint8_t)'$') || ((i + 1u) >= len)) {
-            continue;
-        }
-        size_t pos = i + 1u;
-        bool is_read = false;
-        bool is_erase = false;
-        bool is_vflash_write = false;
-        if (payload[pos] == (uint8_t)'m') {
-            is_read = true;
-            pos += 1u;
-        } else if ((payload[pos] == (uint8_t)'M') || (payload[pos] == (uint8_t)'X')) {
-            pos += 1u;
-        } else if (bus_payload_matches_ci_at(payload, len, pos, "vFlashErase:")) {
-            is_erase = true;
-            pos += strlen("vFlashErase:");
-        } else if (bus_payload_matches_ci_at(payload, len, pos, "vFlashWrite:")) {
-            is_vflash_write = true;
-            pos += strlen("vFlashWrite:");
-        } else {
-            continue;
-        }
-
-        uint32_t addr = 0u;
-        const size_t consumed = bus_parse_hex_u32_slice(payload, len, pos, &addr);
-        if (consumed == 0u) {
-            /* Fail closed for BOTH read and write RSP packets (blocks 9+ digit `$m` smuggling). */
-            if (out_reason != NULL) {
-                *out_reason = PICOFW_BUS_DENY_PROTECTED_RO;
-            }
-            return false;
-        }
-        pos += consumed;
-
-        uint32_t span = 4u;
-        if (is_vflash_write) {
-            if ((pos < len) && (payload[pos] == (uint8_t)':')) {
-                const size_t nbytes = count_vflash_unescaped_bytes(payload, len, pos + 1u);
-                span = (nbytes > 0u) ? (uint32_t)nbytes : 1u;
-            } else {
-                if (out_reason != NULL) {
-                    *out_reason = PICOFW_BUS_DENY_PROTECTED_RO;
-                }
-                return false;
-            }
-        } else if ((pos < len) && (payload[pos] == (uint8_t)',')) {
-            uint32_t parsed_len = 0u;
-            const size_t len_chars = bus_parse_hex_u32_slice(payload, len, pos + 1u, &parsed_len);
-            if ((len_chars == 0u) || (parsed_len == 0u)) {
-                if (out_reason != NULL) {
-                    *out_reason = PICOFW_BUS_DENY_PROTECTED_RO;
-                }
-                return false;
-            }
-            span = parsed_len;
-        }
-
-        if (picofw_bus_span_wraps_u32(addr, (size_t)span)) {
-            if (out_reason != NULL) {
-                *out_reason = PICOFW_BUS_DENY_CS0_MIRROR;
-            }
-            return false;
-        }
-
-        const picofw_bus_deny_t deny = is_read
-            ? (picofw_bus_is_lethal_mmio_range(addr, (size_t)span)
-                   ? PICOFW_BUS_DENY_LETHAL_MMIO
-                   : PICOFW_BUS_ALLOW)
-            : picofw_bus_check_access(sess, flash_bytes, addr, (size_t)span, true, is_erase, upper_ok);
-        if (deny != PICOFW_BUS_ALLOW) {
-            if (out_reason != NULL) {
-                *out_reason = deny;
-            }
-            return false;
-        }
-    }
-    return true;
-}
-
 static const char *const k_write_verbs[] = {
     "FAST_WRITE", "FAST_ERASE", "WRITEMEM", "MEMSET", "WRITE",
     "PATCH", "ERASE", "FLASH", "POKE", "MEMW", "PROG", "BURN",
     "MW", "MB", "MH", "WB", "WH", "WW", "PW", "PB", "PH", "PO", "EW", "SW",
-    "W", "P", "E"
+    "W", "P", "E", "F", "J", "U"
 };
 
 static bool bus_token_is_write_verb(const char *tok) {
@@ -186,6 +44,81 @@ static bool bus_token_is_write_verb(const char *tok) {
         }
     }
     return false;
+}
+
+static bool bus_token_is_erase_verb(const char *tok) {
+    return picofw_ascii_ieq(tok, "FAST_ERASE") || picofw_ascii_ieq(tok, "ERASE") ||
+           picofw_ascii_ieq(tok, "E") || picofw_ascii_ieq(tok, "EW");
+}
+
+static bool bus_token_is_span_write_verb(const char *tok) {
+    return picofw_ascii_ieq(tok, "FAST_WRITE") || picofw_ascii_ieq(tok, "FAST_ERASE") ||
+           picofw_ascii_ieq(tok, "WRITEMEM") || picofw_ascii_ieq(tok, "MEMSET") ||
+           picofw_ascii_ieq(tok, "WRITE") || picofw_ascii_ieq(tok, "PATCH") ||
+           picofw_ascii_ieq(tok, "ERASE") || picofw_ascii_ieq(tok, "FLASH") ||
+           picofw_ascii_ieq(tok, "PROG") || picofw_ascii_ieq(tok, "BURN") ||
+           picofw_ascii_ieq(tok, "F") || picofw_ascii_ieq(tok, "E") ||
+           picofw_ascii_ieq(tok, "EW");
+}
+
+static bool bus_token_is_dump_read_verb(const char *tok, uint32_t *out_default_span) {
+    if (picofw_ascii_ieq(tok, "MD") || picofw_ascii_ieq(tok, "RD")) {
+        if (out_default_span != NULL) {
+            *out_default_span = 256u;
+        }
+        return true;
+    }
+    if (picofw_ascii_ieq(tok, "R") || picofw_ascii_ieq(tok, "M")) {
+        if (out_default_span != NULL) {
+            *out_default_span = 4u;
+        }
+        return true;
+    }
+    return false;
+}
+
+static bool bus_parse_hex_u32_core(
+    const char *p,
+    uint32_t *out_val,
+    size_t *out_digits,
+    bool *out_overflow)
+{
+    size_t digits = 0u;
+    uint32_t val = 0u;
+    for (; *p != '\0'; ++p) {
+        if (*p == '_') {
+            continue;
+        }
+        const int nib = picofw_hex_char_to_nibble(*p);
+        if (nib < 0) {
+            return false;
+        }
+        if (digits >= 8u) {
+            if (out_overflow != NULL) {
+                *out_overflow = true;
+            }
+            return false;
+        }
+        ++digits;
+        val = (val << 4) | (uint32_t)nib;
+    }
+    *out_val = val;
+    *out_digits = digits;
+    return true;
+}
+
+static bool bus_token_parse_hex_span(const char *tok, uint32_t *out_span) {
+    const char *p = tok;
+    if ((p[0] == '0') && ((p[1] == 'x') || (p[1] == 'X'))) {
+        p += 2;
+    }
+    size_t digits = 0u;
+    uint32_t val = 0u;
+    if (!bus_parse_hex_u32_core(p, &val, &digits, NULL) || (digits == 0u)) {
+        return false;
+    }
+    *out_span = (val > 0u) ? val : 1u;
+    return true;
 }
 
 static bool bus_token_parse_am34_addr(const char *tok, uint32_t *out_addr, bool *out_overflow) {
@@ -200,24 +133,7 @@ static bool bus_token_parse_am34_addr(const char *tok, uint32_t *out_addr, bool 
     }
     size_t total_digits = 0u;
     uint32_t addr = 0u;
-    for (; *p != '\0'; ++p) {
-        if (*p == '_') {
-            continue;
-        }
-        const int nib = picofw_hex_char_to_nibble(*p);
-        if (nib < 0) {
-            return false;
-        }
-        if (total_digits >= 8u) {
-            if (out_overflow != NULL) {
-                *out_overflow = true;
-            }
-            return false;
-        }
-        ++total_digits;
-        addr = (addr << 4) | (uint32_t)nib;
-    }
-    if (total_digits < 7u) {
+    if (!bus_parse_hex_u32_core(p, &addr, &total_digits, out_overflow) || (total_digits < 7u)) {
         return false;
     }
     *out_addr = addr;
@@ -227,15 +143,25 @@ static bool bus_token_parse_am34_addr(const char *tok, uint32_t *out_addr, bool 
 static bool bus_try_split_compact_verb_addr(
     const char *tok,
     bool *out_is_write,
+    bool *out_is_erase,
+    bool *out_is_span_write,
+    bool *out_is_dump_read,
+    uint32_t *out_default_span,
     uint32_t *out_addr,
     bool *out_overflow
 ) {
+    *out_is_erase = false;
+    *out_is_span_write = false;
+    *out_is_dump_read = false;
+    *out_default_span = 4u;
     const size_t tlen = strlen(tok);
     for (size_t i = 0u; i < (sizeof(k_write_verbs) / sizeof(k_write_verbs[0])); ++i) {
         const size_t vlen = strlen(k_write_verbs[i]);
         if ((tlen > vlen) && picofw_ascii_iprefix(tok, k_write_verbs[i])) {
             if (bus_token_parse_am34_addr(tok + vlen, out_addr, out_overflow) || *out_overflow) {
                 *out_is_write = true;
+                *out_is_erase = bus_token_is_erase_verb(k_write_verbs[i]);
+                *out_is_span_write = bus_token_is_span_write_verb(k_write_verbs[i]);
                 return true;
             }
         }
@@ -246,6 +172,8 @@ static bool bus_try_split_compact_verb_addr(
         if ((tlen > plen) && picofw_ascii_iprefix(tok, k_read_prefixes[i])) {
             if (bus_token_parse_am34_addr(tok + plen, out_addr, out_overflow) || *out_overflow) {
                 *out_is_write = false;
+                *out_is_dump_read = true;
+                *out_default_span = (plen == 2u) ? 256u : 4u;
                 return true;
             }
         }
@@ -267,17 +195,31 @@ bool picofw_bus_check_uart_tx_payload(
     }
     (void)is_bridge_stream;
 
-    if (!bus_check_rsp_packets(payload, len, out_reason)) {
+    if (!picofw_bus_check_rsp_packets(payload, len, out_reason)) {
         return false;
     }
 
     bool has_write_intent = false;
+    bool has_erase_intent = false;
+    bool expect_space_span = false;
+    bool pending_addr_takes_space_span = false;
+    bool saw_u_verb = false;
+    bool saw_u_unlock_tok = false;
+    bool expect_dump_addr = false;
+    uint32_t pending_dump_default = 4u;
+    bool expect_len_for_last_addr = false;
+    uint32_t pending_len_default = 4u;
     uint32_t addrs[16] = {0};
+    uint32_t spans[16] = {0};
     size_t addr_count = 0u;
 
     size_t pos = 0u;
+    bool prev_delim_comma = false;
     while (pos < len) {
         while ((pos < len) && bus_is_delim_char(payload[pos])) {
+            if (payload[pos] == (uint8_t)',') {
+                prev_delim_comma = true;
+            }
             ++pos;
         }
         if (pos >= len) {
@@ -295,40 +237,135 @@ bool picofw_bus_check_uart_tx_payload(
 
         if (bus_token_is_write_verb(tok)) {
             has_write_intent = true;
+            if (bus_token_is_erase_verb(tok)) {
+                has_erase_intent = true;
+            }
+            if (picofw_ascii_ieq(tok, "U")) {
+                saw_u_verb = true;
+            }
+            expect_space_span = bus_token_is_span_write_verb(tok);
+            expect_dump_addr = false;
+            expect_len_for_last_addr = false;
+            pending_addr_takes_space_span = false;
+            prev_delim_comma = false;
             continue;
+        }
+
+        if (saw_u_verb &&
+            (picofw_ascii_ieq(tok, "CONFIRM_UPPER_NOR") || picofw_ascii_ieq(tok, "UNLOCK"))) {
+            saw_u_unlock_tok = true;
+        }
+
+        uint32_t read_default = 4u;
+        if (bus_token_is_dump_read_verb(tok, &read_default)) {
+            expect_dump_addr = true;
+            expect_space_span = false;
+            pending_dump_default = read_default;
+            expect_len_for_last_addr = false;
+            pending_addr_takes_space_span = false;
+            prev_delim_comma = false;
+            continue;
+        }
+
+        if (expect_len_for_last_addr && (addr_count > 0u) &&
+            (prev_delim_comma || (pending_len_default > 4u) || pending_addr_takes_space_span)) {
+            uint32_t explicit_span = 0u;
+            if (bus_token_parse_hex_span(tok, &explicit_span)) {
+                const uint32_t last_addr = addrs[addr_count - 1u];
+                if (picofw_bus_span_wraps_u32(last_addr, (size_t)explicit_span)) {
+                    return bus_deny(out_reason, PICOFW_BUS_DENY_CS0_MIRROR);
+                }
+                if (picofw_bus_is_lethal_mmio_range(last_addr, (size_t)explicit_span)) {
+                    return bus_deny(out_reason, PICOFW_BUS_DENY_LETHAL_MMIO);
+                }
+                spans[addr_count - 1u] = explicit_span;
+                expect_len_for_last_addr = false;
+                pending_addr_takes_space_span = false;
+                prev_delim_comma = false;
+                continue;
+            }
+            /* Conservative fallback for multi-byte dump verb missing explicit length */
+            if (picofw_bus_is_lethal_mmio_range(
+                    addrs[addr_count - 1u], (size_t)pending_len_default)) {
+                return bus_deny(out_reason, PICOFW_BUS_DENY_LETHAL_MMIO);
+            }
+            spans[addr_count - 1u] = pending_len_default;
+            expect_len_for_last_addr = false;
+            pending_addr_takes_space_span = false;
+        } else if (expect_len_for_last_addr && prev_delim_comma && (addr_count > 0u)) {
+            if (picofw_bus_is_lethal_mmio_range(addrs[addr_count - 1u], 256u)) {
+                return bus_deny(out_reason, PICOFW_BUS_DENY_LETHAL_MMIO);
+            }
+            expect_len_for_last_addr = false;
+            pending_addr_takes_space_span = false;
         }
 
         uint32_t addr = 0u;
         bool compact_write = false;
+        bool compact_erase = false;
+        bool compact_span_write = false;
+        bool compact_dump_read = false;
+        uint32_t compact_default_span = 4u;
         bool overflow = false;
         bool parsed = bus_token_parse_am34_addr(tok, &addr, &overflow);
-        if (!parsed && !overflow && bus_try_split_compact_verb_addr(tok, &compact_write, &addr, &overflow)) {
+        bool is_dump_addr = parsed && expect_dump_addr;
+        uint32_t addr_default_span = is_dump_addr ? pending_dump_default : 4u;
+        bool takes_space_span = parsed && !is_dump_addr && expect_space_span;
+        expect_dump_addr = false;
+        expect_space_span = false;
+        if (!parsed && !overflow &&
+            bus_try_split_compact_verb_addr(
+                tok, &compact_write, &compact_erase, &compact_span_write, &compact_dump_read,
+                &compact_default_span, &addr, &overflow)) {
             parsed = !overflow;
             if (compact_write) {
                 has_write_intent = true;
             }
-        }
-        if (overflow) {
-            if (out_reason != NULL) {
-                *out_reason = PICOFW_BUS_DENY_CS0_MIRROR;
+            if (compact_erase) {
+                has_erase_intent = true;
             }
-            return false;
+            if (compact_dump_read) {
+                is_dump_addr = true;
+                addr_default_span = compact_default_span;
+            } else if (compact_span_write) {
+                takes_space_span = true;
+            }
+        }
+        prev_delim_comma = false;
+        if (overflow) {
+            return bus_deny(out_reason, PICOFW_BUS_DENY_CS0_MIRROR);
         }
         if (parsed) {
             if (picofw_bus_is_lethal_mmio_range(addr, 4u)) {
-                if (out_reason != NULL) {
-                    *out_reason = PICOFW_BUS_DENY_LETHAL_MMIO;
-                }
-                return false;
+                return bus_deny(out_reason, PICOFW_BUS_DENY_LETHAL_MMIO);
             }
             if (addr_count >= (sizeof(addrs) / sizeof(addrs[0]))) {
-                if (out_reason != NULL) {
-                    *out_reason = PICOFW_BUS_DENY_PROTECTED_RO;
-                }
-                return false;
+                return bus_deny(out_reason, PICOFW_BUS_DENY_PROTECTED_RO);
             }
-            addrs[addr_count++] = addr;
+            addrs[addr_count] = addr;
+            spans[addr_count] = 4u;
+            ++addr_count;
+            expect_len_for_last_addr = is_dump_addr || has_write_intent;
+            pending_len_default = is_dump_addr ? addr_default_span : 4u;
+            pending_addr_takes_space_span = takes_space_span;
         }
+    }
+
+    if (expect_len_for_last_addr && (addr_count > 0u)) {
+        const uint32_t last_addr = addrs[addr_count - 1u];
+        const uint32_t conservative = (prev_delim_comma && (pending_len_default < 256u))
+                                            ? 256u
+                                            : pending_len_default;
+        if (picofw_bus_is_lethal_mmio_range(last_addr, (size_t)conservative)) {
+            return bus_deny(out_reason, PICOFW_BUS_DENY_LETHAL_MMIO);
+        }
+        if (conservative > spans[addr_count - 1u]) {
+            spans[addr_count - 1u] = conservative;
+        }
+    }
+
+    if (saw_u_verb && saw_u_unlock_tok && !picofw_flash_is_upper_nor_unlocked()) {
+        return bus_deny(out_reason, PICOFW_BUS_DENY_UPPER_LOCKED);
     }
 
     if (has_write_intent) {
@@ -337,133 +374,12 @@ bool picofw_bus_check_uart_tx_payload(
         const bool upper_ok = picofw_flash_is_upper_nor_unlocked();
         for (size_t i = 0u; i < addr_count; ++i) {
             const picofw_bus_deny_t deny = picofw_bus_check_access(
-                sess, flash_bytes, addrs[i], 4u, true, false, upper_ok
+                sess, flash_bytes, addrs[i], (size_t)spans[i], true, has_erase_intent, upper_ok
             );
             if (deny != PICOFW_BUS_ALLOW) {
-                if (out_reason != NULL) {
-                    *out_reason = deny;
-                }
-                return false;
+                return bus_deny(out_reason, deny);
             }
         }
     }
     return true;
-}
-
-void picofw_bridge_tx_filter_init(picofw_bridge_tx_filter_t *f) {
-    if (f != NULL) {
-        memset(f, 0, sizeof(*f));
-    }
-}
-
-picofw_bridge_filter_action_t picofw_bridge_tx_filter_feed(
-    picofw_bridge_tx_filter_t *f,
-    uint8_t b,
-    uint8_t *out_buf,
-    size_t out_cap,
-    size_t *out_len,
-    picofw_bus_deny_t *out_reason
-) {
-    if (out_len != NULL) {
-        *out_len = 0u;
-    }
-    if (out_reason != NULL) {
-        *out_reason = PICOFW_BUS_ALLOW;
-    }
-    if ((f == NULL) || (out_buf == NULL) || (out_len == NULL) || (out_cap == 0u)) {
-        return PICOFW_BRIDGE_ACT_BLOCKED;
-    }
-
-    if (f->in_rsp || (b == (uint8_t)'$')) {
-        if (!f->in_rsp) {
-            f->in_rsp = true;
-            f->rsp_len = 0u;
-            f->rsp_hash_tail = 0u;
-            f->rsp_overflow = false;
-        }
-        if (f->rsp_len < sizeof(f->rsp_buf)) {
-            f->rsp_buf[f->rsp_len++] = b;
-        } else {
-            f->rsp_overflow = true;
-        }
-        if (b == (uint8_t)'#') {
-            f->rsp_hash_tail = 2u;
-        } else if (f->rsp_hash_tail > 0u) {
-            --f->rsp_hash_tail;
-        }
-
-        const bool rsp_done = (b == (uint8_t)'\r') || (b == (uint8_t)'\n') ||
-                              ((f->rsp_len > 3u) &&
-                               !f->rsp_overflow &&
-                               (f->rsp_buf[f->rsp_len - 3u] == (uint8_t)'#') &&
-                               (f->rsp_hash_tail == 0u));
-        if (!rsp_done) {
-            return PICOFW_BRIDGE_ACT_HOLD;
-        }
-        const bool ovf = f->rsp_overflow || (f->rsp_len > out_cap);
-        const size_t flen = f->rsp_len;
-        f->in_rsp = false;
-        f->rsp_len = 0u;
-        f->rsp_hash_tail = 0u;
-        f->rsp_overflow = false;
-        if (ovf) {
-            if (out_reason != NULL) {
-                *out_reason = PICOFW_BUS_DENY_PROTECTED_RO;
-            }
-            return PICOFW_BRIDGE_ACT_BLOCKED;
-        }
-        if (picofw_bus_check_uart_tx_payload(f->rsp_buf, flen, true, out_reason)) {
-            memcpy(out_buf, f->rsp_buf, flen);
-            *out_len = flen;
-            return PICOFW_BRIDGE_ACT_FORWARD;
-        }
-        return PICOFW_BRIDGE_ACT_BLOCKED;
-    }
-
-    if ((f->line_len == 0u) && !f->line_overflow &&
-        ((b == (uint8_t)'+') || (b == (uint8_t)'-') || (b == 0x03u))) {
-        out_buf[0] = b;
-        *out_len = 1u;
-        return PICOFW_BRIDGE_ACT_PASS_CTL;
-    }
-
-    if ((b == (uint8_t)'\r') || (b == (uint8_t)'\n')) {
-        const size_t llen = f->line_len;
-        const bool ovf = f->line_overflow || ((llen + 1u) > out_cap);
-        f->line_len = 0u;
-        f->line_overflow = false;
-        if (ovf) {
-            if (out_reason != NULL) {
-                *out_reason = PICOFW_BUS_DENY_PROTECTED_RO;
-            }
-            return PICOFW_BRIDGE_ACT_BLOCKED;
-        }
-        if (!picofw_bus_check_uart_tx_payload(f->line_buf, llen, true, out_reason)) {
-            return PICOFW_BRIDGE_ACT_BLOCKED;
-        }
-        if (llen > 0u) {
-            memcpy(out_buf, f->line_buf, llen);
-        }
-        out_buf[llen] = b;
-        *out_len = llen + 1u;
-        return PICOFW_BRIDGE_ACT_FORWARD;
-    }
-
-    if ((b == 0x08u) || (b == 0x7Fu)) {
-        if ((f->line_len > 0u) && !f->line_overflow) {
-            --f->line_len;
-        }
-        return PICOFW_BRIDGE_ACT_HOLD;
-    }
-    if (b == 0x15u) {
-        f->line_len = 0u;
-        f->line_overflow = false;
-        return PICOFW_BRIDGE_ACT_HOLD;
-    }
-    if (f->line_len < (sizeof(f->line_buf) - 1u)) {
-        f->line_buf[f->line_len++] = b;
-    } else {
-        f->line_overflow = true;
-    }
-    return PICOFW_BRIDGE_ACT_HOLD;
 }

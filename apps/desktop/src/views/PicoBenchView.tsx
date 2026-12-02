@@ -1,10 +1,12 @@
 import React from 'react';
+import { PICO_BENCH_SPLIT_INITIAL_PCT } from '@/constants';
 import { useWorkbenchMode } from '@/context/WorkbenchModeContext';
 import { useTranslation } from '@/i18n/useTranslation';
 import type { ViewKey } from '@/models';
 import { usePicoBgoDavisViewModel } from '@/viewmodels/pipelines';
 import { usePicoBenchViewModel } from '@/viewmodels/usePicoBenchViewModel';
 import { useSc0Bridge } from '@/viewmodels/useSc0Bridge';
+import { useSplitterPersistence } from '@/viewmodels/useSplitterPersistence';
 import {
   PicoBenchTopBar,
   PicoBenchMetrics,
@@ -91,6 +93,10 @@ export const PicoBenchView: React.FC<{ onNavigate?: (view: ViewKey) => void }> =
   });
 
   const { bgo, davis } = usePicoBgoDavisViewModel(selectedPort, () => onNavigate?.('hdd'));
+  const benchSplit = useSplitterPersistence(
+    'panadiga.split.picobench',
+    PICO_BENCH_SPLIT_INITIAL_PCT,
+  );
 
   if (isSsotLoading && !ssot) {
     return <PicoBenchSsotLoading />;
@@ -221,6 +227,8 @@ export const PicoBenchView: React.FC<{ onNavigate?: (view: ViewKey) => void }> =
           ssot={ssot}
           currentMode={deviceStatus?.breakin_mode ?? 2}
           onSelectMode={changeBreakinMode}
+          initialLeftPercent={benchSplit.initialLeftPercent}
+          onLeftPercentChange={benchSplit.onLeftPercentChange}
           logs={logs}
           clearLogs={clearLogs}
           logContainerRef={logContainerRef}

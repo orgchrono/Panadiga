@@ -9,6 +9,8 @@ import {
   FLASH_4MB_BYTES,
   HEX32_PAD_WIDTH,
   SPANSION_MICROSECTOR_COUNT,
+  SPANSION_NVRAM_END_HEX,
+  SPANSION_NVRAM_START_HEX,
 } from '@/constants';
 import type { TranslationKey } from '@/i18n/translations';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -171,8 +173,8 @@ export const NvramActionsCard: React.FC<NvramActionsCardProps> = ({
   const { t } = useTranslation();
   const flashBytes = report?.total_flash_bytes ?? 0;
 
-  const startHex = report ? formatAddressHex(report.nvram_offset_start) : '0x007F0000';
-  const endHex = report ? formatAddressHex(report.nvram_offset_end - 1) : '0x007FFFFF';
+  const startHex = report ? formatAddressHex(report.nvram_offset_start) : SPANSION_NVRAM_START_HEX;
+  const endHex = report ? formatAddressHex(report.nvram_offset_end - 1) : SPANSION_NVRAM_END_HEX;
   const flashName = t(resolveFlashChipKey(flashBytes));
 
   return (

@@ -4,7 +4,6 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { PICO_DEFAULT_FALLBACK_PORT } from '@/constants';
 import { useToast } from '@/context/ToastContext';
 import { useWorkbenchMode } from '@/context/WorkbenchModeContext';
 import { translate } from '@/i18n/useTranslation';
@@ -108,7 +107,7 @@ export function useExpressViewModel(onOpenEngineeringView: (view: ViewKey) => vo
   // Mission 2: U99 Quick Rescue via Pico PANAMON1
   const [picoPorts, setPicoPorts] = useState<readonly string[]>([]);
   const [picoPortsLoading, setPicoPortsLoading] = useState(false);
-  const [picoPortInput, setPicoPortInput] = useState(PICO_DEFAULT_FALLBACK_PORT);
+  const [picoPortInput, setPicoPortInput] = useState('');
   const [u99Cleaning, setU99Cleaning] = useState(false);
   const [u99Progress, setU99Progress] = useState<NvramCleanProgressEvent | null>(null);
   const [u99Error, setU99Error] = useState<string | null>(null);
@@ -143,7 +142,7 @@ export function useExpressViewModel(onOpenEngineeringView: (view: ViewKey) => vo
     const ports = await fetchExpressPicoPorts();
     if (ports) {
       setPicoPorts(ports);
-      if (ports.length > 0 && (!picoPortInput || picoPortInput === PICO_DEFAULT_FALLBACK_PORT)) {
+      if (ports.length > 0 && !picoPortInput) {
         setPicoPortInput(ports[0]);
       }
     }
@@ -178,7 +177,7 @@ export function useExpressViewModel(onOpenEngineeringView: (view: ViewKey) => vo
     }
     setSdFlashing(true);
     setSdProgress(null);
-    await executeMissionWithGuard(setSdError, 'errors.unbrick.sdFlashTag', showToast, () =>
+    await executeMissionWithGuard(setSdError, 'express.sdMission.toastTitle', showToast, () =>
       runSdFlashMission({
         sdTargetMode,
         selectedSdDrive,

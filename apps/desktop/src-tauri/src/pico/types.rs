@@ -51,6 +51,8 @@ pub struct PicoStatusResponse {
     pub target_powered: bool,
     pub firmware_banner: String,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssot_contract_hash: Option<String>,
     #[serde(flatten)]
     pub rail: PicoRailHealthFields,
     #[serde(flatten)]
@@ -102,6 +104,8 @@ pub struct PicoDeviceStatusDto {
     pub core_state: String,
     pub bus_freq_hz: u32,
     pub firmware_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssot_contract_hash: Option<String>,
     pub chip_id: String,
     pub total_probes: u32,
     pub hits_detected: u32,

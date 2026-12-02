@@ -50,8 +50,9 @@ export const HddStorageView: React.FC<{ onNavigate?: (view: ViewKey) => void }> 
   const safeFlashVm = useHddSafeFlashViewModel();
   const hddInspectorDrives = useStorageDrives('hard_disk', true);
   const { isAdvanced, setMode } = useWorkbenchMode();
-  const [inputPath, setInputPath] = useState(imagePath || '');
+  const [draftInputPath, setDraftInputPath] = useState<string | null>(null);
   const [showPathInput, setShowPathInput] = useState(false);
+  const inputPath = draftInputPath ?? imagePath;
 
   const effectiveActiveTab =
     !isAdvanced && (activeTab === 'meihdfs' || activeTab === 'journal' || activeTab === 'density')
@@ -60,14 +61,15 @@ export const HddStorageView: React.FC<{ onNavigate?: (view: ViewKey) => void }> 
 
   const handleOpenPath = () => {
     if (inputPath.trim()) {
-      refresh(inputPath.trim());
+      void refresh(inputPath.trim());
+      setDraftInputPath(null);
       setShowPathInput(false);
     }
   };
 
   const handleSelectImagePath = (resolved: string) => {
-    setInputPath(resolved);
-    refresh(resolved);
+    setDraftInputPath(null);
+    void refresh(resolved);
     setShowPathInput(false);
   };
 
@@ -85,7 +87,7 @@ export const HddStorageView: React.FC<{ onNavigate?: (view: ViewKey) => void }> 
       <HddNavigationBar
         showPathInput={showPathInput}
         inputPath={inputPath}
-        onInputPathChange={setInputPath}
+        onInputPathChange={setDraftInputPath}
         onOpenPath={handleOpenPath}
         onSelectImagePath={handleSelectImagePath}
         drives={hddInspectorDrives.filteredDrives}
@@ -122,7 +124,7 @@ export const HddStorageView: React.FC<{ onNavigate?: (view: ViewKey) => void }> 
               type="text"
               placeholder={t('hdd.fallback.placeholder')}
               value={inputPath}
-              onChange={(e) => setInputPath(e.target.value)}
+              onChange={(e) => setDraftInputPath(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleOpenPath()}
               className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-mono"
             />

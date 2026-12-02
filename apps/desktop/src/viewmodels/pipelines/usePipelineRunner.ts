@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useReducer } from 'react';
 import { logger } from '@/utils/logger';
+import { nextUniqueId } from '@/utils/idGenerator';
+import { registerAsyncSubscriptions } from '@/utils/subscription';
 import type { PipelineProgressState } from '@/models';
 
 const MAX_RETAINED_PIPELINE_LOGS = 50;
-const RADIX_BASE36 = 36;
-const ENTROPY_SLICE_START = 2;
 
 export interface PipelineRunnerState<TData> {
   readonly runToken: string | null;
@@ -93,10 +93,6 @@ export interface UsePipelineRunnerConfig<TArgs, TData> {
   readonly formatSuccess?: (data: TData) => string;
 }
 
-function createRunToken(): string {
-  return `${Date.now().toString(RADIX_BASE36)}-${Math.random().toString(RADIX_BASE36).slice(ENTROPY_SLICE_START)}`;
-}
-
 export function usePipelineRunner<TArgs, TData>({
   executeFn,
   subscribeProgress,
@@ -116,20 +112,23 @@ export function usePipelineRunner<TArgs, TData>({
   useEffect(() => {
     if (!subscribeProgress) return undefined;
     const controller = new AbortController();
-    const unsubPromise = subscribeProgress((progress, logLine) => {
-      if (!controller.signal.aborted) {
-        reportProgress(progress, logLine);
-      }
-    });
+    const dispose = registerAsyncSubscriptions([
+      () =>
+        subscribeProgress((progress, logLine) => {
+          if (!controller.signal.aborted) {
+            reportProgress(progress, logLine);
+          }
+        }),
+    ]);
     return () => {
       controller.abort();
-      void unsubPromise.then(unlisten => unlisten());
+      dispose();
     };
   }, [reportProgress, subscribeProgress]);
 
   const execute = useCallback(
     async (args: TArgs): Promise<TData | null> => {
-      const runToken = createRunToken();
+      const runToken = nextUniqueId('run');
       if (validateFn) {
         const validationError = validateFn(args);
         if (validationError) {

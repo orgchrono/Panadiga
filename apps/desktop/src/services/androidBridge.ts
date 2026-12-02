@@ -3,9 +3,10 @@
  * Wraps `window.__PANADIGA_ANDROID_BRIDGE__` via `resolveAndroidNativeBridge()` + strict guards.
  */
 
-import { translate } from '@/i18n/useTranslation';
+import { translate, type TranslationKey } from '@/i18n/useTranslation';
 import { isRecord, safeParseJson } from '@/utils/typeGuards';
 import { resolveAndroidNativeBridge } from './hostBridge';
+import { guardPicoClientCommand } from './picoClientGuard';
 
 const DEFAULT_USB_TIMEOUT_MS = 3000;
 const DEFAULT_BLE_CONNECT_TIMEOUT_MS = 10000;
@@ -36,6 +37,19 @@ export interface AndroidBridgeConnectResult {
 export interface AndroidBridgeCommandResult {
   ok: boolean;
   output: string;
+}
+
+interface AndroidNativeNonceResponse {
+  ok: boolean;
+  nonceId?: string;
+}
+
+function isAndroidNativeNonceResponse(value: unknown): value is AndroidNativeNonceResponse {
+  return (
+    isRecord(value) &&
+    typeof value.ok === 'boolean' &&
+    (value.nonceId === undefined || typeof value.nonceId === 'string')
+  );
 }
 
 function isAndroidBridgeCapabilities(value: unknown): value is AndroidBridgeCapabilities {
@@ -108,18 +122,58 @@ export function connectAndroidUsbOtg(deviceName = ''): AndroidBridgeConnectResul
   });
 }
 
+function dispatchGuardedAndroidCommand(
+  command: string,
+  unavailableKey: TranslationKey,
+  invalidJsonKey: TranslationKey,
+  invoke: (bridge: NonNullable<ReturnType<typeof resolveAndroidNativeBridge>>, guardedCommand: string) => string,
+): AndroidBridgeCommandResult {
+  const guarded = guardPicoClientCommand(command);
+  if (!guarded.ok) {
+    return { ok: false, output: guarded.errorMessage };
+  }
+  const bridge = resolveAndroidNativeBridge();
+  if (!bridge) {
+    return { ok: false, output: translate(unavailableKey) };
+  }
+  return safeParseJson(invoke(bridge, guarded.command), isAndroidBridgeCommandResult, {
+    ok: false,
+    output: translate(invalidJsonKey),
+  });
+}
+
+export function requestAndroidNativeNonce(
+  opKind: string,
+  target: string,
+  domain: string,
+  payload: string,
+): string | undefined {
+  const bridge = resolveAndroidNativeBridge();
+  if (!bridge?.issueOperationNonce) {
+    return undefined;
+  }
+  const parsed = safeParseJson(
+    bridge.issueOperationNonce(opKind, target, domain, payload),
+    isAndroidNativeNonceResponse,
+    { ok: false },
+  );
+  return parsed.ok && parsed.nonceId ? parsed.nonceId : undefined;
+}
+
 export function sendAndroidUsbOtgCommand(
   command: string,
   timeoutMs = DEFAULT_USB_TIMEOUT_MS,
+  nonceId?: string,
 ): AndroidBridgeCommandResult {
-  const bridge = resolveAndroidNativeBridge();
-  if (!bridge) {
-    return { ok: false, output: translate('errors.androidBridge.usbOtgUnavailable') };
-  }
-  return safeParseJson(bridge.sendUsbOtgCommand(command, timeoutMs), isAndroidBridgeCommandResult, {
-    ok: false,
-    output: translate('errors.androidBridge.usbOtgInvalidCmdJson'),
-  });
+  return dispatchGuardedAndroidCommand(
+    command,
+    'errors.androidBridge.usbOtgUnavailable',
+    'errors.androidBridge.usbOtgInvalidCmdJson',
+    (bridge, guardedCmd) =>
+      nonceId && bridge.sendUsbOtgCommandAuthorized
+        ? bridge.sendUsbOtgCommandAuthorized(guardedCmd, timeoutMs, nonceId)
+        : bridge.sendUsbOtgCommand(guardedCmd, timeoutMs),
+  );
 }
 
 export function disconnectAndroidUsbOtg(): void {
@@ -142,15 +196,17 @@ export function connectAndroidBleNus(
 export function sendAndroidBleCommand(
   command: string,
   timeoutMs = DEFAULT_BLE_CMD_TIMEOUT_MS,
+  nonceId?: string,
 ): AndroidBridgeCommandResult {
-  const bridge = resolveAndroidNativeBridge();
-  if (!bridge) {
-    return { ok: false, output: translate('errors.androidBridge.bleUnavailable') };
-  }
-  return safeParseJson(bridge.sendBleCommand(command, timeoutMs), isAndroidBridgeCommandResult, {
-    ok: false,
-    output: translate('errors.androidBridge.bleInvalidCmdJson'),
-  });
+  return dispatchGuardedAndroidCommand(
+    command,
+    'errors.androidBridge.bleUnavailable',
+    'errors.androidBridge.bleInvalidCmdJson',
+    (bridge, guardedCmd) =>
+      nonceId && bridge.sendBleCommandAuthorized
+        ? bridge.sendBleCommandAuthorized(guardedCmd, timeoutMs, nonceId)
+        : bridge.sendBleCommand(guardedCmd, timeoutMs),
+  );
 }
 
 export function disconnectAndroidBleNus(): void {

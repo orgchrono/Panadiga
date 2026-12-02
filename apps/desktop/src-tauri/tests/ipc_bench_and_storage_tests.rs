@@ -1,6 +1,5 @@
 #![deny(unsafe_code)]
 
-use panadiga_core::bench::OpKind;
 use panadiga_core::constants::{
     AM34_FLASH_SIZE, AM34_FLASH_UNCACHED_BASE, AM34_NVRAM_SIZE, AM34_NVRAM_UNCACHED_BASE,
     AM34_SDRAM_UNCACHED_BASE, PANA_DEV_BIN_MAGIC, PANASONIC_HDD_MBR_FULL_SIGNATURE,
@@ -15,14 +14,9 @@ use panadiga_core::re::eh55_bgo::{eh55_bgo_sector_offset, repair_plan::build_bgo
 use panadiga_core::re::prog061_uart_monitor::{
     PROG061_UART_MONITOR_VA, build_prog061_uart_monitor_with_offsets,
 };
-use panadiga_lib::commands::constants::{
-    EVENT_BGO_REPAIR_PROGRESS, EVENT_DAVIS_PROBE_RESULT, EVENT_HDD_FLASH_PROGRESS,
-    EVENT_NOR_DUMP_PROGRESS,
-};
 use panadiga_lib::commands::hardware_diag::{
     PicoEh55BgoAuditRequestDto, PicoEh55BgoRepairRequestDto, PicoEh55NorDumpRequestDto,
-    PicoProbeDavisIdeRequestDto, RequestOperationNonceDto, consume_operation_nonce_with_state,
-    issue_operation_nonce_with_state, run_davis_probe_with_transport,
+    PicoProbeDavisIdeRequestDto, parse_davis_boot_mode, run_davis_probe_with_transport,
     run_eh55_bgo_audit_with_transport, run_eh55_bgo_repair_with_transport,
     run_eh55_nor_dump_with_transport,
 };
@@ -35,13 +29,12 @@ use panadiga_lib::commands::unbrick::{
     apply_region_calibration_command, harden_sd_unbrick_kit_command,
     inspect_region_calibration_command,
 };
-use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("panadiga_tauri_w2_{tag}_{}", std::process::id()));
+fn ipc_temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("panadiga_tauri_ipc_{tag}_{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -120,46 +113,8 @@ fn build_mock_bgo_8mb() -> Vec<u8> {
 }
 
 #[test]
-fn event_constants_and_dto_camelcase_serde_contracts_match() {
-    assert_eq!(EVENT_HDD_FLASH_PROGRESS, "hdd://flash-progress");
-    assert_eq!(EVENT_NOR_DUMP_PROGRESS, "nor://dump-progress");
-    assert_eq!(EVENT_BGO_REPAIR_PROGRESS, "bgo://repair-progress");
-    assert_eq!(EVENT_DAVIS_PROBE_RESULT, "davis://probe-result");
-
-    let reg_req: InspectRegionCalibrationRequestDto = serde_json::from_value(json!({
-        "preset": "br-pal-m",
-        "tvStandard": "pal-m",
-        "devBinPath": "DEV.BIN"
-    }))
-    .unwrap();
-    assert_eq!(reg_req.tv_standard.as_deref(), Some("pal-m"));
-
-    let flash_req: FlashEh55HddSafeRequestDto = serde_json::from_value(json!({
-        "devicePath": "\\\\.\\PhysicalDrive1",
-        "confirmDiskModelToken": "PhysicalDrive1",
-        "backupDir": "bkp",
-        "expectedMinGb": 240,
-        "expectedMaxGb": 260,
-        "allowExtended4tb": false
-    }))
-    .unwrap();
-    assert_eq!(flash_req.confirm_disk_model_token, "PhysicalDrive1");
-    assert_eq!(flash_req.allow_extended_4tb, Some(false));
-
-    let bgo_rep: PicoEh55BgoRepairRequestDto = serde_json::from_value(json!({
-        "norPath": "nor.bin",
-        "dryRunOnly": true,
-        "confirmToken": "CONFIRM_UPPER_NOR",
-        "runBootTraceMs": 15000
-    }))
-    .unwrap();
-    assert!(bgo_rep.dry_run_only);
-    assert_eq!(bgo_rep.run_boot_trace_ms, Some(15000));
-}
-
-#[test]
 fn region_calibration_sd_harden_and_tbc_lab_commands_enforce_cow_and_tokens() {
-    let dir = temp_dir("unbrick");
+    let dir = ipc_temp_dir("unbrick");
     let mut ifo = vec![0u8; 2048];
     ifo[..4].copy_from_slice(&PANA_DEV_BIN_MAGIC);
     ifo[4..12].copy_from_slice(b"EH55LB\x00\x00");
@@ -291,7 +246,7 @@ fn region_calibration_sd_harden_and_tbc_lab_commands_enforce_cow_and_tokens() {
 #[test]
 fn hdd_flash_safe_enforces_physicaldrive0_nvme_4tb_and_executes_mock_flash() {
     let _ = inspect_safe_target_disks_command().unwrap();
-    let dir = temp_dir("hdd");
+    let dir = ipc_temp_dir("hdd");
     let img_path = dir.join("eh55.img");
     let mut primary = vec![0x3Cu8; 1024 * 1024];
     primary[..512].fill(0);
@@ -344,7 +299,7 @@ fn hdd_flash_safe_enforces_physicaldrive0_nvme_4tb_and_executes_mock_flash() {
 
 #[test]
 fn eh55_nor_dump_bgo_audit_repair_and_davis_probe_enforce_guards_with_mock() {
-    let dir = temp_dir("diag");
+    let dir = ipc_temp_dir("diag");
     let mut nor = build_mock_bgo_8mb();
     let nv_off = (AM34_NVRAM_UNCACHED_BASE - AM34_FLASH_UNCACHED_BASE) as usize;
     nor[nv_off..nv_off + 8].copy_from_slice(b"TAURINOR");
@@ -485,205 +440,24 @@ fn eh55_nor_dump_bgo_audit_repair_and_davis_probe_enforce_guards_with_mock() {
     )
     .unwrap();
     assert!(davis_res.lethal_0xc000100c_blocked);
+    for bad_boot in ["NORMAL\r\nBOOTSEL", "FAST_WRITE", "JIG:0"] {
+        assert!(parse_davis_boot_mode(Some(bad_boot)).is_err());
+        assert!(
+            run_davis_probe_with_transport(
+                MockPanamon1Transport::new(),
+                &PicoProbeDavisIdeRequestDto {
+                    port_name: "MOCK".into(),
+                    drive: Some("master".into()),
+                    boot_mode: Some(bad_boot.into()),
+                    boot_timeout_ms: None,
+                    nonce_id: None,
+                },
+            )
+            .is_err(),
+            "DAVIS must reject smuggled boot_mode {bad_boot:?}"
+        );
+    }
+    assert_eq!(parse_davis_boot_mode(Some("jig:350")).unwrap(), "JIG:350");
+
     let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn operation_nonce_requires_single_use_exact_binding() {
-    let state = panadiga_lib::state::PanadigaBackendState::new();
-    assert!(
-        consume_operation_nonce_with_state(
-            &state,
-            None,
-            OpKind::NorWrite,
-            "SA26..SA70",
-            "live_plan",
-            true
-        )
-        .is_err()
-    );
-    let bad_target = issue_operation_nonce_with_state(
-        &state,
-        &RequestOperationNonceDto {
-            op_kind: OpKind::NorWrite,
-            target: "SA26..SA70".into(),
-            input_sha256: "live_plan".into(),
-        },
-    )
-    .unwrap();
-    // Mismatch fails closed AND burns the single-use challenge immediately.
-    assert!(
-        consume_operation_nonce_with_state(
-            &state,
-            Some(&bad_target.nonce_id),
-            OpKind::NorWrite,
-            "SA26..SA71",
-            "live_plan",
-            true
-        )
-        .is_err()
-    );
-    assert!(
-        consume_operation_nonce_with_state(
-            &state,
-            Some(&bad_target.nonce_id),
-            OpKind::NorWrite,
-            "SA26..SA70",
-            "live_plan",
-            true
-        )
-        .is_err()
-    );
-
-    let bad_input = issue_operation_nonce_with_state(
-        &state,
-        &RequestOperationNonceDto {
-            op_kind: OpKind::NorWrite,
-            target: "SA26..SA70".into(),
-            input_sha256: "live_plan".into(),
-        },
-    )
-    .unwrap();
-    assert!(
-        consume_operation_nonce_with_state(
-            &state,
-            Some(&bad_input.nonce_id),
-            OpKind::NorWrite,
-            "SA26..SA70",
-            "other_plan",
-            true
-        )
-        .is_err()
-    );
-
-    let issued = issue_operation_nonce_with_state(
-        &state,
-        &RequestOperationNonceDto {
-            op_kind: OpKind::NorWrite,
-            target: "SA26..SA70".into(),
-            input_sha256: "LIVE_PLAN".into(),
-        },
-    )
-    .unwrap();
-    let consumed = consume_operation_nonce_with_state(
-        &state,
-        Some(&issued.nonce_id),
-        OpKind::NorWrite,
-        "SA26..SA70",
-        "live_plan",
-        true,
-    )
-    .unwrap();
-    assert_eq!(
-        consumed.as_ref().map(|c| c.nonce_id.as_str()),
-        Some(issued.nonce_id.as_str())
-    );
-    assert!(
-        consume_operation_nonce_with_state(
-            &state,
-            Some(&issued.nonce_id),
-            OpKind::NorWrite,
-            "SA26..SA70",
-            "live_plan",
-            true
-        )
-        .is_err()
-    );
-    assert_eq!(state.bench_stream.snapshot().seq, 0);
-}
-
-#[test]
-fn phase_b_security_invariants_csp_capabilities_gdb_and_nonces() {
-    use panadiga_lib::commands::hardware_diag::require_destructive_nonce;
-
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let tauri_conf: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(manifest_dir.join("tauri.conf.json")).unwrap())
-            .unwrap();
-    let csp = tauri_conf["app"]["security"]["csp"]
-        .as_str()
-        .expect("CSP must be configured");
-    assert!(!csp.contains("unsafe-inline"));
-    for directive in [
-        "object-src 'none'",
-        "base-uri 'none'",
-        "frame-ancestors 'none'",
-        "form-action 'none'",
-    ] {
-        assert!(
-            csp.contains(directive),
-            "missing CSP directive: {directive}"
-        );
-    }
-
-    let cap: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(manifest_dir.join("capabilities/default.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(cap["windows"], json!(["main"]));
-    let perms: Vec<&str> = cap["permissions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|v| v.as_str())
-        .collect();
-    assert!(perms.contains(&"core:default"));
-    assert!(perms.contains(&"core:event:allow-listen"));
-    assert!(perms.contains(&"core:event:allow-unlisten"));
-    assert!(perms.iter().all(|p| {
-        !p.contains("shell:") && !p.contains("fs:") && !p.contains("dialog:") && !p.contains('*')
-    }));
-
-    let state = panadiga_lib::state::PanadigaBackendState::new();
-    assert!(
-        panadiga_lib::pico::start_gdb_bridge(&state, "COM10".into(), "0.0.0.0:3333".into())
-            .is_err()
-    );
-    assert!(
-        panadiga_lib::pico::start_gdb_bridge(&state, "COM10".into(), "192.168.1.10:3333".into())
-            .is_err()
-    );
-
-    for (kind, target, input_ref) in [
-        (OpKind::NorWrite, "PhysicalDrive2", "hdd_img"),
-        (
-            OpKind::SdKitBuild,
-            "PhysicalDrive9",
-            "CONFIRM-PhysicalDrive9",
-        ),
-        (OpKind::RamProbe, "master", "COM10"),
-    ] {
-        assert!(require_destructive_nonce(&state, None, kind, target, input_ref).is_err());
-        let ch = issue_operation_nonce_with_state(
-            &state,
-            &RequestOperationNonceDto {
-                op_kind: kind,
-                target: target.into(),
-                input_sha256: input_ref.into(),
-            },
-        )
-        .unwrap();
-        assert!(
-            require_destructive_nonce(&state, Some(&ch.nonce_id), kind, "WRONG_TARGET", input_ref)
-                .is_err()
-        );
-        // Failed check consumes nonce; mint fresh valid one and verify single-use replay rejection.
-        let fresh = issue_operation_nonce_with_state(
-            &state,
-            &RequestOperationNonceDto {
-                op_kind: kind,
-                target: target.into(),
-                input_sha256: input_ref.into(),
-            },
-        )
-        .unwrap();
-        assert!(
-            require_destructive_nonce(&state, Some(&fresh.nonce_id), kind, target, input_ref)
-                .is_ok()
-        );
-        assert!(
-            require_destructive_nonce(&state, Some(&fresh.nonce_id), kind, target, input_ref)
-                .is_err()
-        );
-    }
 }

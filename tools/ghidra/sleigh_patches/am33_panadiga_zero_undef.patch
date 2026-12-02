@@ -14,7 +14,7 @@
  :SUB SIMM32, Dn0 	is op8=0xFC; op4=0xc & op2m=1 & Dn0; SIMM32 	{ update_sub(Dn0, SIMM32); }
  :SUB SIMM32, An0 	is op8=0xFC; op4=0xd & op2m=1 & An0; SIMM32 	{ update_sub(An0, SIMM32); }
 -:SUBC Dm1, Dn0 		is op8=0xF1; op4=0x8 & Dm1 & Dn0 				{ update_add(Dn0, Dm1 - zext($(CF))); }
-+:SUBC Dm1, Dn0 		is op8=0xF1; op4=0x8 & Dm1 & Dn0 				{ update_sub(Dn0, Dm1 + zext($(CF))); }
++:SUBC Dm1, Dn0 		is op8=0xF1; op4=0x8 & Dm1 & Dn0 				{ local s:4 = Dm1; local cf5:5 = zext($(CF)); local rhs:5 = zext(s) + cf5; local lhs:5 = zext(Dn0); local res:4 = Dn0 - s - zext($(CF)); $(VF) = (((Dn0 ^ s) & (Dn0 ^ res)) >> 31) != 0; $(CF) = lhs < rhs; Dn0 = res; update_ZN_S32(Dn0); }
  
  
 @@ -501,5 +501,5 @@
@@ -106,11 +106,11 @@
 -
 -
 -:SUB Rm2, Rn0, Rd2 		is op8=0xfb; op8=0x9c; Rm2 & Rn0; Rd2 & op4l=0  		{ local val:4 = Rm2; update_sub(val, Rn0); Rd2 = val; }
-+:ADDC Rm2, Rn0, Rd2 	is op8=0xfb; op8=0x8c; Rm2 & Rn0; Rd2 & op4l=0  		{ local val:4 = Rn0; update_add(val, Rm2 + zext($(CF))); Rd2 = val; }
-+:ADDC Rm2, Rn0 			is op8=0xf9; op8=0x88; Rm2 & Rn0				  		{ update_add(Rn0, Rm2 + zext($(CF))); }
-+:ADDC SIMM8, Rn0 		is op8=0xfb; op8=0x88; Rn2 & Rn0 & op4=op4l; SIMM8		{ update_add(Rn0, sext(SIMM8) + zext($(CF))); }
-+:ADDC SIMM24, Rn0 		is op8=0xfd; op8=0x88; Rn2 & Rn0 & op4=op4l; SIMM24		{ update_add(Rn0, sext(SIMM24) + zext($(CF))); }
-+:ADDC SIMM32, Rn0 		is op8=0xfe; op8=0x88; Rn2 & Rn0 & op4=op4l; SIMM32		{ update_add(Rn0, SIMM32 + zext($(CF))); }
++:ADDC Rm2, Rn0, Rd2 	is op8=0xfb; op8=0x8c; Rm2 & Rn0; Rd2 & op4l=0  		{ local a:4 = Rn0; local s:4 = Rm2; local cf5:5 = zext($(CF)); local sum:5 = zext(a) + zext(s) + cf5; local res:4 = sum:4; $(VF) = ((~(a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = (sum >> 32) != 0; Rd2 = res; update_ZN_S32(Rd2); }
++:ADDC Rm2, Rn0 			is op8=0xf9; op8=0x88; Rm2 & Rn0				  		{ local a:4 = Rn0; local s:4 = Rm2; local cf5:5 = zext($(CF)); local sum:5 = zext(a) + zext(s) + cf5; local res:4 = sum:4; $(VF) = ((~(a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = (sum >> 32) != 0; Rn0 = res; update_ZN_S32(Rn0); }
++:ADDC SIMM8, Rn0 		is op8=0xfb; op8=0x88; Rn2 & Rn0 & op4=op4l; SIMM8		{ local a:4 = Rn0; local s:4 = sext(SIMM8); local cf5:5 = zext($(CF)); local sum:5 = zext(a) + zext(s) + cf5; local res:4 = sum:4; $(VF) = ((~(a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = (sum >> 32) != 0; Rn0 = res; update_ZN_S32(Rn0); }
++:ADDC SIMM24, Rn0 		is op8=0xfd; op8=0x88; Rn2 & Rn0 & op4=op4l; SIMM24		{ local a:4 = Rn0; local s:4 = sext(SIMM24); local cf5:5 = zext($(CF)); local sum:5 = zext(a) + zext(s) + cf5; local res:4 = sum:4; $(VF) = ((~(a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = (sum >> 32) != 0; Rn0 = res; update_ZN_S32(Rn0); }
++:ADDC SIMM32, Rn0 		is op8=0xfe; op8=0x88; Rn2 & Rn0 & op4=op4l; SIMM32		{ local a:4 = Rn0; local s:4 = SIMM32; local cf5:5 = zext($(CF)); local sum:5 = zext(a) + zext(s) + cf5; local res:4 = sum:4; $(VF) = ((~(a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = (sum >> 32) != 0; Rn0 = res; update_ZN_S32(Rn0); }
 +
 +
 +:SUB Rm2, Rn0, Rd2 		is op8=0xfb; op8=0x9c; Rm2 & Rn0; Rd2 & op4l=0  		{ local val:4 = Rn0; update_sub(val, Rm2); Rd2 = val; }
@@ -126,11 +126,11 @@
 +:SUB SIMM8, Rn0 		is op8=0xfb; op8=0x98; Rn2 & Rn0 & op4=op4l; SIMM8  	{ update_sub(Rn0, sext(SIMM8)); }
 +:SUB SIMM24, Rn0 		is op8=0xfd; op8=0x98; Rn2 & Rn0 & op4=op4l; SIMM24  	{ update_sub(Rn0, sext(SIMM24)); }
 +:SUB SIMM32, Rn0 		is op8=0xfe; op8=0x98; Rn2 & Rn0 & op4=op4l; SIMM32  	{ update_sub(Rn0, SIMM32); }
-+:SUBC Rm2, Rn0, Rd2 	is op8=0xfa; op8=0x8c; Rm2 & Rn0; Rd2 & op4l=0  		{ local val:4 = Rn0; update_sub(val, Rm2 + zext($(CF))); Rd2 = val; }
-+:SUBC Rm2, Rn0 			is op8=0xf9; op8=0xa8; Rm2 & Rn0				  		{ update_sub(Rn0, Rm2 + zext($(CF))); }
-+:SUBC SIMM8, Rn0 		is op8=0xfb; op8=0xa8; Rn2 & Rn0 & op4=op4l; SIMM8		{ update_sub(Rn0, sext(SIMM8) + zext($(CF))); }
-+:SUBC SIMM24, Rn0 		is op8=0xfd; op8=0xa8; Rn2 & Rn0 & op4=op4l; SIMM24		{ update_sub(Rn0, sext(SIMM24) + zext($(CF))); }
-+:SUBC SIMM32, Rn0 		is op8=0xfe; op8=0xa8; Rn2 & Rn0 & op4=op4l; SIMM32		{ update_sub(Rn0, SIMM32 + zext($(CF))); }
++:SUBC Rm2, Rn0, Rd2 	is op8=0xfb; op8=0xac; Rm2 & Rn0; Rd2 & op4l=0  		{ local a:4 = Rn0; local s:4 = Rm2; local cf5:5 = zext($(CF)); local rhs:5 = zext(s) + cf5; local lhs:5 = zext(a); local res:4 = a - s - zext($(CF)); $(VF) = (((a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = lhs < rhs; Rd2 = res; update_ZN_S32(Rd2); }
++:SUBC Rm2, Rn0 			is op8=0xf9; op8=0xa8; Rm2 & Rn0				  		{ local a:4 = Rn0; local s:4 = Rm2; local cf5:5 = zext($(CF)); local rhs:5 = zext(s) + cf5; local lhs:5 = zext(a); local res:4 = a - s - zext($(CF)); $(VF) = (((a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = lhs < rhs; Rn0 = res; update_ZN_S32(Rn0); }
++:SUBC SIMM8, Rn0 		is op8=0xfb; op8=0xa8; Rn2 & Rn0 & op4=op4l; SIMM8		{ local a:4 = Rn0; local s:4 = sext(SIMM8); local cf5:5 = zext($(CF)); local rhs:5 = zext(s) + cf5; local lhs:5 = zext(a); local res:4 = a - s - zext($(CF)); $(VF) = (((a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = lhs < rhs; Rn0 = res; update_ZN_S32(Rn0); }
++:SUBC SIMM24, Rn0 		is op8=0xfd; op8=0xa8; Rn2 & Rn0 & op4=op4l; SIMM24		{ local a:4 = Rn0; local s:4 = sext(SIMM24); local cf5:5 = zext($(CF)); local rhs:5 = zext(s) + cf5; local lhs:5 = zext(a); local res:4 = a - s - zext($(CF)); $(VF) = (((a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = lhs < rhs; Rn0 = res; update_ZN_S32(Rn0); }
++:SUBC SIMM32, Rn0 		is op8=0xfe; op8=0xa8; Rn2 & Rn0 & op4=op4l; SIMM32		{ local a:4 = Rn0; local s:4 = SIMM32; local cf5:5 = zext($(CF)); local rhs:5 = zext(s) + cf5; local lhs:5 = zext(a); local res:4 = a - s - zext($(CF)); $(VF) = (((a ^ s) & (a ^ res)) >> 31) != 0; $(CF) = lhs < rhs; Rn0 = res; update_ZN_S32(Rn0); }
  
  
 @@ -271,5 +272,5 @@

@@ -30,20 +30,30 @@ export function useFrmPackager() {
   const [unpackError, setUnpackError] = useState<string | null>(null);
   const [unpackResult, setUnpackResult] = useState<ExtrheadUnpackReport | null>(null);
 
-  const refreshContainers = useCallback(async () => {
-    setLoadingContainers(true);
+  const refreshContainers = useCallback(async (signal?: AbortSignal) => {
+    if (!signal?.aborted) setLoadingContainers(true);
     try {
       const list = await listFrmContainers();
-      setContainers(Array.isArray(list) ? list : []);
+      if (!signal?.aborted) {
+        setContainers(Array.isArray(list) ? list : []);
+      }
     } catch (err) {
-      logger.warn('FrmPackager', 'Failed listing .FRM containers', err);
+      if (!signal?.aborted) {
+        logger.warn('FrmPackager', 'Failed listing .FRM containers', err);
+      }
     } finally {
-      setLoadingContainers(false);
+      if (!signal?.aborted) setLoadingContainers(false);
     }
   }, []);
 
   useEffect(() => {
-    void Promise.resolve().then(() => refreshContainers());
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        void refreshContainers(controller.signal);
+      }
+    });
+    return () => controller.abort();
   }, [refreshContainers]);
 
   const packFrm = useCallback(

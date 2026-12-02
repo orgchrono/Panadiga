@@ -58,6 +58,8 @@ pub struct SdUnbrickKitRequestDto {
     pub nor_autoboot_capsule: Option<bool>,
     #[serde(default, alias = "m6930lbLocalization")]
     pub m6930lb_localization: Option<bool>,
+    #[serde(default, alias = "localizationTvProfile")]
+    pub localization_tv_profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -160,7 +162,7 @@ pub(crate) fn to_sd_unbrick_kit_request(
         main_bgo_retarget: dto.main_bgo_retarget.unwrap_or(false),
         nor_autoboot_capsule: dto.nor_autoboot_capsule.unwrap_or(false),
         m6930lb_localization: dto.m6930lb_localization.unwrap_or(false),
-        localization_tv_profile: None,
+        localization_tv_profile: opt_trimmed(&dto.localization_tv_profile).map(str::to_string),
     })
 }
 
@@ -249,24 +251,28 @@ mod tests {
                 "loaderProfile": "ver061",
                 "includePanaSd": true,
                 "unlockHddDynamic": true,
-                "hddTargetGb": 250
+                "hddTargetGb": 250,
+                "localizationTvProfile": "pal_m"
             }"#,
         )
         .unwrap();
         assert_eq!(camel.output_dir, "out_sd");
         assert_eq!(camel.pana_dvd_path.as_deref(), Some("PANA_DVD.FRM"));
         assert_eq!(camel.hdd_target_gb, Some(250));
+        assert_eq!(camel.localization_tv_profile.as_deref(), Some("pal_m"));
 
         let snake: SdUnbrickKitRequestDto = serde_json::from_str(
             r#"{
                 "output_dir": "out_sd",
                 "pana_dvd_path": "PANA_DVD.FRM",
                 "bgo_mode": "bypass",
-                "hdd_target_gb": 250
+                "hdd_target_gb": 250,
+                "localization_tv_profile": "ntsc"
             }"#,
         )
         .unwrap();
         assert_eq!(snake.output_dir, "out_sd");
         assert_eq!(snake.hdd_target_gb, Some(250));
+        assert_eq!(snake.localization_tv_profile.as_deref(), Some("ntsc"));
     }
 }

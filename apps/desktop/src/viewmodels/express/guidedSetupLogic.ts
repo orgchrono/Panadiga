@@ -12,18 +12,19 @@ import {
 import { translate } from '@/i18n/useTranslation';
 import type {
   ApplyMainTbcBypassesResponse,
-  Eh55HddFlashReport,
+  ComposedHddFlashReport,
   HddFlashProgressEvent,
   SafeTargetDiskInfo,
   TvCalibrationBundleReport,
 } from '@/models';
 import {
   applyMainTbcBypasses,
-  flashEh55HddSafe,
   inspectRegionCalibration,
   inspectSafeTargetDisks,
   subscribeHddFlashProgress,
 } from '@/services/pipelineService';
+import { flashComposedHddSafe } from '@/services/vaultService';
+import { mintCanonicalOperationNonce } from '@/services/benchStreamService';
 import type { ShowToastFn } from './sdMissionLogic';
 
 const EXPRESS_HDD_BACKUP_DIR = 'unbrick_out/express_hdd_backup';
@@ -79,20 +80,33 @@ export async function applyExpressTvTbcFix(
 export async function runExpressGuidedHddSetup(params: {
   readonly devicePath: string;
   readonly confirmToken: string;
+  readonly allowExtended4tb?: boolean;
   readonly onProgress: (ev: HddFlashProgressEvent) => void;
   readonly showToast: ShowToastFn;
-}): Promise<Eh55HddFlashReport> {
+}): Promise<ComposedHddFlashReport> {
   const unlisten = await subscribeHddFlashProgress(params.onProgress);
   try {
-    const report = await flashEh55HddSafe({
-      devicePath: params.devicePath.trim(),
+    const targetDev = params.devicePath.trim();
+    const nonceId = await mintCanonicalOperationNonce(
+      'nor_write',
+      targetDev,
+      'hdd_flash_composed',
+      'composed_hdd',
+    );
+    const report = await flashComposedHddSafe({
+      devicePath: targetDev,
       confirmDiskModelToken: params.confirmToken.trim(),
       backupDir: EXPRESS_HDD_BACKUP_DIR,
+      applyDynamicCapacityUnlock: true,
+      applyAvPassthrough: false,
+      allowExtended4tb: Boolean(params.allowExtended4tb),
+      nonceId,
     });
+    const writtenBytes = report.p1MainBytesWritten || report.diskBytes;
     params.showToast({
       type: 'success',
       title: translate('express.guidedSetup.hddSuccessTitle'),
-      message: `${report.device_path} (${Math.round(report.primary_bytes_written / BYTES_PER_MIB)} MiB)`,
+      message: `${report.devicePath} (${Math.round(writtenBytes / BYTES_PER_MIB)} MiB)`,
     });
     return report;
   } finally {

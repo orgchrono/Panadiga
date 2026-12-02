@@ -551,6 +551,20 @@ static void test_bus_policy_hardening_and_bypass_guards(void) {
     assert(!picofw_panarsp_parse_args("NORUNLOCK:CONFIRM_UPPER_NOR HEX:772038303030303030302C41410D", &spec) && spec.rejected_e05);
     assert(!picofw_panarsp_parse_args("NORUNLOCK:CONFIRM_UPPER_NOR HEX:652038343030303030300D", &spec) && spec.rejected_e05);
 
+    /* 3b. PANARSP RAW/HEX bypass matrix: vFlashErase/vFlashWrite/qRcmd/U/M-space/W-multi-byte */
+    assert(!picofw_panarsp_parse_args("RAW:vFlashErase:80000000,10000", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("RAW:$vFlashErase:80000000,10000#00", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("RAW:$vFlashWrite:80000000:AA#00", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("RAW:vFlashWrite:80000000:AABB", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("RAW:$qRcmd,70696e67#00", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("RAW:qRcmd,70696e67", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("\"RAW:U CONFIRM_UPPER_NOR\"", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("RAW:U CONFIRM_UPPER_NOR", &spec));
+    assert(!picofw_panarsp_parse_args("\"RAW:M80000000 4:11223344\"", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("\"RAW:W 7FFFFFFE,11223344\"", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("HEX:5520434F4E4649524D5F55505045525F4E4F520D", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("HEX:76466C61736845726173653A38303030303030302C3130303030", &spec) && spec.rejected_e05);
+
     /* 4. CS0 alias mirrors (`0x80800000`, `0x84800000`, 4 MiB `0x80400000`) & straddles blocked */
     const picofw_session_ctx_t *sctx = picofw_session_default_ctx();
     assert(picofw_bus_check_access(sctx, PICOFW_FLASH_SIZE_8MB, 0x80800000UL, 4u, true, false, true) == PICOFW_BUS_DENY_CS0_MIRROR);
@@ -559,6 +573,7 @@ static void test_bus_policy_hardening_and_bypass_guards(void) {
     assert(picofw_bus_check_access(sctx, PICOFW_FLASH_SIZE_8MB, 0x807FFFFCUL, 8u, true, false, true) != PICOFW_BUS_ALLOW);
     assert(picofw_bus_check_access(sctx, PICOFW_FLASH_SIZE_8MB, 0x8003F000UL, 1u, true, true, true) == PICOFW_BUS_DENY_IPL_LAYER1);
     assert(picofw_bus_check_access(sctx, PICOFW_FLASH_SIZE_8MB, 0xC000100CUL, 4u, false, false, true) == PICOFW_BUS_DENY_LETHAL_MMIO);
+    assert(picofw_bus_check_access_pure(sctx, PICOFW_FLASH_SIZE_8MB, 0x807F0000UL, 4u, true, false, false, false) == PICOFW_BUS_DENY_WIRELESS_F14);
 
     /* 5. F14 wireless lockout on PANARSP PASSTHROUGH / CALL & quota consumption in finish_action */
     picofw_wireless_auth_state_t *ws = picofw_wireless_global_state();
@@ -583,6 +598,24 @@ static void test_bus_policy_hardening_and_bypass_guards(void) {
     const uint8_t bad_b[2] = { 0xFFu, 0x1Fu };
     assert(picofw_jedec_validate_bitclear(old_b, ok_b, 2u));
     assert(!picofw_jedec_validate_bitclear(old_b, bad_b, 2u));
+
+    /* 8. Cross-profile session isolation: global DMR-EZ485V (Full-RO) must NOT poison explicit ctx or NULL */
+    assert(picofw_flash_set_target_profile_name("DMR-EZ485V"));
+    picofw_session_ctx_t eh55_ctx;
+    picofw_session_ctx_reset(&eh55_ctx);
+    eh55_ctx.active_profile = PICOFW_TARGET_PROFILE_DMR_EH55;
+    eh55_ctx.profile_selected = true;
+    eh55_ctx.active_flash_size = PICOFW_FLASH_SIZE_8MB;
+    assert(picofw_bus_check_access_pure(
+        picofw_session_default_ctx(), PICOFW_FLASH_SIZE_8MB, 0x807F0000UL, 4u, true, false, false, true
+    ) == PICOFW_BUS_DENY_FULL_RO);
+    assert(picofw_bus_check_access_pure(
+        &eh55_ctx, PICOFW_FLASH_SIZE_8MB, 0x807F0000UL, 4u, true, false, false, true
+    ) == PICOFW_BUS_ALLOW);
+    assert(picofw_bus_check_access_pure(
+        NULL, PICOFW_FLASH_SIZE_8MB, 0x807F0000UL, 4u, true, false, false, true
+    ) == PICOFW_BUS_ALLOW);
+    picofw_session_ctx_reset(picofw_session_default_ctx());
 }
 
 static void test_fast_stream_codec_and_normap(void) {
@@ -601,6 +634,17 @@ static void test_fast_stream_codec_and_normap(void) {
     assert(picofw_fast_check_write_guard(sctx, 0x84160000UL, 3u, true, &reason) != PICOFW_BUS_ALLOW);
     assert(picofw_fast_check_write_guard(sctx, 0x84400000UL, 4u, true, &reason) != PICOFW_BUS_ALLOW);
     assert(picofw_fast_check_write_guard(sctx, 0x84160000UL, 4u, true, &reason) == PICOFW_BUS_ALLOW);
+
+    /* 4 MiB flash geometry (0x84200000, 31 sectors) & session-aware FAST_WRITE BGO guard */
+    picofw_session_ctx_t ctx4m;
+    picofw_session_ctx_reset(&ctx4m);
+    ctx4m.active_flash_size = PICOFW_FLASH_SIZE_4MB;
+    ctx4m.profile_selected = false;
+    const picofw_flash_geometry_t g4 = picofw_flash_get_geometry_in_session(&ctx4m, PICOFW_FLASH_SIZE_4MB);
+    assert((g4.bgo_hw_base == 0x84200000UL) && (g4.bgo_sector_count == 31u));
+    assert(picofw_fast_check_write_guard(&ctx4m, 0x84200000UL, 4u, true, &reason) == PICOFW_BUS_ALLOW);
+    assert(picofw_fast_check_write_guard(&ctx4m, 0x84160000UL, 4u, true, &reason) != PICOFW_BUS_ALLOW);
+    assert(picofw_fast_check_write_guard(&ctx4m, 0x843F0000UL, 4u, true, &reason) != PICOFW_BUS_ALLOW);
 
     /* FAST_ERASE guard: blocks IPL SA0..SA10 even unlocked, requires 64 KiB align + CONFIRM_UPPER_NOR */
     assert(picofw_fast_check_erase_guard(sctx, 0x84000000UL, true, &reason) == PICOFW_BUS_DENY_IPL_LAYER1);
@@ -691,11 +735,17 @@ static void test_fast_stream_codec_and_normap(void) {
     assert((pkt[0] == (uint8_t)'W') && (pkt[1] == 0x04u) && (pkt[2] == 0x20u) &&
            (pkt[3] == 0x7Fu) && (pkt[4] == 0x84u) && (pkt[5] == 0x00u) && (pkt[6] == 0x02u));
 
-    /* 256-byte page window math */
+    /* 256-byte page window math (incl. u32 boundary exactness & >4 GiB overflow rejection) */
     picofw_fast_page_window_t win;
     assert(picofw_fast_compute_page_window(0x84130010UL, 500u, &win));
     assert((win.page_base == 0x84130000UL) && (win.rel_off == 0x10u) && (win.span_pages == 3u));
     assert(!picofw_fast_compute_page_window(0x84130000UL, 0u, &win));
+    assert(picofw_fast_compute_page_window(0u, 0xFFFFFF01u, &win) &&
+           (win.page_base == 0u) && (win.rel_off == 0u) && (win.span_pages == 0x01000000u));
+    assert(picofw_fast_compute_page_window(0xFFFFFF00UL, 0xFFu, &win) &&
+           (win.page_base == 0xFFFFFF00UL) && (win.rel_off == 0u) && (win.span_pages == 1u));
+    assert(!picofw_fast_compute_page_window(0xFFFFFF00UL, 0x101u, &win));
+    assert(!picofw_fast_compute_page_window(0xFFFFFFFFUL, 2u, &win));
 
     /* NOR_MAP formatter & hex serializer */
     sum.ipl_crc32 = 0x1234ABCDUL;
@@ -866,15 +916,26 @@ static void test_wrap_and_protocol_bypass_matrix(void) {
     /* 2. A01 UART TX / BRIDGE-POLICY bypass vectors */
     static const char *const k_blocked[] = {
         "$m080000000,4#00",
+        "$xC000100C,4#00",
         "$M080000000,4:11223344#00",
         "$vFlashWrite:80000000:AABB#00",
         "$vFlashErase:8003E000,2000#00",
         "MW 00000000C000100C 0\r",
+        "MD C0001000\r",
+        "MD C0001000 20\r",
+        "R C0001008,8\r",
+        "U CONFIRM_UPPER_NOR\r",
+        "F 80000000 100 0\r",
+        "J 80000000\r",
         "W 80000000 11\r",
         "E 80000000\r",
         "w 80000000,1\r",
         "e 84000000\r",
         "MD C000100C\r",
+        "WRITE 7FFFFFFC 100\r",
+        "FAST_WRITE 7FFFFFFC 100\r",
+        "ERASE 7FFFFFFC 100\r",
+        "F 7FFFFFFC 100 0\r",
     };
     for (size_t i = 0u; i < (sizeof(k_blocked) / sizeof(k_blocked[0])); ++i) {
         deny = PICOFW_BUS_ALLOW;
@@ -884,8 +945,10 @@ static void test_wrap_and_protocol_bypass_matrix(void) {
 
     assert(feed_slice_through_bridge_filter("MD 80000000\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
     assert(feed_slice_through_bridge_filter("MW 807F0000 00\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
+    assert(feed_slice_through_bridge_filter("MW 807F0000 DEADBEEF\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
+    assert(feed_slice_through_bridge_filter("U LOCK\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
 
-    /* Fail-closed overflow (>255B line) and PASS_CTL */
+    /* Fail-closed overflow (>255B line), RSP newline smuggling, RSP overflow recovery, and PASS_CTL */
     picofw_bridge_tx_filter_t filt;
     picofw_bridge_tx_filter_init(&filt);
     uint8_t out[PICOFW_BRIDGE_RSP_CAP];
@@ -895,6 +958,61 @@ static void test_wrap_and_protocol_bypass_matrix(void) {
         assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'A', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_HOLD);
     }
     assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'\r', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+
+    /* Newline inside RSP fails closed immediately and resets in_rsp so stray `$` never wedges BRIDGE */
+    assert(feed_slice_through_bridge_filter("$?\r", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(feed_slice_through_bridge_filter("W 80000000,11223344\r", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(feed_slice_through_bridge_filter("$M80000000,4:11223344#00", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(feed_slice_through_bridge_filter("$807F0000\r", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(feed_slice_through_bridge_filter("R 847F0000,4\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
+    assert(feed_slice_through_bridge_filter("R $807F0000,4\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
+
+    picofw_bridge_tx_filter_init(&filt);
+    assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'$', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_HOLD);
+    assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'8', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_HOLD);
+    assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'\r', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(!filt.in_rsp);
+    static const char k_rec[] = "R 847F0000,4\r";
+    for (size_t i = 0u; k_rec[i] != '\0'; ++i) {
+        const picofw_bridge_filter_action_t act = picofw_bridge_tx_filter_feed(
+            &filt, (uint8_t)k_rec[i], out, sizeof(out), &out_len, &deny
+        );
+        if (k_rec[i + 1u] != '\0') {
+            assert(act == PICOFW_BRIDGE_ACT_HOLD);
+        } else {
+            assert(act == PICOFW_BRIDGE_ACT_FORWARD);
+        }
+    }
+    /* Escaped '#' (0x7D '#') inside binary RSP stays inside frame until real '#00' */
+    picofw_bridge_tx_filter_init(&filt);
+    const char esc_rsp[] = "$X807F0000,2:\x7D#aa#00";
+    for (size_t i = 0u; esc_rsp[i] != '\0'; ++i) {
+        const picofw_bridge_filter_action_t act = picofw_bridge_tx_filter_feed(
+            &filt, (uint8_t)esc_rsp[i], out, sizeof(out), &out_len, &deny
+        );
+        if (esc_rsp[i + 1u] != '\0') {
+            assert(act == PICOFW_BRIDGE_ACT_HOLD);
+        } else {
+            assert((act == PICOFW_BRIDGE_ACT_FORWARD) && !filt.in_rsp);
+        }
+    }
+    /* Oversized RSP (> PICOFW_BRIDGE_RSP_CAP) terminates cleanly at #xx and recovers in_rsp */
+    picofw_bridge_tx_filter_init(&filt);
+    assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'$', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_HOLD);
+    for (size_t i = 0u; i < (PICOFW_BRIDGE_RSP_CAP + 8u); ++i) {
+        assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'0', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_HOLD);
+    }
+    assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'#', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_HOLD);
+    assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'0', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_HOLD);
+    assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'0', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(!filt.in_rsp);
+    assert(picofw_bridge_tx_filter_feed(&filt, (uint8_t)'+', out, sizeof(out), &out_len, &deny) == PICOFW_BRIDGE_ACT_PASS_CTL);
+
+    /* Wireless BLE_NOR_AUTH CONFIRM 0 rejected */
+    picofw_wireless_auth_state_t ws_zero;
+    picofw_wireless_state_init(&ws_zero);
+    assert(!picofw_wireless_handle_usb_auth_cmd(&ws_zero, PICOFW_ORIGIN_USB_CDC, "CONFIRM 0"));
+    assert(!ws_zero.ble_nor_write_granted && (ws_zero.ble_nor_grant_remaining_ops == 0u));
 
     /* 3. 10,000-vector pseudo-random differential check on bus policy */
     uint64_t rng = 0x9E3779B97F4A7C15ULL;

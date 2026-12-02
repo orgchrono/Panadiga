@@ -51,27 +51,33 @@ export function useIrCatalogDeck({ dispatch, t, showToast }: UseIrCatalogDeckPar
   const [exportedXml, setExportedXml] = useState<string | null>(null);
 
   const fetchCodeset = useCallback(
-    async (codesetId: string): Promise<DynamicKeymapProfile | null> => {
+    async (codesetId: string, signal?: AbortSignal): Promise<DynamicKeymapProfile | null> => {
+      if (signal?.aborted) return null;
       setIsLoadingDeck(true);
       try {
         const res = await irAssembleCodeset(codesetId);
+        if (signal?.aborted) return null;
         setDeckProfiles((prev) => ({ ...prev, [codesetId]: res.profile }));
         return res.profile;
       } catch (err) {
-        dispatch(irCommanderActions.setError(getErrorMessage(err)));
+        if (!signal?.aborted) {
+          dispatch(irCommanderActions.setError(getErrorMessage(err)));
+        }
         return null;
       } finally {
-        setIsLoadingDeck(false);
+        if (!signal?.aborted) {
+          setIsLoadingDeck(false);
+        }
       }
     },
     [dispatch],
   );
 
   const loadCodesetIntoCache = useCallback(
-    async (codesetId: string): Promise<DynamicKeymapProfile | null> => {
+    async (codesetId: string, signal?: AbortSignal): Promise<DynamicKeymapProfile | null> => {
       const existing = deckProfiles[codesetId];
       if (existing) return existing;
-      return fetchCodeset(codesetId);
+      return fetchCodeset(codesetId, signal);
     },
     [deckProfiles, fetchCodeset],
   );
@@ -90,7 +96,7 @@ export function useIrCatalogDeck({ dispatch, t, showToast }: UseIrCatalogDeckPar
         setTotalAliases(stats.command_count);
         setSearchResults(initialSearch);
         setVerifiedMacros(macros);
-        await fetchCodeset(DECK_CODESET_MAP.DVD);
+        await fetchCodeset(DECK_CODESET_MAP.DVD, controller.signal);
       } catch (err) {
         if (controller.signal.aborted) return;
         dispatch(irCommanderActions.setError(getErrorMessage(err)));

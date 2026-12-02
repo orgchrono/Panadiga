@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use panadiga_core::bench::{
     BenchEventEnvelope, BenchEventSink, BenchSnapshot, OpKind, OperationNonceChallenge,
+    is_valid_nonce_sha256_hex,
 };
 use serde::Deserialize;
 use tauri::Emitter;
@@ -56,6 +57,11 @@ pub fn issue_operation_nonce_with_state(
     if input_ref.is_empty() {
         return Err(PanadigaIpcError::validation(
             "inputSha256 obrigatório para emissão de nonce efêmero.",
+        ));
+    }
+    if !is_valid_nonce_sha256_hex(input_ref) {
+        return Err(PanadigaIpcError::validation(
+            "inputSha256 inválido: esperado digest SHA-256 hexadecimal de 64 caracteres.",
         ));
     }
     let now_ms = epoch_ms_now();

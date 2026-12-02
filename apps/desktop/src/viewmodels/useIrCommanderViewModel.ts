@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useReducer, useState } from 'react';
 import irCommanderReducer, {
+  type IrCommanderState,
   initialIrCommanderState,
   irCommanderActions,
 } from '@/store/slices/irCommanderSlice';
+import { useActiveAppStore } from '@/store/hooks';
 import { getPicoSessionSnapshot } from '@/store/picoSessionBridge';
 import { useToast } from '@/context/ToastContext';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -32,8 +34,27 @@ import {
 import { useIrCatalogDeck } from './ir/useIrCatalogDeck';
 import { useIrMacroBeaconRunner } from './ir/useIrMacroBeaconRunner';
 
+function buildInitialIrCommanderState(): IrCommanderState {
+  const settings = loadStoredIrSettings();
+  if (!settings) return initialIrCommanderState;
+  return {
+    ...initialIrCommanderState,
+    timingUnitOverride: settings.timingUnitOverride,
+    repeatCount: settings.repeatCount,
+    savedProfiles:
+      settings.savedProfiles.length > 0
+        ? settings.savedProfiles
+        : initialIrCommanderState.savedProfiles,
+  };
+}
+
 export function useIrCommanderViewModel() {
-  const [state, dispatch] = useReducer(irCommanderReducer, initialIrCommanderState);
+  const activeStore = useActiveAppStore();
+  const [state, dispatch] = useReducer(
+    irCommanderReducer,
+    undefined,
+    buildInitialIrCommanderState,
+  );
   const { showToast } = useToast();
   const { t, locale } = useTranslation();
 
@@ -41,16 +62,6 @@ export function useIrCommanderViewModel() {
     readAndroidIrStatus(),
   );
   const [editingKey, setEditingKey] = useState<DynamicRemoteKey | null>(null);
-
-  useEffect(() => {
-    const settings = loadStoredIrSettings();
-    if (!settings) return;
-    dispatch(irCommanderActions.setTimingUnitOverride(settings.timingUnitOverride));
-    dispatch(irCommanderActions.setRepeatCount(settings.repeatCount));
-    if (settings.savedProfiles.length > 0) {
-      dispatch(irCommanderActions.setSavedProfiles(settings.savedProfiles));
-    }
-  }, []);
 
   const deck = useIrCatalogDeck({ dispatch, t, showToast });
   const runner = useIrMacroBeaconRunner({
@@ -82,7 +93,7 @@ export function useIrCommanderViewModel() {
           picoGpioPin: state.picoGpioPin,
           unitOverride: state.timingUnitOverride,
           repeatCount: state.repeatCount,
-          portName: getPicoSessionSnapshot().port || undefined,
+          portName: getPicoSessionSnapshot(activeStore).port || undefined,
         });
 
         dispatch(
@@ -105,6 +116,7 @@ export function useIrCommanderViewModel() {
       }
     },
     [
+      activeStore,
       showToast,
       state.picoGpioPin,
       state.remoteUnit,

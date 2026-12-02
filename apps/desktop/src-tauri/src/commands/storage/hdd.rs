@@ -112,7 +112,7 @@ pub fn extract_partitions(
     })
 }
 
-fn format_utc_iso8601_now() -> String {
+pub(crate) fn format_utc_iso8601_now() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
