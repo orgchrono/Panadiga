@@ -24,7 +24,10 @@ pub use spansion_audit::{
 };
 pub use stream::{decode_nor_dump_stream, decode_nor_dump_stream_slice};
 pub(crate) use stub::PUTC_D3_BYTES;
-pub use stub::{build_nor_dumper_artifact, build_readonly_nor_dumper_stub};
+pub use stub::{
+    build_nor_dumper_artifact, build_nor_dumper_artifact_for_profile,
+    build_readonly_nor_dumper_stub,
+};
 
 /// Magic header emitted at the start of every UART NOR flash dump stream.
 pub const NOR_MAGIC_HEADER: &[u8; 8] = b"PANADMP1";

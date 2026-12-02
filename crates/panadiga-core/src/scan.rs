@@ -209,7 +209,26 @@ pub fn run_deep_scan(
     let resolved = resolve_input_path(file_path)?;
     let file = File::open(&resolved)
         .with_context(|| format!("Failed to open file: {}", resolved.display()))?;
-    // SAFETY: Read-only forensic scan mapping over an opened immutable file handle.
+    let file_len = file
+        .metadata()
+        .with_context(|| format!("Failed to stat file: {}", resolved.display()))?
+        .len();
+    if file_len == 0 {
+        let report = ScanReport {
+            file_path: resolved.to_string_lossy().to_string(),
+            file_size_bytes: 0,
+            min_length,
+            total_strings_found: 0,
+            total_keyword_matches: 0,
+            matches: Vec::new(),
+        };
+        if let Some(jpath) = json_path {
+            let json_text = serde_json::to_string_pretty(&report)?;
+            std::fs::write(jpath, json_text)?;
+        }
+        return Ok(report);
+    }
+    // SAFETY: Read-only forensic scan mapping over an opened non-empty immutable file handle.
     #[allow(unsafe_code)]
     let mmap = unsafe { Mmap::map(&file)? };
 
@@ -304,4 +323,27 @@ pub fn scan_all_default(min_length: usize, limit: usize) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_deep_scan_handles_zero_byte_file_without_mmap_error() {
+        let tmp = std::env::temp_dir().join(format!(
+            "panadiga_scan_empty_{}_{}.bin",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::write(&tmp, []).unwrap();
+        let report = run_deep_scan(&tmp, 4, None, 10, None).unwrap();
+        assert_eq!(report.file_size_bytes, 0);
+        assert_eq!(report.total_strings_found, 0);
+        assert!(report.matches.is_empty());
+        let _ = std::fs::remove_file(&tmp);
+    }
 }

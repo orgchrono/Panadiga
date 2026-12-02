@@ -13,11 +13,10 @@ use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{
-    AM34_FLASH_BASE, AM34_FLASH_CRITICAL_IPL_SIZE, AM34_FORBIDDEN_LETHAL_REG,
-    AM34_IC7501_TBUS_BASE, AM34_IC7501_TBUS_CHECKSUM_OFF, AM34_IIC0_BASE, AM34_IIC1_BASE,
-    AM34_MAIN_BASE_VA, AM34_PROG061_BASE_VA, AM34_SC0_BASE, AM34_SDCD_MMIO_BASE,
-    AM34_SYS_STATUS_REG, AM34_WDBC_REG, IC7501_TBUS_CHECKSUM_BIAS, IC7501_WDT_KEEPALIVE_CMD,
-    PANA_DIGADIAG_RAW_VER061_SIZE,
+    AM34_FORBIDDEN_LETHAL_REG, AM34_IC7501_TBUS_BASE, AM34_IC7501_TBUS_CHECKSUM_OFF,
+    AM34_IIC0_BASE, AM34_IIC1_BASE, AM34_MAIN_BASE_VA, AM34_PROG061_BASE_VA, AM34_SC0_BASE,
+    AM34_SDCD_MMIO_BASE, AM34_SYS_STATUS_REG, AM34_WDBC_REG, IC7501_TBUS_CHECKSUM_BIAS,
+    IC7501_WDT_KEEPALIVE_CMD, PANA_DIGADIAG_RAW_VER061_SIZE,
 };
 
 use super::main_passthrough::{
@@ -124,21 +123,20 @@ fn verified_passthrough_site_refs() -> Vec<VerifiedMainPassthroughSiteRef> {
 }
 
 fn validate_mmio_plan_safety(mmio_ops: &[MmioWriteOp]) -> Result<()> {
-    let cached_ipl_end = AM34_FLASH_BASE + AM34_FLASH_CRITICAL_IPL_SIZE;
-    let uncached_ipl_end =
-        crate::constants::AM34_FLASH_UNCACHED_BASE + AM34_FLASH_CRITICAL_IPL_SIZE;
     for op in mmio_ops {
-        if op.addr == AM34_FORBIDDEN_LETHAL_REG {
+        if crate::pico::rsp_codec::policy::is_am34_lethal_mmio_address(op.addr, 4) {
             bail!(
                 "Safety invariant violation: MMIO plan targets lethal AM34 register 0x{:08X}",
-                AM34_FORBIDDEN_LETHAL_REG
+                op.addr
             );
         }
-        if (AM34_FLASH_BASE..cached_ipl_end).contains(&op.addr)
-            || (crate::constants::AM34_FLASH_UNCACHED_BASE..uncached_ipl_end).contains(&op.addr)
-        {
+        if crate::pico::rsp_codec::policy::is_nor_write_blocked_with_policy(
+            op.addr,
+            4,
+            crate::pico::rsp_codec::policy::NorWritePolicy::NvramOnly,
+        ) {
             bail!(
-                "Safety invariant violation: MMIO plan writes into read-only NOR IPL 0x{:08X} (E05)",
+                "Safety invariant violation: MMIO plan writes into read-only NOR flash 0x{:08X} (E05)",
                 op.addr
             );
         }
@@ -174,7 +172,7 @@ pub fn build_tbc_appliance_plan(
             "P7501 safety: keep NSW5V (GP3) Hi-Z input without pulls, XRESET (GP5) open-drain, and release SW_UART (GP26) to Hi-Z after serial boot entry so Q7514 unblocks SC0 UART0 RX @ 0x{:08X}.",
             AM34_SC0_BASE
         ),
-        "IC5001 Spansion NOR IPL SA0..SA3 remains strictly untouched (E05 read-only).".to_string(),
+        "IC5001 Spansion NOR IPL SA0..SA10 remains strictly untouched (E05 read-only).".to_string(),
     ];
 
     let common_tail = [

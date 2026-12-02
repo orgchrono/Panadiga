@@ -89,14 +89,14 @@ fn journal_chain_roundtrip_locking_eof_quarantine_and_crash_recovery() {
         assert!(matches!(
             j.alerts().first(),
             Some(JournalAlertKind::TruncatedTailQuarantined { backup_file, bytes })
-            if backup_file == "ops.jsonl.corrupt.5000" && *bytes > 0
+            if backup_file.starts_with("ops.jsonl.corrupt.5000.") && *bytes > 0
         ));
-        assert!(
-            vault_dir
-                .join(JOURNAL_SUBDIR)
-                .join("ops.jsonl.corrupt.5000")
-                .is_file()
-        );
+        let Some(JournalAlertKind::TruncatedTailQuarantined { backup_file, .. }) =
+            j.alerts().first()
+        else {
+            panic!("expected TruncatedTailQuarantined alert");
+        };
+        assert!(vault_dir.join(JOURNAL_SUBDIR).join(backup_file).is_file());
 
         j.append_op_begin(OpBeginParams {
             op_id: "op_crash".into(),

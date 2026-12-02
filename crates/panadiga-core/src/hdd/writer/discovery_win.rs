@@ -73,26 +73,27 @@ fn parse_cim_partitions(entry: &Value) -> Vec<MountedPartitionInfo> {
     parts
 }
 
-fn build_windows_lockout_reason(
-    idx: u32,
-    norm_sys: &str,
+#[derive(Debug, Clone, Copy)]
+struct WindowsOsLockoutFlags {
     hosts_sys_letter: bool,
     is_system_flag: bool,
     is_boot_flag: bool,
     has_os_gpt: bool,
     has_pagefile: bool,
-) -> String {
+}
+
+fn build_windows_lockout_reason(idx: u32, norm_sys: &str, flags: WindowsOsLockoutFlags) -> String {
     let mut reasons: Vec<&'static str> = Vec::new();
-    if hosts_sys_letter {
+    if flags.hosts_sys_letter {
         reasons.push("SystemDrive");
     }
-    if is_system_flag || is_boot_flag {
+    if flags.is_system_flag || flags.is_boot_flag {
         reasons.push("IsSystem/IsBoot");
     }
-    if has_os_gpt {
+    if flags.has_os_gpt {
         reasons.push("EFI/MSR GPT");
     }
-    if has_pagefile {
+    if flags.has_pagefile {
         reasons.push("Pagefile");
     }
     if reasons.is_empty() {
@@ -171,11 +172,13 @@ fn parse_cim_disk_drive_entry_with_sys(
             build_windows_lockout_reason(
                 idx,
                 &norm_sys,
-                hosts_sys_letter,
-                is_system_flag,
-                is_boot_flag,
-                has_os_gpt,
-                has_pagefile,
+                WindowsOsLockoutFlags {
+                    hosts_sys_letter,
+                    is_system_flag,
+                    is_boot_flag,
+                    has_os_gpt,
+                    has_pagefile,
+                },
             )
         }),
         drive_role,
@@ -243,7 +246,7 @@ fn run_powershell_hidden(script: &str) -> Option<String> {
 }
 
 #[cfg(windows)]
-pub(crate) fn list_windows_drives() -> Vec<PhysicalDriveInfo> {
+fn list_windows_drives_with_confidence() -> (Vec<PhysicalDriveInfo>, bool) {
     let sys_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
     // Primary query joins Get-Disk + Get-Partition + Get-Volume + active Pagefile drive letters
     // so SATA/secondary disks hosting Windows boot, EFI/MSR GPT partitions, SystemDrive, or pagefile
@@ -268,7 +271,7 @@ pub(crate) fn list_windows_drives() -> Vec<PhysicalDriveInfo> {
     if let Some(stdout) = run_powershell_hidden(storage_script) {
         let parsed = parse_cim_disk_drives_json_with_sys(&stdout, Some(&sys_drive));
         if !parsed.is_empty() {
-            return parsed;
+            return (parsed, true);
         }
     }
 
@@ -286,9 +289,18 @@ pub(crate) fn list_windows_drives() -> Vec<PhysicalDriveInfo> {
         "@($out) | ConvertTo-Json -Depth 4 -Compress"
     );
     if let Some(stdout) = run_powershell_hidden(cim_fallback) {
-        let parsed = parse_cim_disk_drives_json_with_sys(&stdout, Some(&sys_drive));
+        let mut parsed = parse_cim_disk_drives_json_with_sys(&stdout, Some(&sys_drive));
         if !parsed.is_empty() {
-            return parsed;
+            for d in &mut parsed {
+                d.safe_to_write = false;
+                if d.lockout_reason.is_none() {
+                    d.lockout_reason = Some(
+                        "LOCKED: Unverified fallback CIM discovery (missing EFI/MSR/Pagefile metadata)"
+                            .to_string(),
+                    );
+                }
+            }
+            return (parsed, false);
         }
     }
 
@@ -320,13 +332,23 @@ pub(crate) fn list_windows_drives() -> Vec<PhysicalDriveInfo> {
             });
         }
     }
-    drives
+    (drives, false)
 }
 
-/// Returns detected Windows host OS / boot / EFI / pagefile disk paths across all indices.
+#[cfg(windows)]
+pub(crate) fn list_windows_drives() -> Vec<PhysicalDriveInfo> {
+    list_windows_drives_with_confidence().0
+}
+
+/// Returns detected Windows host OS / boot / EFI / pagefile disk paths across all indices,
+/// or `None` when PowerShell/CIM discovery failed (fail-closed so callers refuse unverified writes).
 #[cfg(windows)]
 pub(crate) fn detect_windows_host_os_disks() -> Option<Vec<String>> {
-    let os_disks: Vec<String> = list_windows_drives()
+    let (drives, verified_by_os_query) = list_windows_drives_with_confidence();
+    if !verified_by_os_query {
+        return None;
+    }
+    let os_disks: Vec<String> = drives
         .into_iter()
         .filter(|d| d.is_system_drive)
         .map(|d| d.device_path)

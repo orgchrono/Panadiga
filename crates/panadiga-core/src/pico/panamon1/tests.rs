@@ -98,3 +98,34 @@ fn upper_nor_guard_blocks_sa0_sa3_with_e05_and_drop_always_emits_u_lock() {
     assert_eq!(log.last().map(String::as_str), Some("U LOCK"));
     assert!(!tr_final.nor_unlocked);
 }
+
+#[test]
+fn boottrace_mode_validator_and_bridge_reject_cli_smuggling() {
+    for good in ["normal", "PASSIVE", "nopull", "JIG", "jig:2500"] {
+        assert!(
+            validate_boottrace_mode(good).is_ok(),
+            "valid mode '{good}' rejected"
+        );
+    }
+    assert_eq!(validate_boottrace_mode(" jig:350 ").unwrap(), "JIG:350");
+
+    for bad in [
+        "",
+        "   ",
+        "NORMAL\r\nBOOTSEL",
+        "NORMAL\nFAST_WRITE 0x84000000 00",
+        "JIG:0",
+        "JIG:60001",
+        "UNKNOWN",
+    ] {
+        assert!(
+            validate_boottrace_mode(bad).is_err(),
+            "unsafe mode {bad:?} accepted"
+        );
+        let mut client = Panamon1Client::new(MockPanamon1Transport::new());
+        assert!(
+            client.ensure_panamon1_bridge(Some(bad), 2000).is_err(),
+            "ensure_panamon1_bridge accepted unsafe mode {bad:?}"
+        );
+    }
+}

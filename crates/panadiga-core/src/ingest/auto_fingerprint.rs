@@ -6,7 +6,7 @@ use super::{
     CipherFamily, ContainerFormat, HarvestedKeySchedule, HarvestedSbox, IngestFingerprintReport,
     extract_handshake_tokens, scan_256b_sboxes, scan_key_schedules,
 };
-use crate::constants::PANA_FEISTEL_ROUND_KEY_32B;
+use crate::constants::{PANA_FEISTEL_ROUND_KEY_32B, PANASONIC_HDD_MBR_SIGNATURE};
 use crate::crypto::{
     ExtrheadCryptMode, PANA_DVD_KEY_CATALOG, TocLayout, decrypt_frm_toc_with_detected_key,
     derive_round_key_from_custom_key_8b, parse_sd_frm_toc_with_layout, unpack_extrhead,
@@ -111,7 +111,7 @@ pub fn fingerprint_binary(bytes: &[u8], label: &str) -> IngestFingerprintReport 
                 false,
                 Vec::new(),
             )
-        } else if bytes.starts_with(b"SH") && bytes.len() >= 512 {
+        } else if bytes.len() >= 512 && bytes[..8] == PANASONIC_HDD_MBR_SIGNATURE {
             (
                 ContainerFormat::MeihfsHdd,
                 CipherFamily::Plaintext,
@@ -119,7 +119,9 @@ pub fn fingerprint_binary(bytes: &[u8], label: &str) -> IngestFingerprintReport 
                 false,
                 Vec::new(),
             )
-        } else if is_valid_nor_flash_size(bytes.len() as u64) {
+        } else if is_valid_nor_flash_size(bytes.len() as u64)
+            && !(bytes.iter().all(|&b| b == 0xFF) || bytes.iter().all(|&b| b == 0x00))
+        {
             (
                 ContainerFormat::RawNor,
                 CipherFamily::Plaintext,
@@ -261,12 +263,24 @@ mod tests {
         assert_eq!(rep_diag.cipher_family, CipherFamily::Des);
 
         let mut hdd = vec![0u8; 512];
-        hdd[..2].copy_from_slice(b"SH");
+        hdd[..8].copy_from_slice(&PANASONIC_HDD_MBR_SIGNATURE);
         assert_eq!(
             fingerprint_binary(&hdd, "hdd.bin").container,
             ContainerFormat::MeihfsHdd
         );
-        let nor = vec![0xFFu8; 8 * 1024 * 1024];
+        let mut fake_sh = vec![0u8; 512];
+        fake_sh[..2].copy_from_slice(b"SH");
+        assert_eq!(
+            fingerprint_binary(&fake_sh, "shell_script_sh.bin").container,
+            ContainerFormat::Unknown
+        );
+        let blank_nor = vec![0xFFu8; 8 * 1024 * 1024];
+        assert_eq!(
+            fingerprint_binary(&blank_nor, "blank8m.bin").container,
+            ContainerFormat::Unknown
+        );
+        let mut nor = vec![0xFFu8; 8 * 1024 * 1024];
+        nor[0x100..0x119].copy_from_slice(b"Loader ver0.61 [06/03/06]");
         assert_eq!(
             fingerprint_binary(&nor, "nor8m.bin").container,
             ContainerFormat::RawNor

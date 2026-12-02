@@ -109,7 +109,7 @@ pub fn parse_rsp_reply(
         let start = dollar + 1;
 
         if let Some(exp_len) = expected_payload_len {
-            if start + 6 <= stream.len()
+            if start.checked_add(6).is_some_and(|e| e <= stream.len())
                 && E0X_ERRORS
                     .iter()
                     .any(|&(c, _)| c == &stream[start..start + 3])
@@ -125,14 +125,19 @@ pub fn parse_rsp_reply(
             {
                 return Some(err_frame);
             }
-            let exact_hash = start + exp_len;
-            if exact_hash + 3 > stream.len() {
+            let Some(exact_hash) = start.checked_add(exp_len) else {
+                return first_mismatch;
+            };
+            let Some(exact_frame_end) = exact_hash.checked_add(3) else {
+                return first_mismatch;
+            };
+            if exact_frame_end > stream.len() {
                 return first_mismatch;
             }
             if stream[exact_hash] == b'#'
                 && let Some(exact_frame) = try_build_frame(
                     &stream[start..exact_hash],
-                    &stream[exact_hash + 1..exact_hash + 3],
+                    &stream[exact_hash + 1..exact_frame_end],
                     ack_plus,
                     nak_minus,
                     raw_nak,

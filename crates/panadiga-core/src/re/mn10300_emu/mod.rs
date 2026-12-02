@@ -172,22 +172,22 @@ impl Mn103Vm {
     /// Reads one of the 16 AM33 registers (`0..=7 => R0..R7`, `8..=11 => A0..A3`, `12..=15 => D0..D3`).
     #[inline]
     pub(super) fn read_reg16(&self, idx: usize) -> u32 {
-        match idx {
-            0..=7 => self.r[idx],
-            8..=11 => self.a[idx - 8],
-            12..=15 => self.d[idx - 12],
-            _ => unreachable!(),
+        let reg = idx & 0x0F;
+        match reg {
+            0..=7 => self.r[reg],
+            8..=11 => self.a[reg - 8],
+            _ => self.d[(reg - 12) & 3],
         }
     }
 
     /// Writes one of the 16 AM33 registers (`0..=7 => R0..R7`, `8..=11 => A0..A3`, `12..=15 => D0..D3`).
     #[inline]
     pub(super) fn write_reg16(&mut self, idx: usize, val: u32) {
-        match idx {
-            0..=7 => self.r[idx] = val,
-            8..=11 => self.a[idx - 8] = val,
-            12..=15 => self.d[idx - 12] = val,
-            _ => unreachable!(),
+        let reg = idx & 0x0F;
+        match reg {
+            0..=7 => self.r[reg] = val,
+            8..=11 => self.a[reg - 8] = val,
+            _ => self.d[(reg - 12) & 3] = val,
         }
     }
 

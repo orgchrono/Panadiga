@@ -192,12 +192,33 @@ fn adversarial_nor_dump_integrity_blocks_swapped_mirrored_truncated_and_erased_d
     assert!(!r_erased.ok);
     assert!(r_erased.is_all_ff);
 
-    // 3. 16-bit byte-swapped dump ("XERTDAEH")
+    // 3. True 16-bit byte-swapped dump (chunks_exact(2) swap of "EXTRHEAD" -> "XERTEHDA" and "Loader ver0.61" -> "oLdarev r06.1")
     let mut swapped = vec![0xFFu8; NOR_MIN_VALID_DUMP_BYTES];
-    swapped[0x100..0x108].copy_from_slice(b"XERTDAEH");
+    swapped[0x20_000..0x30_000].fill(0x55);
+    let mut raw_swapped_pair = *b"EXTRHEAD";
+    for pair in raw_swapped_pair.as_chunks_mut::<2>().0 {
+        pair.swap(0, 1);
+    }
+    assert_eq!(&raw_swapped_pair, b"XERTEHDA");
+    swapped[0x100..0x108].copy_from_slice(&raw_swapped_pair);
     let r_swap = inspect_nor_dump_integrity(&swapped);
     assert!(!r_swap.ok);
     assert!(r_swap.byte_swapped_16bit);
+
+    let mut swapped_loader = vec![0xFFu8; NOR_MIN_VALID_DUMP_BYTES];
+    swapped_loader[0x20_000..0x30_000].fill(0x55);
+    let mut raw_loader = *b"Loader ver";
+    for pair in raw_loader.as_chunks_mut::<2>().0 {
+        pair.swap(0, 1);
+    }
+    assert_eq!(&raw_loader, b"oLdarev re");
+    swapped_loader[0x100..0x10A].copy_from_slice(&raw_loader);
+    assert!(inspect_nor_dump_integrity(&swapped_loader).byte_swapped_16bit);
+
+    // 3b. >= 99% blank (0x00 or 0xFF) dumps must fail integrity intake
+    let mut almost_zero = vec![0x00u8; NOR_MIN_VALID_DUMP_BYTES];
+    almost_zero[0x100..0x119].copy_from_slice(b"Loader ver0.61 [06/03/06]");
+    assert!(!inspect_nor_dump_integrity(&almost_zero).ok);
 
     // 4. Upper-half address-pin mirrored dump
     let mut half = vec![0x5Au8; NOR_MIN_VALID_DUMP_BYTES / 2];
@@ -211,8 +232,9 @@ fn adversarial_nor_dump_integrity_blocks_swapped_mirrored_truncated_and_erased_d
         Some(NOR_MIN_VALID_DUMP_BYTES / 2)
     );
 
-    // 5. Healthy non-mirrored NOR image with valid IPL banner
+    // 5. Healthy non-mirrored NOR image with valid IPL banner (<99% 0xFF/0x00)
     let mut valid_nor = vec![0xFFu8; NOR_MIN_VALID_DUMP_BYTES];
+    valid_nor[0x1_0000..0x2_0000].fill(0xA5);
     valid_nor[0x100..0x119].copy_from_slice(b"Loader ver0.61 [06/03/06]");
     valid_nor[0x12_0000..0x12_0008].copy_from_slice(b"EXTRHEAD");
     let r_ok = inspect_nor_dump_integrity(&valid_nor);

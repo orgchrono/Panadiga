@@ -64,7 +64,7 @@ fn bench_runtime_decrypts_frm_discovers_anchors_and_interpolates_region() {
     assert_eq!(plan.resolved_model_id.as_deref(), Some("DMR-EH55"));
     let reg = plan.interpolated_region.expect("interpolated LB region");
     assert_eq!(reg.tv_standard, "PAL-M");
-    assert_eq!(reg.aiof_vmodesel_hex, "0x0002");
+    assert_eq!(reg.aiof_vmodesel_hex, "0x8021");
     assert_eq!(plan.stages.len(), 2);
     let prog_stage = plan.stages.iter().find(|s| s.stage_kind == "PROG").unwrap();
     assert_eq!(

@@ -189,6 +189,18 @@ fn persist_transformed_flash(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let backup_nvram_path = backup_dir.join("nvram_corrupt_backup.bin");
+    ensure_distinct_cow_path(
+        &resolved_input,
+        &backup_nvram_path,
+        "Backup",
+        "input flash dump",
+    )?;
+    ensure_distinct_cow_path(
+        &resolved_output,
+        &backup_nvram_path,
+        "Backup",
+        "output flash image",
+    )?;
 
     log_println!("======================================================================");
     log_println!("   {banner_title}");

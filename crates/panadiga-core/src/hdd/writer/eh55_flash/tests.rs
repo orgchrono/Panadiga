@@ -39,6 +39,7 @@ fn make_req(
         extract_p1_mirror_from_image: false,
         backup_dir: dir.join("backups"),
         expected_gb_range: None,
+        allow_extended_4tb: false,
         detected_os_disks: os_disks,
     }
 }
@@ -255,6 +256,16 @@ fn capacity_bounds_support_5gb_to_2tb_and_reject_mismatched_drive_sizes() {
     let rep = execute_eh55_hdd_flash(&mut dev_5gb, &req, |_| {}).unwrap();
     assert_eq!(rep.mirror_main_lba, 9_834_016);
     assert!(rep.readback_verified);
+
+    // 4 TB range requires explicit allow_extended_4tb = true
+    let dev_3_8tb_bytes: u64 = 3_800u64 * 1_000_000_000;
+    let mut dev_4tb =
+        FileBackedMockFlashDevice::create(&dir.join("mock_4tb.bin"), dev_3_8tb_bytes, 7).unwrap();
+    req.expected_gb_range = Some((3500, 4000));
+    assert!(execute_eh55_hdd_flash(&mut dev_4tb, &req, |_| {}).is_err());
+    req.allow_extended_4tb = true;
+    let rep_4tb = execute_eh55_hdd_flash(&mut dev_4tb, &req, |_| {}).unwrap();
+    assert!(rep_4tb.readback_verified);
 
     let _ = fs::remove_dir_all(&dir);
 }

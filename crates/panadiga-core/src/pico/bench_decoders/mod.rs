@@ -1,6 +1,7 @@
 //! Pure Pico P7501 bench diagnostic decoders, command allowlist guard, and A/B harness analytics.
 
 mod ab_harness;
+mod command_policy;
 mod report_parsers;
 mod telemetry;
 mod types;
@@ -10,9 +11,12 @@ pub use ab_harness::{
 };
 pub use report_parsers::{
     evaluate_live_rail_gate, parse_busdiag_report, parse_panarsp_report, parse_pincheck_report,
-    parse_piologic_report, parse_status_output_report,
+    parse_piologic_report, parse_status_output_report, validate_pico_ssot_contract,
 };
-pub use telemetry::{validate_interactive_pico_command, validate_safe_bench_command};
+pub use telemetry::{
+    interactive_pico_command_requires_nonce, validate_interactive_pico_command,
+    validate_safe_bench_command,
+};
 pub use types::{
     AbBootRun, AbHarnessSummary, AbModeStats, BenchStatusReport, BusDiagBenchReport,
     FORBIDDEN_BENCH_TOKENS, PanarspBenchReport, PinCheckBenchRow, PiologicBenchReport,
@@ -105,6 +109,135 @@ mod tests {
         );
         assert!(validate_interactive_pico_command("UARTTXHEX 3F0D").is_ok());
         assert!(validate_interactive_pico_command("UARTSEND R 847F0000,10").is_ok());
+
+        // Multi-byte / large span lethal MMIO overlap checks (must never clamp down to 4 bytes)
+        assert!(validate_interactive_pico_command("FAST_READ 0xC0000000 0x2000").is_err());
+        assert!(validate_interactive_pico_command("DUMP 0xC0000000 0x10000").is_err());
+        assert!(validate_interactive_pico_command("FAST_READ 0xC0001008 8").is_err());
+        assert!(validate_safe_bench_command("DUMP 0xC0000000 0x10000").is_err());
+
+        // Interactive nonce requirement gate classification
+        assert!(interactive_pico_command_requires_nonce(
+            "FAST_WRITE 843F0100 0000 CONFIRM_UPPER_NOR"
+        ));
+        assert!(interactive_pico_command_requires_nonce(
+            "SECTOR PATCH 843F0000 AA 55 CONFIRM_UPPER_NOR"
+        ));
+        assert!(interactive_pico_command_requires_nonce("BOOTSEL"));
+        assert!(interactive_pico_command_requires_nonce("PAYLOAD RUN X"));
+        assert!(interactive_pico_command_requires_nonce(
+            "VAULT ERASE 1 CONFIRM"
+        ));
+        assert!(interactive_pico_command_requires_nonce(
+            "EEPROM WRITE 0x50 00 AA CONFIRM"
+        ));
+        assert!(interactive_pico_command_requires_nonce("RECIPE SAVE X"));
+        assert!(!interactive_pico_command_requires_nonce("VAULT VERIFY 1"));
+        assert!(!interactive_pico_command_requires_nonce("VAULT LIST"));
+        assert!(!interactive_pico_command_requires_nonce("VAULT STATUS"));
+        assert!(!interactive_pico_command_requires_nonce("VAULT DUMP 1"));
+        assert!(!interactive_pico_command_requires_nonce("EEPROM INFO"));
+        assert!(!interactive_pico_command_requires_nonce(
+            "EEPROM READ 0x50 0 16"
+        ));
+        assert!(!interactive_pico_command_requires_nonce("PAYLOAD LIST"));
+        assert!(!interactive_pico_command_requires_nonce("PAYLOAD INFO"));
+        assert!(!interactive_pico_command_requires_nonce("RECIPE"));
+        assert!(!interactive_pico_command_requires_nonce("RECIPE STATUS"));
+        assert!(interactive_pico_command_requires_nonce(
+            "UARTSEND W 807F0000 00"
+        ));
+        assert!(!interactive_pico_command_requires_nonce("STATUS"));
+        assert!(!interactive_pico_command_requires_nonce("ISOLATE"));
+        assert!(!interactive_pico_command_requires_nonce("IRTX POWER 16 1"));
+        assert!(!interactive_pico_command_requires_nonce("UARTSEND ?"));
+
+        // A-06: MD/DM/DUMP/$m stay read-only & nonce-free while $M/RAW:M/SA0 IPL writes block
+        for ro in [
+            "UARTSEND MD 80000000",
+            "UARTSEND DM 80000000",
+            "UARTSEND DUMP 80000000",
+            "PANARSP MEM:807F0000,4",
+            "UARTSEND $m80000000,4#b4",
+            "UARTTXHEX 246D38303030303030302C34236234",
+        ] {
+            let norm = validate_interactive_pico_command(ro)
+                .unwrap_or_else(|e| panic!("RO '{ro}' blocked: {e}"));
+            assert!(
+                !interactive_pico_command_requires_nonce(&norm),
+                "RO '{norm}' must not require nonce"
+            );
+        }
+        for ipl_write in [
+            "UARTSEND $M80000000,4:AA#00",
+            "UARTTXHEX 244D38303030303030302C343A4141233030",
+            "PANARSP RAW:M80000000,4:11",
+            "FAST_WRITE SA0 00 CONFIRM_UPPER_NOR",
+            "PANARSP JEDEC_ERASE:80000000",
+        ] {
+            assert!(
+                validate_interactive_pico_command(ipl_write).is_err(),
+                "IPL write '{ipl_write}' was not blocked"
+            );
+        }
+        let fw = validate_interactive_pico_command("FAST_WRITE 807F0000 8000 CONFIRM_UPPER_NOR")
+            .unwrap();
+        assert!(interactive_pico_command_requires_nonce(&fw));
+        let wm = validate_interactive_pico_command("UARTSEND WRITEMEM 807F0000 8000").unwrap();
+        assert!(interactive_pico_command_requires_nonce(&wm));
+        let nv_rsp = validate_interactive_pico_command("UARTSEND $M807F0000,1:FF#AA").unwrap();
+        assert!(interactive_pico_command_requires_nonce(&nv_rsp));
+
+        // R3 parity: unquoted WAITTX, PANARSP HEX:<hex>, DIAGWATCH directives, and sensitive verbs
+        assert!(
+            validate_interactive_pico_command("WAITTX 5000 NORMAL READY 522043303030313030450D")
+                .is_err()
+        );
+        assert!(validate_interactive_pico_command("WAITTX 5000 NORMAL READY ZZZZ").is_err());
+        assert!(validate_interactive_pico_command("UARTTXHEX NOT_HEX").is_err());
+        assert!(validate_interactive_pico_command("PANARSP HEX:ZZZZ").is_err());
+        assert!(
+            validate_interactive_pico_command("PANARSP HEX:244D38303030303030302C343A4141233030")
+                .is_err()
+        );
+        assert!(validate_safe_bench_command("PANARSP HEX:574D454D203830374630303030").is_err());
+        assert!(validate_safe_bench_command("DIAGWATCH 25000 JIG:2500 WRITE:847F0000,11").is_err());
+        assert!(validate_safe_bench_command("DIAGWATCH 25000 NORMAL FORMAT").is_err());
+        assert!(validate_safe_bench_command("DIAGWATCH 25000 NORMAL JUMP:50400000").is_err());
+        assert!(
+            validate_safe_bench_command("DIAGWATCH 25000 JIG:2500 READ:847F0000,20 RELEASE")
+                .is_ok()
+        );
+        assert!(
+            validate_interactive_pico_command("DIAGWATCH 25000 JIG:2500 WRITE:80000000,11")
+                .is_err()
+        );
+        assert!(!interactive_pico_command_requires_nonce(
+            "DIAGWATCH 25000 JIG:2500 READ:847F0000,20 RELEASE"
+        ));
+        for gated in [
+            "DIAGWATCH 25000 JIG:2500 WRITE:847F0000,11",
+            "DIAGWATCH 25000 NORMAL PANAMON_TXN:1",
+            "PANARSP HEX:4E4F52554E4C4F434B",
+            "PANARSP NORUNLOCK",
+            "BLACKBOX CLEAR",
+            "BLACKBOX SNAP",
+            "PROBE_CFG",
+            "GDB",
+            "BRIDGE 115200 PASSIVE",
+            "BREAK_IN 2",
+            "BOOT_PROFILE",
+            "RESET",
+            "JIGPIN LOW",
+            "ENGAGE",
+        ] {
+            assert!(
+                interactive_pico_command_requires_nonce(gated),
+                "expected nonce required for '{gated}'"
+            );
+        }
+        assert!(!interactive_pico_command_requires_nonce("BLACKBOX STATUS"));
+        assert!(!interactive_pico_command_requires_nonce("JIGPIN HIZ"));
     }
 
     #[test]
@@ -166,6 +299,79 @@ mod tests {
         }
         for &(sym, expected_code) in crate::constants::events::P7501_RES_CODES {
             assert_eq!(doc["res_codes"][sym].as_str(), Some(expected_code));
+        }
+    }
+
+    #[test]
+    fn status_ssot_contract_validation_accepts_match_allows_legacy_none_and_rejects_mismatch() {
+        let expected = format!("{:08X}", crate::ssot::pico_header::compute_pico_ssot_hash());
+        let with_hash = parse_status_output_report(&format!(
+            "[STANDBY] RXD=1 NSW5V=1 VDD=3.29V fault_latch=0 dropouts=0 ssot=0x{}\r\nPICO> ",
+            expected.to_ascii_lowercase()
+        ));
+        assert_eq!(
+            with_hash.ssot_contract_hash.as_deref(),
+            Some(expected.as_str())
+        );
+        assert_eq!(
+            validate_pico_ssot_contract(with_hash.ssot_contract_hash.as_deref(), &expected)
+                .unwrap(),
+            Some(expected.clone())
+        );
+
+        let legacy = parse_status_output_report(
+            "[STANDBY] RXD=1 NSW5V=1 VDD=3.29V fault_latch=0 dropouts=0\r\nPICO> ",
+        );
+        assert_eq!(legacy.ssot_contract_hash, None);
+        assert_eq!(
+            validate_pico_ssot_contract(legacy.ssot_contract_hash.as_deref(), &expected).unwrap(),
+            None
+        );
+
+        let mismatched = parse_status_output_report(
+            "[STANDBY] RXD=1 NSW5V=1 VDD=3.29V fault_latch=0 dropouts=0 ssot=DEADBEEF\r\nPICO> ",
+        );
+        assert_eq!(mismatched.ssot_contract_hash.as_deref(), Some("DEADBEEF"));
+        assert!(
+            validate_pico_ssot_contract(mismatched.ssot_contract_hash.as_deref(), &expected)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn live_rail_gate_rejects_nan_infinity_and_overvoltage() {
+        for bad_v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 2.49, 3.61, 5.00] {
+            let mut rpt = parse_status_output_report(
+                "[STANDBY] RXD=1 NSW5V=1 VDD=3.29V fault_latch=0 dropouts=0\r\nPICO> ",
+            );
+            rpt.vdd_volts = Some(bad_v);
+            assert!(
+                evaluate_live_rail_gate(&rpt).is_err(),
+                "expected gate STOP for vdd={bad_v}"
+            );
+        }
+        for bad_text in [
+            "[STANDBY] RXD=1 NSW5V=1 VDD=NaNV fault_latch=0 dropouts=0\r\nPICO> ",
+            "[STANDBY] RXD=1 NSW5V=1 VDD=infV fault_latch=0 dropouts=0\r\nPICO> ",
+            "[STANDBY] RXD=1 NSW5V=1 VDD=5.00V fault_latch=0 dropouts=0\r\nPICO> ",
+            "[STANDBY] RXD=1 NSW5V=1 VDD=3.61V fault_latch=0 dropouts=0\r\nPICO> ",
+        ] {
+            let rpt = parse_status_output_report(bad_text);
+            assert!(
+                evaluate_live_rail_gate(&rpt).is_err(),
+                "expected gate STOP for raw={bad_text}"
+            );
+        }
+        for good_text in [
+            "[STANDBY] RXD=1 NSW5V=1 VDD=2.50V fault_latch=0 dropouts=0\r\nPICO> ",
+            "[STANDBY] RXD=1 NSW5V=1 VDD=3.29V fault_latch=0 dropouts=0\r\nPICO> ",
+            "[STANDBY] RXD=1 NSW5V=1 VDD=3.60V fault_latch=0 dropouts=0\r\nPICO> ",
+        ] {
+            let rpt = parse_status_output_report(good_text);
+            assert!(
+                evaluate_live_rail_gate(&rpt).is_ok(),
+                "expected gate OK for raw={good_text}"
+            );
         }
     }
 }

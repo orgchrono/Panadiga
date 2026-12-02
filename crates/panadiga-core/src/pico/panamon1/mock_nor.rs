@@ -75,7 +75,8 @@ impl MockPanamon1Transport {
         out.extend_from_slice(&AM34_FLASH_UNCACHED_BASE.to_le_bytes());
         out.extend_from_slice(&AM34_FLASH_SIZE.to_le_bytes());
         out.extend_from_slice(&block_size.to_le_bytes());
-        for chunk in data.chunks(block_size as usize) {
+        let safe_block_size = (block_size as usize).max(1);
+        for chunk in data.chunks(safe_block_size) {
             let sum32 = chunk
                 .iter()
                 .fold(0u32, |acc, &b| acc.wrapping_add(u32::from(b)));

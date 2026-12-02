@@ -108,7 +108,7 @@ def feistel_crypt_edges(raw: bytes, span: int, rk: tuple, decrypt: bool = True) 
 
 
 def strip_panasonic_outer_header(raw: bytes) -> bytes:
-    if len(raw) >= 48 and raw[:12] == b"PANASONIC\x00\x00\x00" and raw[0x2C:0x30] == b"\x00\x00\x00\x00":
+    if len(raw) >= 48 + 8 and raw[:12] == b"PANASONIC\x00\x00\x00":
         return raw[48:]
     return raw
 
@@ -159,6 +159,8 @@ def lzss_decompress_pana(data: bytes, expected_size: int) -> bytes:
                 if expected_size > 0 and len(dst) >= expected_size:
                     return bytes(dst)
         else:
+            if src_i >= end:
+                break
             c = data[src_i]
             src_i += 1
             dst.append(c)
@@ -182,21 +184,41 @@ def detect_feistel_key(raw: bytes):
     return None, None
 
 
+MAX_EXTRHEAD_DECOMPRESSED_BYTES = 128 * 1024 * 1024
+
+
 def _decompress_payload(payload: bytes, algo: int, expected_size: int) -> bytes:
     import gzip
+    import io
     import lzma
     import zlib
 
+    if expected_size > MAX_EXTRHEAD_DECOMPRESSED_BYTES:
+        raise ValueError("EXTRHEAD expected size exceeds safety cap")
     if algo == 0:
-        return zlib.decompress(payload)
+        d_z = zlib.decompressobj()
+        out = d_z.decompress(payload, MAX_EXTRHEAD_DECOMPRESSED_BYTES + 1)
+        if len(out) > MAX_EXTRHEAD_DECOMPRESSED_BYTES or d_z.unconsumed_tail:
+            raise ValueError("EXTRHEAD zlib payload exceeds safety cap")
+        return out
     if algo == 1:
-        return gzip.decompress(payload)
+        with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz:
+            out = gz.read(MAX_EXTRHEAD_DECOMPRESSED_BYTES + 1)
+        if len(out) > MAX_EXTRHEAD_DECOMPRESSED_BYTES:
+            raise ValueError("EXTRHEAD gzip payload exceeds safety cap")
+        return out
     if algo == 2:
-        return lzss_decompress_pana(payload, expected_size)
+        return lzss_decompress_pana(payload, min(expected_size, MAX_EXTRHEAD_DECOMPRESSED_BYTES))
     if algo == 3:
         for fmt in (lzma.FORMAT_AUTO, lzma.FORMAT_ALONE, lzma.FORMAT_RAW):
             try:
-                return lzma.decompress(payload, format=fmt)
+                d_l = lzma.LZMADecompressor(format=fmt)
+                out = d_l.decompress(payload, max_length=MAX_EXTRHEAD_DECOMPRESSED_BYTES + 1)
+                if len(out) > MAX_EXTRHEAD_DECOMPRESSED_BYTES:
+                    raise ValueError("EXTRHEAD lzma payload exceeds safety cap")
+                return out
+            except ValueError:
+                raise
             except Exception:
                 continue
         raise ValueError("LZMA decompression failed")

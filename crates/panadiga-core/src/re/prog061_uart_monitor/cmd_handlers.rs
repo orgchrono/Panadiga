@@ -7,8 +7,10 @@ use anyhow::Result;
 use super::jedec_emit::{emit_nor_unlock_handler, emit_write_or_erase_handler};
 use super::mn103_emit::{
     PatchTable, emit_branch8_placeholder, emit_call16, emit_cond_jmp16, emit_jmp16_placeholder,
-    emit_print_str, emit_read_hex_u32_or_syntax, patch_s8_rel,
+    emit_mov_imm32, emit_print_str, emit_read_hex_u32_or_syntax, patch_s8_rel,
 };
+use crate::constants::AM34_LETHAL_MMIO_ADDR;
+use crate::ssot::pico_header::{P7501_AM34_LETHAL_REG2_ADDR_SSOT, P7501_AM34_LETHAL_REG2_LEN_SSOT};
 
 pub(super) struct HandlerEmitCtx {
     pub print_span_off: usize,
@@ -96,6 +98,22 @@ pub(super) fn emit_panamon1_cmd_handlers(
     Ok(())
 }
 
+fn emit_forbid_u32_range(
+    buf: &mut Vec<u8>,
+    pt: &mut PatchTable,
+    lo_inclusive: u32,
+    hi_inclusive: u32,
+    e05_err_off: usize,
+    tag: &str,
+) -> Result<()> {
+    let _ = emit_mov_imm32(buf, 0xC9, lo_inclusive); // cmp lo_inclusive, d1 (end_inclusive)
+    let br_below = emit_branch8_placeholder(buf, 0xC4); // bcs safe (end < lo)
+    let _ = emit_mov_imm32(buf, 0xDA, hi_inclusive); // cmp hi_inclusive, a2 (start)
+    emit_cond_jmp16(buf, pt, 0xC5, e05_err_off)?; // bhi skip err (start > hi)
+    let safe_off = buf.len();
+    patch_s8_rel(buf, br_below, safe_off, tag)
+}
+
 fn emit_read_handler(buf: &mut Vec<u8>, pt: &mut PatchTable, ctx: &HandlerEmitCtx) -> Result<()> {
     emit_read_hex_u32_or_syntax(buf, pt, ctx.read_hex_u32_off, ctx.syntax_err_off)?;
     buf.extend_from_slice(&[0xF1, 0xEA, 0xA0, b',']);
@@ -110,6 +128,25 @@ fn emit_read_handler(buf: &mut Vec<u8>, pt: &mut PatchTable, ctx: &HandlerEmitCt
     emit_print_str(buf, pt, 5, ctx.print_span_off);
     buf.extend_from_slice(&[0xAA, 0x00]);
     emit_cond_jmp16(buf, pt, 0xC9, ctx.prompt_loop)?;
+    // Fail-closed guard against u32 wrap-around and lethal AM34 MMIO windows on 'R'.
+    buf.extend_from_slice(&[0xF1, 0xD9, 0xE9, 0x29, 0xFF, 0xF1, 0x99]); // mov a2,d1; add d2,d1; add -1,d1; cmp a2,d1
+    emit_cond_jmp16(buf, pt, 0xC6, ctx.e05_err_off)?; // bcc (end >= start) skips jmp e05
+    emit_forbid_u32_range(
+        buf,
+        pt,
+        AM34_LETHAL_MMIO_ADDR,
+        AM34_LETHAL_MMIO_ADDR + 3,
+        ctx.e05_err_off,
+        "R_SAFE_L1",
+    )?;
+    emit_forbid_u32_range(
+        buf,
+        pt,
+        P7501_AM34_LETHAL_REG2_ADDR_SSOT,
+        P7501_AM34_LETHAL_REG2_ADDR_SSOT + P7501_AM34_LETHAL_REG2_LEN_SSOT - 1,
+        ctx.e05_err_off,
+        "R_SAFE_L2",
+    )?;
     let r_loop = buf.len();
     buf.extend_from_slice(&[0xF0, 0x42]);
     emit_call16(buf, pt, ctx.put_hex_byte_off);

@@ -300,9 +300,10 @@ pub fn build_dynamic_bench_runtime_plan_with_keyring(
         .iter()
         .find_map(|s| s.bgo_partition_base_hex.as_deref())
         .unwrap_or("0x84130000");
-    let model_id_str = resolved_profile
-        .as_ref()
-        .map_or_else(|| "DMR-EH55".to_string(), |r| r.manifest.model_id.clone());
+    let model_id_str = resolved_profile.as_ref().map_or_else(
+        || crate::constants::DEFAULT_MODEL_ID.to_string(),
+        |r| r.manifest.model_id.clone(),
+    );
 
     let mut pico_p7501_commands = vec![
         "PING".to_string(),

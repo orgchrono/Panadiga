@@ -38,6 +38,7 @@ pub struct ComposedHddFlashRequest {
     pub confirmation_token: String,
     pub backup_dir: PathBuf,
     pub expected_gb_range: Option<(u32, u32)>,
+    pub allow_extended_4tb: bool,
     pub detected_os_disks: Option<Vec<String>>,
     pub main_source_path: Option<PathBuf>,
     pub drv_source_path: Option<PathBuf>,
@@ -99,13 +100,41 @@ where
         .map(prepare_drv_extrhead)
         .transpose()?;
 
-    if let Some(ref m) = main_payload
-        && LBA_PARTITION_1_OFFSET + (m.len() as u64) > mirror_offset_bytes
-    {
-        bail!(
-            "Composed P1 MAIN ({} B) exceeds mirror LBA {mirror_main_lba}",
-            m.len()
-        );
+    if let Some(ref m) = main_payload {
+        let p1_end = LBA_PARTITION_1_OFFSET
+            .checked_add(m.len() as u64)
+            .ok_or_else(|| anyhow::anyhow!("Composed P1 MAIN end offset overflow"))?;
+        if p1_end > LBA_PARTITION_2_OFFSET {
+            bail!(
+                "Composed P1 MAIN ({} B) exceeds Partition 2 start (0x{LBA_PARTITION_2_OFFSET:X})",
+                m.len()
+            );
+        }
+        if p1_end > mirror_offset_bytes {
+            bail!(
+                "Composed P1 MAIN ({} B) exceeds mirror LBA {mirror_main_lba}",
+                m.len()
+            );
+        }
+        let mirror_end = mirror_offset_bytes
+            .checked_add(m.len() as u64)
+            .ok_or_else(|| anyhow::anyhow!("Composed Mirror MAIN end offset overflow"))?;
+        if mirror_end > disk_bytes {
+            bail!(
+                "Composed Mirror MAIN end ({mirror_end} B) exceeds target disk size {disk_bytes} B"
+            );
+        }
+    }
+    if let Some(ref d) = drv_payload {
+        let p2_end = LBA_PARTITION_2_OFFSET
+            .checked_add(d.len() as u64)
+            .ok_or_else(|| anyhow::anyhow!("Composed P2 DRV end offset overflow"))?;
+        if p2_end > mirror_offset_bytes || p2_end > disk_bytes {
+            bail!(
+                "Composed P2 DRV ({} B, end={p2_end} B) exceeds mirror offset (0x{mirror_offset_bytes:X}) or disk size ({disk_bytes} B)",
+                d.len()
+            );
+        }
     }
     let emu_gate = require_prewrite_gate(PreWriteTarget::ComposedHddStream {
         total_sectors,

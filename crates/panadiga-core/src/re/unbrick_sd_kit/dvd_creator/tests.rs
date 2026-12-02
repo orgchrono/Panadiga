@@ -3,7 +3,10 @@
 use std::cell::RefCell;
 use std::path::Path;
 
-use super::burn_os::{build_imapi2_burn_script, build_linux_burn_args, build_macos_burn_args};
+use super::burn_os::{
+    build_imapi2_burn_script, build_linux_burn_args, build_macos_burn_args,
+    is_valid_linux_optical_device, resolve_windows_powershell_path, validate_burner_id,
+};
 use super::*;
 
 #[derive(Default)]
@@ -86,9 +89,44 @@ fn dvd_creator_synthesizes_iso9660_level1_enforces_emu_gate_and_lockout() {
 fn cross_platform_1x_burner_builders_include_min_speed_and_dao_flags() {
     let iso = Path::new("recovery_eh55.iso");
     let win_script = build_imapi2_burn_script("DRIVE_ID_1", iso);
+    assert!(win_script.contains("$env:PANADIGA_BURNER_ID"));
+    assert!(win_script.contains("$env:PANADIGA_ISO_PATH"));
+    assert!(!win_script.contains("DRIVE_ID_1"));
     assert!(win_script.contains("ForceMediaToBeClosed = $true"));
     assert!(win_script.contains("SetWriteSpeed"));
     assert!(win_script.contains("SupportedWriteSpeeds | Sort-Object"));
+    assert!(resolve_windows_powershell_path().is_absolute());
+
+    // Shell/injection metacharacters in burner_id must fail closed
+    assert!(validate_burner_id("/dev/sr0;whoami").is_err());
+    assert!(validate_burner_id("DRIVE'\nInvoke-Expression x").is_err());
+    assert!(is_valid_linux_optical_device("/dev/sr0"));
+    assert!(!is_valid_linux_optical_device("/dev/sda"));
+
+    // Unlisted burner_id must be refused by enumerate_burners check
+    let mock = MockOpticalBackend::default();
+    let unlisted = DvdCreatorRequest {
+        burner_id: Some("/dev/sr9".into()),
+        confirm_token: Some("CONFIRM-sr9".into()),
+        dry_run: true,
+        ..Default::default()
+    };
+    assert!(create_dvd_recovery_disc_with_backend(&unlisted, &mock, |_| {}).is_err());
+
+    // CoW check rejects overwriting DIGADIAG/PANA_DVD in-place, and bogus PANA_DVD fails audit
+    let tmp = std::env::temp_dir().join(format!("panadiga_dvd_r3_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    let bad_frm = tmp.join("bad_pana_dvd.frm");
+    fs::write(&bad_frm, b"NOT_A_VALID_PANASONIC_FRM_PAYLOAD").unwrap();
+    let iso_target = tmp.join("out.iso");
+    let cow_req = DvdCreatorRequest {
+        pana_dvd_path: Some(bad_frm.clone()),
+        ..Default::default()
+    };
+    assert!(create_dvd_recovery_iso(&cow_req, &bad_frm).is_err());
+    assert!(create_dvd_recovery_iso(&cow_req, &iso_target).is_err());
+    let _ = fs::remove_dir_all(&tmp);
 
     let xor_args = build_linux_burn_args("xorriso", "/dev/sr0", iso);
     assert!(xor_args.contains(&"speed=1".to_string()));

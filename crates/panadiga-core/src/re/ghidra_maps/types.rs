@@ -171,6 +171,16 @@ pub struct GhidraMapQueryResponse {
     pub atlas_summary: Option<ForensicAtlasSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub atlas_sha256: Option<String>,
+    #[serde(default)]
+    pub atlas_truncated: bool,
+    #[serde(default)]
+    pub total_matching_headers: usize,
+    #[serde(default)]
+    pub total_matching_hex_constants: usize,
+    #[serde(default)]
+    pub total_matching_bitwise_patterns: usize,
+    #[serde(default)]
+    pub total_matching_doc_functions: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matching_headers: Vec<AtlasHeaderFooter>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

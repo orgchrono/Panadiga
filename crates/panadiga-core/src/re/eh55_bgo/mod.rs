@@ -5,8 +5,10 @@
 
 mod audit;
 mod audit_helpers;
+mod geometry;
 pub mod live_apply;
 mod nfd_dir;
+mod norfrom_capsule;
 pub mod norfrom_install;
 pub mod repair_plan;
 
@@ -54,6 +56,14 @@ pub const EH55_BGO_SECTOR_STRIDE: usize = 0x1_0000;
 pub const EH55_BGO_MAX_PID: u16 = 0x0F24;
 /// Expected number of Partition 2 (`0xF201..=0xF228`) sectors in a healthy EH55 BGO volume.
 pub const EH55_BGO_EXPECTED_P2_COUNT: usize = 40;
+/// `[nfrom]` `config1` page index holding `ID 0x0117` (`0x53185E30 - 0x53184B44 = 0x12EC = page 9 + 0x00EC`).
+pub const NFROM_CONFIG1_TV_SYS_PAGE_INDEX: usize = 9;
+/// Byte offset inside `[nfrom] config1[page=9]` for `ID 0x0117`.
+pub const NFROM_CONFIG1_TV_SYS_PAGE_OFF: usize = 0x00EC;
+pub const NFROM_CONFIG1_TV_SYS_PAGE_OFF_HEX: &str = "0x00EC";
+/// Verified polarity of `[nfrom]` `ID 0x0117`: `0x01 = NTSC`, `0x00 = PAL / PAL-M`.
+pub const NFROM_CONFIG1_ID0117_NTSC: u8 = 0x01;
+pub const NFROM_CONFIG1_ID0117_PAL: u8 = 0x00;
 
 const _: () = assert!(
     (AM34_EH55_FLASH_BGO_BASE - AM34_FLASH_UNCACHED_BASE) as usize == 0x13_0000

@@ -2,7 +2,7 @@
 
 //! Top-level container auto-detection and sub-container unpacking for Panasonic `.FRM` images.
 
-use super::decode_slot::decode_module_slot;
+use super::decode_slot::{DecodeSlotContext, decode_module_slot};
 use super::types::{UniversalFrmContainer, UniversalFrmFormat, UniversalFrmSubContainer};
 use crate::aes128::{FrmKeyring, PanaAesKeyPair};
 use crate::codec::read_u32_le;
@@ -44,8 +44,13 @@ fn unpack_single_subcontainer(
         (None, true)
     };
 
-    let (mut key_name, mut rk, layout, mut entries) = decrypt_frm_toc_with_keyring(raw, keyring);
-    let mut toc_encrypted = true;
+    let try_feistel = !has_outer_48b || outer_toc_enc_flag;
+    let (mut key_name, mut rk, mut layout, mut entries) = if try_feistel {
+        decrypt_frm_toc_with_keyring(raw, keyring)
+    } else {
+        (None, [0u8; 32], TocLayout::Sd64B, Vec::new())
+    };
+    let mut toc_encrypted = !entries.is_empty();
     let mut sd_plain_layout = None;
 
     if entries.is_empty() {
@@ -62,12 +67,19 @@ fn unpack_single_subcontainer(
             }
         } else if outer_toc_enc_flag
             && let Some((slow_name, slow_rk, _score)) = find_feistel_key_slow_with_keyring(
-                &after_hdr[..after_hdr.len().min(0x1800)],
+                &after_hdr[..after_hdr.len().min(PANA_SD_TOC_REGION_SIZE)],
                 keyring,
             )
         {
-            key_name = Some(slow_name);
-            rk = slow_rk;
+            let (slow_layout, slow_entries) =
+                super::super::toc::parse_decrypted_toc_with_key(raw, &slow_rk);
+            if !slow_entries.is_empty() {
+                toc_encrypted = true;
+                key_name = Some(slow_name);
+                rk = slow_rk;
+                layout = slow_layout;
+                entries = slow_entries;
+            }
         }
     }
 
@@ -108,20 +120,18 @@ fn unpack_single_subcontainer(
     };
 
     let is_bluray_rules = matches!(format, UniversalFrmFormat::BlurayFeistel);
+    let slot_ctx = DecodeSlotContext {
+        stride,
+        uses_adler32,
+        outer_encrypted: toc_encrypted,
+        rk: &rk,
+        is_bluray_rules,
+    };
     let mut modules = Vec::with_capacity(entries.len());
     for entry in &entries {
         let slot_off = entry.index * stride;
         let slot_raw = &decrypted_toc[slot_off..slot_off + stride];
-        modules.push(decode_module_slot(
-            raw,
-            slot_raw,
-            entry,
-            stride,
-            uses_adler32,
-            toc_encrypted,
-            &rk,
-            is_bluray_rules,
-        )?);
+        modules.push(decode_module_slot(raw, slot_raw, entry, &slot_ctx)?);
     }
 
     let toc_region_size = modules

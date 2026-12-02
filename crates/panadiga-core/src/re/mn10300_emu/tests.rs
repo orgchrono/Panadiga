@@ -447,3 +447,33 @@ fn test_lethal_mmio_and_wraparound_blocked_across_widths() {
         Err(Mn103Fault::UnmappedWrite(_))
     ));
 }
+
+#[test]
+fn test_write_u32_honors_nor_policy_and_pc_add_rejects_u32_overflow() {
+    let mut vm = Mn103Vm::new();
+    vm.map_segment(0x8400_0000, vec![0xFFu8; 0x80_0000], true);
+    vm.map_segment(0xFFFF_FFF0, vec![0x20u8; 16], false);
+
+    assert_eq!(
+        vm.write_u32(0x8404_0000, 0x1122_3344),
+        Err(Mn103Fault::IplWriteProtected(0x8404_0000))
+    );
+    vm.nor_write_policy = crate::pico::rsp_codec::policy::NorWritePolicy::UpperNorAppUnlocked;
+    // Even with UpperNorAppUnlocked, direct RAM-like 32-bit writes to NOR are rejected; must use JEDEC sequences.
+    assert_eq!(
+        vm.write_u32(0x8404_0000, 0x1122_3344),
+        Err(Mn103Fault::IplWriteProtected(0x8404_0000))
+    );
+    vm.write_u16(0x8400_0AAA, 0x00AA).unwrap();
+    vm.write_u16(0x8400_0554, 0x0055).unwrap();
+    vm.write_u16(0x8400_0AAA, 0x00A0).unwrap();
+    vm.write_u16(0x8404_0000, 0x3344).unwrap();
+    assert_eq!(vm.read_u16(0x8404_0000).unwrap(), 0x3344);
+    assert_eq!(
+        vm.write_u32(0x8400_0000, 0x1122_3344),
+        Err(Mn103Fault::IplWriteProtected(0x8400_0000))
+    );
+
+    vm.pc = 0xFFFF_FFFF;
+    assert_eq!(vm.step(), Err(Mn103Fault::UnmappedRead(0xFFFF_FFFF)));
+}

@@ -4,7 +4,7 @@
 //!
 //! Built directly on [`crate::re::mn10300_emit`] without opcode duplication.
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::constants::AM34_SYS_STATUS_REG;
@@ -196,23 +196,37 @@ pub fn build_ch1_call_stub(fn_va: u32, arg_u32: u32, sdram_base: u32) -> Compile
     }
 }
 
-/// Builds a compact stub writing `(addr, value)` pairs and returning cleanly with `RETS`.
+/// Builds a compact stub writing `(addr, value)` pairs and returning cleanly with `RETS` (fail-closed on lethal MMIO or CS0 NOR).
 pub fn build_mmio_write_stub(
     name: &str,
     sdram_base: u32,
     writes: &[(u32, u32)],
-) -> CompiledProbeStub {
+) -> Result<CompiledProbeStub> {
+    for &(addr, _) in writes {
+        if crate::pico::rsp_codec::policy::is_am34_lethal_mmio_address(addr, 4) {
+            bail!(
+                "Refusing DAVIS MMIO stub write targeting forbidden lethal AM34 register 0x{addr:08X}"
+            );
+        }
+        if crate::pico::rsp_codec::policy::is_nor_write_blocked_with_policy(
+            addr,
+            4,
+            crate::pico::rsp_codec::policy::NorWritePolicy::NvramOnly,
+        ) {
+            bail!("Refusing DAVIS MMIO stub write targeting read-only NOR 0x{addr:08X} (E05)");
+        }
+    }
     let mut buf = Vec::with_capacity(writes.len() * 12 + 4);
     for &(addr, val) in writes {
         emit_mmio_write32(&mut buf, addr, val);
     }
     emit_rets(&mut buf);
-    CompiledProbeStub {
+    Ok(CompiledProbeStub {
         name: name.to_string(),
         load_va: sdram_base,
         code: buf,
         output_va: None,
         output_len: 0,
         meta_va: None,
-    }
+    })
 }

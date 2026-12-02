@@ -22,6 +22,7 @@ fn streaming_composed_hdd_flash_writes_layout_and_patched_main_drv_without_100mb
         confirmation_token: "CONFIRM-PhysicalDrive4".into(),
         backup_dir: backup_dir.clone(),
         expected_gb_range: Some((5, 260)),
+        allow_extended_4tb: false,
         detected_os_disks: Some(vec![r"\\.\PhysicalDrive0".into()]),
         main_source_path: None,
         drv_source_path: None,

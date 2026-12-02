@@ -13,13 +13,16 @@ use std::time::Duration;
 #[cfg(test)]
 use serialport::SerialPort;
 
+#[cfg(test)]
+use crate::constants::AM34_FLASH_SIZE;
+
 use super::panamon1::{
     PANAMON1_FULL_PROMPT, PANAMON1_READ_CHUNK_BYTES, PANAMON1_RETRY_PACING_US,
     parse_panamon1_read_bytes, query_panamon1_uart,
 };
 use super::rsp_codec::{
-    NorWritePolicy, build_am34_gdb_memory_map_xml, build_rsp_frame,
-    is_nor_write_blocked_with_policy,
+    NorWritePolicy, build_am34_gdb_memory_map_xml_for_flash, build_rsp_frame,
+    is_nor_write_blocked_for_flash,
 };
 
 mod tcp_server;
@@ -27,7 +30,7 @@ mod tcp_server;
 #[cfg(test)]
 mod tests;
 
-pub use tcp_server::serve_panamon1_tcp_client;
+pub use tcp_server::{serve_panamon1_tcp_client, serve_panamon1_tcp_client_for_flash};
 
 /// Target monitor mode used behind TCP `127.0.0.1:3333` GDB RSP bridge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -191,6 +194,7 @@ fn handle_read_mem_cmd<T: Read + Write + ?Sized>(rest: &str, serial: Option<&mut
 fn handle_write_mem_cmd<T: Read + Write + ?Sized>(
     is_binary_x: bool,
     rest: &[u8],
+    flash_bytes: u64,
     serial: Option<&mut T>,
     policy: NorWritePolicy,
 ) -> String {
@@ -203,10 +207,15 @@ fn handle_write_mem_cmd<T: Read + Write + ?Sized>(
     let Some((addr, len)) = parse_rsp_addr_len(hdr) else {
         return "E01".to_string();
     };
-    if is_lethal_am34_register(addr, len) || is_nor_write_blocked_with_policy(addr, len, policy) {
+    if is_lethal_am34_register(addr, len)
+        || is_nor_write_blocked_for_flash(addr, len, flash_bytes, policy)
+    {
         return "E05".to_string();
     }
     let payload = &rest[colon + 1..];
+    if len > MAX_GDB_RSP_MEM_BYTES || payload.len() > crate::pico::rsp_codec::MAX_RSP_ACCUM_BYTES {
+        return "E01".to_string();
+    }
     if is_binary_x && len == 0 && payload.is_empty() {
         return "OK".to_string();
     }
@@ -233,15 +242,25 @@ fn handle_write_mem_cmd<T: Read + Write + ?Sized>(
     write_bytes_via_panamon1(port, addr, &bytes).to_string()
 }
 
+#[cfg(test)]
 pub(super) fn handle_panamon1_rsp_bytes_io<T: Read + Write + ?Sized>(
     cmd_bytes: &[u8],
+    serial: Option<&mut T>,
+    policy: &mut NorWritePolicy,
+) -> Vec<u8> {
+    handle_panamon1_rsp_bytes_io_for_flash(cmd_bytes, AM34_FLASH_SIZE as u64, serial, policy)
+}
+
+pub(super) fn handle_panamon1_rsp_bytes_io_for_flash<T: Read + Write + ?Sized>(
+    cmd_bytes: &[u8],
+    flash_bytes: u64,
     serial: Option<&mut T>,
     policy: &mut NorWritePolicy,
 ) -> Vec<u8> {
     if let Some((&op, rest)) = cmd_bytes.split_first()
         && matches!(op, b'M' | b'X')
     {
-        let payload = handle_write_mem_cmd(op == b'X', rest, serial, *policy);
+        let payload = handle_write_mem_cmd(op == b'X', rest, flash_bytes, serial, *policy);
         return build_rsp_frame(payload.as_bytes(), false).unwrap_or_default();
     }
 
@@ -254,7 +273,10 @@ pub(super) fn handle_panamon1_rsp_bytes_io<T: Read + Write + ?Sized>(
     } else if cmd == "qAttached" {
         "1".to_string()
     } else if cmd.starts_with("qXfer:memory-map:read::") {
-        format!("l{}", build_am34_gdb_memory_map_xml(true, false))
+        format!(
+            "l{}",
+            build_am34_gdb_memory_map_xml_for_flash(flash_bytes, true, false)
+        )
     } else if cmd == "qPanadigaNorUnlock:CONFIRM_UPPER_NOR" {
         if let Some(port) = serial {
             let reply =
@@ -288,9 +310,19 @@ pub(super) fn handle_panamon1_rsp_bytes_io<T: Read + Write + ?Sized>(
         } else {
             "OK".to_string()
         }
+    } else if cmd == "D" || cmd.starts_with("D;") || cmd == "k" || cmd.starts_with("vKill") {
+        let was_unlocked = *policy != NorWritePolicy::NvramOnly;
+        *policy = NorWritePolicy::NvramOnly;
+        if was_unlocked
+            && (cmd == "D" || cmd.starts_with("D;") || cmd.starts_with("vKill"))
+            && let Some(port) = serial
+        {
+            let _ = query_panamon1_with_retry(port, "U LOCK", Duration::from_millis(1000));
+        }
+        "OK".to_string()
     } else if cmd == "?" {
         "S05".to_string()
-    } else if cmd.starts_with('H') || cmd == "k" {
+    } else if cmd.starts_with('H') {
         "OK".to_string()
     } else if cmd == "g" {
         // Return 28x32-bit zeroed MN103S snapshot (pc=0x50400000 DIAG_PROG_RAM entry) cleanly

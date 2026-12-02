@@ -24,32 +24,99 @@ pub struct DriveWriteReport {
 /// Windows (`\\.\PhysicalDrive0`) or macOS (`/dev/disk0*`, `/dev/rdisk0*`).
 #[must_use]
 pub fn is_unconditional_os_boot_disk(device_path: &str) -> bool {
-    let normalized = device_path.trim().to_ascii_lowercase();
-    normalized.contains("physicaldrive0")
+    let trimmed = device_path.trim();
+    let normalized = trimmed.to_ascii_lowercase();
+    let slash_norm = normalized.replace('/', "\\");
+    let has_pd0 = slash_norm.contains("physicaldrive0")
+        && !slash_norm
+            .strip_prefix(r"\\.\physicaldrive")
+            .is_some_and(|rest| rest.chars().next().is_some_and(|c| matches!(c, '1'..='9')));
+    has_pd0
         || normalized == "/dev/disk0"
         || normalized == "/dev/rdisk0"
         || normalized.starts_with("/dev/disk0s")
         || normalized.starts_with("/dev/rdisk0s")
 }
 
-/// Returns `true` when `device_path` targets an NVMe block device or raw NT/GLOBALROOT symlink alias
-/// capable of bypassing drive-index safety filters.
+/// Validates that a Windows raw device path strictly matches `^\\\\\.\\PhysicalDrive[1-9]\d*$`,
+/// blocking `PhysicalDrive0`, drive-letter volumes (`\\.\C:`), `\\?\Volume{...}`, `HarddiskVolume`,
+/// `HarddiskNPartitionM`, `Scsi`, `GLOBALROOT`, and forward-slash `//./` or `//?/`.
+pub fn validate_strict_windows_physical_drive_path(device_path: &str) -> Result<()> {
+    let trimmed = device_path.trim();
+    if trimmed.is_empty() {
+        bail!("Device path cannot be empty.");
+    }
+    let Some(rest) = trimmed.strip_prefix(r"\\.\") else {
+        bail!(
+            "FATAL SAFETY INVARIANT VIOLATION: Windows raw target '{}' must start strictly with \\\\.\\PhysicalDrive[1-9]\\d*.",
+            device_path
+        );
+    };
+    let prefix_ok = rest
+        .as_bytes()
+        .get(..13)
+        .is_some_and(|head| head.eq_ignore_ascii_case(b"PhysicalDrive"));
+    if rest.len() <= "PhysicalDrive".len() || !prefix_ok {
+        bail!(
+            "FATAL SAFETY INVARIANT VIOLATION: Non-PhysicalDrive Windows device namespace '{}' is blocked.",
+            device_path
+        );
+    }
+    let digits = &rest[13..];
+    let mut chars = digits.chars();
+    let valid_first = chars.next().is_some_and(|c| matches!(c, '1'..='9'));
+    if !valid_first || !chars.all(|c| c.is_ascii_digit()) {
+        bail!(
+            "FATAL SAFETY INVARIANT VIOLATION: Windows target '{}' must reference PhysicalDrive1+ without leading zeros or suffixes.",
+            device_path
+        );
+    }
+    Ok(())
+}
+
+/// Returns `true` when `device_path` targets an NVMe block device, non-PhysicalDrive NT/Volume
+/// namespace, or slash-obfuscated raw device alias capable of bypassing drive-index safety filters.
 #[must_use]
 pub fn is_forbidden_nvme_or_raw_nt_path(device_path: &str) -> bool {
-    let normalized = device_path.trim().to_ascii_lowercase();
-    normalized.contains("globalroot")
-        || normalized.contains("\\device\\harddisk")
-        || normalized.contains("/device/harddisk")
-        || normalized.starts_with(r"\\?\storage#")
-        || normalized.starts_with("/dev/nvme")
-        || normalized.starts_with(r"\\.\nvme")
+    let trimmed = device_path.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let normalized = trimmed.to_ascii_lowercase();
+    let slash_norm = normalized.replace('/', "\\");
+    let is_windows_device_like = slash_norm.starts_with(r"\\")
+        || slash_norm.starts_with(r"\device\")
+        || slash_norm.starts_with(r"\??\")
+        || slash_norm.contains("globalroot")
+        || slash_norm.contains(r"\device\harddisk")
+        || slash_norm.contains("harddisk")
+        || slash_norm.contains("volume{")
+        || slash_norm.contains("physicaldrive")
+        || (slash_norm.len() >= 2
+            && slash_norm.as_bytes()[0].is_ascii_alphabetic()
+            && slash_norm.as_bytes()[1] == b':'
+            && (slash_norm.len() == 2
+                || (slash_norm.len() == 3 && slash_norm.as_bytes()[2] == b'\\')));
+    if is_windows_device_like && validate_strict_windows_physical_drive_path(trimmed).is_err() {
+        return true;
+    }
+    slash_norm.starts_with(r"\dev\nvme") || slash_norm.starts_with(r"\\.\nvme")
+}
+
+fn canonicalize_bsd_raw_disk_alias(s: &str) -> String {
+    if let Some(rest) = s.strip_prefix("/dev/rdisk") {
+        format!("/dev/disk{rest}")
+    } else {
+        s.to_string()
+    }
 }
 
 /// Checks whether `target` matches `os_disk` or a partition suffix of `os_disk`,
-/// preventing `/dev/disk1` from falsely matching `/dev/disk10` or `/dev/sda` from blocking `/dev/sdaa`.
+/// preventing `/dev/disk1` from falsely matching `/dev/disk10` or `/dev/sda` from blocking `/dev/sdaa`,
+/// while normalizing macOS `/dev/disk<N>` and `/dev/rdisk<N>` aliases identically.
 pub(crate) fn target_matches_base_disk_or_partition(target: &str, os_disk: &str) -> bool {
-    let t = target.trim().to_ascii_lowercase();
-    let d = os_disk.trim().to_ascii_lowercase();
+    let t = canonicalize_bsd_raw_disk_alias(&target.trim().to_ascii_lowercase());
+    let d = canonicalize_bsd_raw_disk_alias(&os_disk.trim().to_ascii_lowercase());
     if d.is_empty() || !t.starts_with(&d) {
         return false;
     }
@@ -67,31 +134,46 @@ pub(crate) fn target_matches_base_disk_or_partition(target: &str, os_disk: &str)
     }
 }
 
+fn check_candidate_path_safety(candidate: &str, detected_os_disks: Option<&[&str]>) -> Result<()> {
+    let normalized = candidate.trim().to_ascii_lowercase();
+    let is_default_os_boot = is_unconditional_os_boot_disk(candidate);
+    let is_forbidden_alias_or_nvme = is_forbidden_nvme_or_raw_nt_path(candidate);
+    let is_raw_block_path = normalized.starts_with(r"\\") || normalized.starts_with("/dev/");
+    let is_detected_os_disk = match detected_os_disks {
+        Some(os_disks) => os_disks
+            .iter()
+            .any(|os_dev| target_matches_base_disk_or_partition(&normalized, os_dev)),
+        None => is_raw_block_path || target_matches_base_disk_or_partition(&normalized, "/dev/sda"),
+    };
+    if is_default_os_boot || is_forbidden_alias_or_nvme || is_detected_os_disk {
+        bail!(
+            "FATAL SAFETY INVARIANT VIOLATION: Access to {} is unconditionally locked! \
+            OS boot drives, GLOBALROOT aliases, non-PhysicalDrive namespaces, and NVMe buses (or unverified raw drives without host OS disk discovery) can never be overwritten by Panadiga.",
+            candidate
+        );
+    }
+    Ok(())
+}
+
 /// Pure safety lockout validator checking host OS boot drives, NVMe/GLOBALROOT traps & exact confirmation token.
 pub fn verify_safety_lockout_with_os_disks(
     device_path: &str,
     confirmation_token: &str,
     detected_os_disks: Option<&[&str]>,
 ) -> Result<()> {
-    let normalized = device_path.trim().to_ascii_lowercase();
-    let is_default_os_boot = is_unconditional_os_boot_disk(device_path);
-    let is_forbidden_alias_or_nvme = is_forbidden_nvme_or_raw_nt_path(device_path);
-    let is_detected_os_disk = match detected_os_disks {
-        Some(os_disks) => os_disks
-            .iter()
-            .any(|os_dev| target_matches_base_disk_or_partition(&normalized, os_dev)),
-        None => target_matches_base_disk_or_partition(&normalized, "/dev/sda"),
-    };
-    if is_default_os_boot || is_forbidden_alias_or_nvme || is_detected_os_disk {
-        bail!(
-            "FATAL SAFETY INVARIANT VIOLATION: Access to {} is unconditionally locked! \
-            OS boot drives, GLOBALROOT aliases, and NVMe buses can never be overwritten by Panadiga.",
-            device_path
-        );
+    let trimmed = device_path.trim();
+    if trimmed.is_empty() {
+        bail!("Device path cannot be empty.");
+    }
+    check_candidate_path_safety(trimmed, detected_os_disks)?;
+    #[cfg(unix)]
+    if let Ok(canon) = std::fs::canonicalize(trimmed) {
+        let canon_str = canon.to_string_lossy();
+        check_candidate_path_safety(&canon_str, detected_os_disks)?;
     }
 
-    let expected_token = format!("CONFIRM-{}", device_path.trim_start_matches(r"\\.\"));
-    if confirmation_token != expected_token {
+    let expected_token = format!("CONFIRM-{}", trimmed.trim_start_matches(r"\\.\"));
+    if confirmation_token.trim() != expected_token {
         bail!(
             "Confirmation token mismatch! Expected '{}', got '{}'. Operation aborted.",
             expected_token,
@@ -139,8 +221,9 @@ pub fn open_verified_block_device(device_path: &str, confirmation_token: &str) -
     verify_safety_lockout(device_path, confirmation_token)?;
 
     let trimmed = device_path.trim();
-    let is_raw_block_target = trimmed.starts_with(r"\\.\")
-        || trimmed.starts_with(r"\\?\")
+    let slash_norm = trimmed.replace('/', "\\");
+    let is_raw_block_target = slash_norm.starts_with(r"\\")
+        || slash_norm.starts_with(r"\")
         || trimmed.starts_with("/dev/");
     if is_raw_block_target {
         if let Ok(drives) = super::discovery::list_physical_drives() {

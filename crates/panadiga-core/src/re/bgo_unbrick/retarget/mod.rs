@@ -99,7 +99,7 @@ pub fn enforce_train_evidence_tier(
     Ok(train.evidence.tier)
 }
 
-/// Positive mathematical allowlist invariant for R3: proves that a `ProgBgoRetargetSpec` interval
+/// Positive mathematical allowlist invariant: proves that a `ProgBgoRetargetSpec` interval
 /// `[start_off, end_incl_off]` is:
 /// 1. Strictly contained inside the SSOT `nor_layout.regions[kind == Bgo]` span;
 /// 2. Aligned at both boundaries to physical sectors of `nor_layout.flash_ref` (`derive_sector_table`);
@@ -364,6 +364,7 @@ pub fn detect_prog_bgo_geometry(data: &[u8]) -> Result<DetectedBgoGeometry> {
     let bundle = HardwareProfileRegistry::builtin().bundle();
     for train in bundle.firmware_trains.values() {
         if let Some(spec) = train.bgo_retarget_spec.as_ref()
+            && data.len() == spec.expected_prog_size as usize
             && inspect_prog_bgo_geometry_with_spec(data, spec)?
         {
             return Ok(DetectedBgoGeometry {

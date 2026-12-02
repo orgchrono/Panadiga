@@ -12,6 +12,39 @@ use super::super::bench_decoders::{
 use super::client::Panamon1Client;
 use super::protocol::{BridgeExitSummary, Panamon1Transport, parse_bridge_exit_summary};
 
+const MAX_BOOTTRACE_JIG_MS: u16 = 60_000;
+
+/// Strictly validates a `BOOTTRACE` boot-mode token against closed hardware modes,
+/// rejecting whitespace, CR/LF control characters, or arbitrary Pico CLI command smuggling.
+pub fn validate_boottrace_mode(raw: &str) -> Result<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        bail!(
+            "Invalid BOOTTRACE boot_mode '{raw:?}': empty, whitespace, and control characters are forbidden"
+        );
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    match upper.as_str() {
+        "NORMAL" | "PASSIVE" | "NOPULL" | "JIG" => Ok(upper),
+        _ => {
+            if let Some(ms_raw) = upper.strip_prefix("JIG:") {
+                let ms: u16 = ms_raw.parse().map_err(|_| {
+                    anyhow::anyhow!("Invalid BOOTTRACE JIG hold duration in '{trimmed}'")
+                })?;
+                if ms == 0 || ms > MAX_BOOTTRACE_JIG_MS {
+                    bail!(
+                        "BOOTTRACE JIG duration out of safe range (1..={MAX_BOOTTRACE_JIG_MS} ms): '{trimmed}'"
+                    );
+                }
+                return Ok(format!("JIG:{ms}"));
+            }
+            bail!(
+                "Unknown BOOTTRACE boot_mode '{trimmed}': expected NORMAL, PASSIVE, NOPULL, JIG, or JIG:<ms>"
+            );
+        }
+    }
+}
+
 impl<T: Panamon1Transport> Panamon1Client<T> {
     fn send_isolate_best_effort(&mut self) {
         if let Ok(tr) = self.transport_mut() {
@@ -82,13 +115,14 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
         boot_mode: Option<&str>,
         timeout_ms: u32,
     ) -> Result<bool> {
+        let validated_mode = boot_mode.map(validate_boottrace_mode).transpose()?;
         let _status = self.ensure_pico_cli()?;
         if self.enter_bridge_and_ping()? {
             return Ok(false);
         }
 
         let _ = self.exit_bridge_raw();
-        let Some(mode) = boot_mode else {
+        let Some(mode) = validated_mode.as_deref() else {
             self.send_isolate_best_effort();
             bail!(
                 "Target did not respond at PANAMON1> over BRIDGE 115200 PASSIVE (no boot_mode configured)"

@@ -56,7 +56,7 @@ fn score_slow_key_candidates(
     block: &[u8],
     candidates: Vec<(String, [u8; 32])>,
 ) -> Option<(String, [u8; 32], usize)> {
-    let aligned = block.len() & !7;
+    let aligned = block.len().min(crate::constants::PANA_SD_TOC_REGION_SIZE) & !7;
     if aligned == 0 {
         return None;
     }
@@ -68,7 +68,7 @@ fn score_slow_key_candidates(
         let score = count_non_overlapping(&decrypted, &[0x00; 4])
             + count_non_overlapping(&decrypted, &[0xFF; 4])
             + count_non_overlapping(&decrypted, b"PANASONIC\x00\x00\x00") * 10;
-        if score > best.as_ref().map_or(0, |b| b.2) {
+        if score >= 2 && score > best.as_ref().map_or(0, |b| b.2) {
             best = Some((name, rk, score));
         }
     }

@@ -5,21 +5,25 @@ use crate::constants::{
     PANA_LZSS_MAX_UNCODED, PANA_LZSS_WINDOW_INIT, PANA_LZSS_WINDOW_SIZE,
 };
 
-/// Decompresses an Okumura LZSS stream used by Panasonic DIGA firmware (`algo == 2`).
-///
-/// Uses a 4096-byte sliding window, 0-initialized, with initial window position `0x0FEE`.
-/// Flag byte: bit 0 indicates literal (1) or 2-byte backreference (0).
-pub fn decompress_pana_lzss(data: &[u8], expected_size: usize) -> Vec<u8> {
+/// Hard safety limit for unbounded (`expected_size == 0`) Okumura LZSS streams against amplification DoS.
+pub const MAX_LZSS_DECOMPRESSED_BYTES: usize = 64 * 1024 * 1024;
+
+/// Decompresses an Okumura LZSS stream bounded to `max_output` bytes (0..=MAX_LZSS_DECOMPRESSED_BYTES).
+pub fn decompress_pana_lzss_bounded(data: &[u8], expected_size: usize, max_cap: usize) -> Vec<u8> {
     const WINDOW_MASK: usize = PANA_LZSS_WINDOW_SIZE - 1;
     const MAX_LZSS_PREALLOC_BYTES: usize = 16 * 1024 * 1024;
-    let mut window = [0u8; PANA_LZSS_WINDOW_SIZE];
-    let prealloc = if expected_size > 0 {
-        expected_size
-            .min(data.len().saturating_mul(16).max(PANA_LZSS_WINDOW_SIZE))
-            .min(MAX_LZSS_PREALLOC_BYTES)
+    let effective_max = if expected_size > 0 {
+        expected_size.min(max_cap)
     } else {
-        0
+        max_cap
     };
+    if effective_max == 0 {
+        return Vec::new();
+    }
+    let mut window = [0u8; PANA_LZSS_WINDOW_SIZE];
+    let prealloc = effective_max
+        .min(data.len().saturating_mul(16).max(PANA_LZSS_WINDOW_SIZE))
+        .min(MAX_LZSS_PREALLOC_BYTES);
     let mut dst = Vec::with_capacity(prealloc);
     let mut src_i = 0;
     let mut win_pos = PANA_LZSS_WINDOW_INIT;
@@ -53,7 +57,7 @@ pub fn decompress_pana_lzss(data: &[u8], expected_size: usize) -> Vec<u8> {
                 window[win_pos] = c;
                 win_pos = (win_pos + 1) & WINDOW_MASK;
                 offset = (offset + 1) & WINDOW_MASK;
-                if expected_size > 0 && dst.len() >= expected_size {
+                if dst.len() >= effective_max {
                     return dst;
                 }
             }
@@ -67,13 +71,21 @@ pub fn decompress_pana_lzss(data: &[u8], expected_size: usize) -> Vec<u8> {
             dst.push(c);
             window[win_pos] = c;
             win_pos = (win_pos + 1) & WINDOW_MASK;
-            if expected_size > 0 && dst.len() >= expected_size {
+            if dst.len() >= effective_max {
                 return dst;
             }
         }
     }
 
     dst
+}
+
+/// Decompresses an Okumura LZSS stream used by Panasonic DIGA firmware (`algo == 2`).
+///
+/// Uses a 4096-byte sliding window, 0-initialized, with initial window position `0x0FEE`.
+/// Flag byte: bit 0 indicates literal (1) or 2-byte backreference (0).
+pub fn decompress_pana_lzss(data: &[u8], expected_size: usize) -> Vec<u8> {
+    decompress_pana_lzss_bounded(data, expected_size, MAX_LZSS_DECOMPRESSED_BYTES)
 }
 
 /// Compresses data with Panasonic's Okumura LZSS variant (`WindowInitialIndex = 0x0FEE`, `algo == 2`).

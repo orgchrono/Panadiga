@@ -1,6 +1,6 @@
 //! Segmented memory accessors and MOVM/CALL register frame helpers for [`Mn103Vm`].
 
-use super::spansion_nor::is_ipl_readonly_va;
+use super::spansion_nor::flash_aperture_and_offset;
 use super::{MemSegment, Mn103Fault, Mn103Vm};
 use crate::constants::{AM34_SC0_RXB_VA, AM34_SC0_STR_VA, AM34_SC0_TXB_VA};
 
@@ -106,6 +106,12 @@ impl Mn103Vm {
             return Err(Mn103Fault::AlignError(addr));
         }
         check_lethal_register(addr, 4)?;
+        if flash_aperture_and_offset(addr).is_some()
+            && let Some(lo) = self.read_cfi_autoselect_u16(addr)?
+        {
+            let hi = self.read_cfi_autoselect_u16(addr + 2)?.unwrap_or(0xFFFF);
+            return Ok(u32::from(lo) | (u32::from(hi) << 16));
+        }
         self.fetch_u32(addr)
     }
 
@@ -176,7 +182,9 @@ impl Mn103Vm {
             return Err(Mn103Fault::AlignError(addr));
         }
         check_lethal_register(addr, 4)?;
-        if is_ipl_readonly_va(addr) || is_ipl_readonly_va(addr.wrapping_add(3)) {
+        if let Some((_, off)) = flash_aperture_and_offset(addr)
+            && off < crate::constants::AM34_FLASH_IPL_SIZE
+        {
             return Err(Mn103Fault::IplWriteProtected(addr));
         }
         let (slice, off) = self.locate_slice_mut(addr, 4)?;

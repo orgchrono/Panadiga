@@ -60,11 +60,17 @@ pub(crate) fn scan_journal_lines(file: &File, file_len: u64) -> Result<ScanState
         line_num += 1;
         let expected_seq = state.seq.saturating_add(1);
         let is_eof_line = line_start + (n as u64) >= file_len;
-        let Some((env, body)) = decode_replay_line(&buf) else {
+        if !buf.ends_with(b"\n") {
             if is_eof_line {
                 state.truncated_tail = Some((line_start, buf.clone()));
                 break;
             }
+            return Err(JournalError::ChainCorrupted {
+                line: line_num,
+                expected_seq,
+            });
+        }
+        let Some((env, body)) = decode_replay_line(&buf) else {
             return Err(JournalError::ChainCorrupted {
                 line: line_num,
                 expected_seq,
@@ -120,7 +126,12 @@ pub(crate) fn quarantine_truncated_tail(
     corrupt_bytes: &[u8],
     now_ms: u64,
 ) -> Result<JournalAlertKind, JournalError> {
-    let backup_name = format!("{JOURNAL_FILENAME}.corrupt.{now_ms}");
+    static QUARANTINE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = QUARANTINE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let backup_name = format!(
+        "{JOURNAL_FILENAME}.corrupt.{now_ms}.{}.{seq}",
+        std::process::id()
+    );
     let backup_path = journal_dir.join(&backup_name);
     let mut bkp = OpenOptions::new()
         .create_new(true)

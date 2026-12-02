@@ -19,7 +19,7 @@ use crate::constants::{
 const PANASONIC_OUTER_HEADER_MAGIC: &[u8; 12] = b"PANASONIC\0\0\0";
 const PANASONIC_OUTER_HEADER_LEN: usize = 0x30;
 
-pub(crate) fn strip_panasonic_outer_header(bytes: &[u8]) -> (&[u8], bool) {
+pub fn strip_panasonic_outer_header(bytes: &[u8]) -> (&[u8], bool) {
     if bytes.len() >= PANASONIC_OUTER_HEADER_LEN + 8
         && bytes.starts_with(PANASONIC_OUTER_HEADER_MAGIC)
     {
@@ -82,7 +82,11 @@ fn parse_toc_entries_with_layout(
 }
 
 fn entry_list_sum_valid(decrypted_slot: &[u8], stride: usize) -> bool {
-    if decrypted_slot.len() < stride || stride < 2 {
+    if decrypted_slot.len() < stride
+        || stride < 2
+        || decrypted_slot[0] == 0
+        || decrypted_slot[..stride].iter().all(|&b| b == 0)
+    {
         return false;
     }
     let sum_off = stride - 2;
@@ -91,6 +95,18 @@ fn entry_list_sum_valid(decrypted_slot: &[u8], stride: usize) -> bool {
         .iter()
         .fold(0u16, |acc, &b| acc.wrapping_add(u16::from(b)));
     expected == computed || is_adler32_toc_entry(decrypted_slot, stride)
+}
+
+fn decrypted_probe_has_valid_slot(probe: &[u8]) -> bool {
+    for rel in [0usize, PANA_FRM_TOC_ENTRY_SIZE, PANA_SD_TOC_ENTRY_SIZE] {
+        if let Some(sub) = probe.get(rel..)
+            && (entry_list_sum_valid(sub, PANA_FRM_TOC_ENTRY_SIZE)
+                || entry_list_sum_valid(sub, PANA_SD_TOC_ENTRY_SIZE))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn detect_toc_key_in_candidates(
@@ -102,7 +118,11 @@ fn detect_toc_key_in_candidates(
     if head_len >= 8 {
         for (name, rk) in candidates {
             if header_matches_round_key(&bytes[..head_len], rk) {
-                return Some((name.clone(), *rk));
+                let mut probe = bytes[..(head_len & !7)].to_vec();
+                feistel_decrypt_buffer(&mut probe, rk, &PANA_FEISTEL_SBOX_256);
+                if decrypted_probe_has_valid_slot(&probe) {
+                    return Some((name.clone(), *rk));
+                }
             }
         }
     }
@@ -111,11 +131,10 @@ fn detect_toc_key_in_candidates(
         let end = toc_span.min(off + 0x80);
         for (name, rk) in candidates {
             if header_matches_round_key(&bytes[off..end], rk) {
-                let mut probe = bytes[off..end].to_vec();
+                let aligned_end = off + ((end - off) & !7);
+                let mut probe = bytes[off..aligned_end].to_vec();
                 feistel_decrypt_buffer(&mut probe, rk, &PANA_FEISTEL_SBOX_256);
-                if entry_list_sum_valid(&probe, PANA_SD_TOC_ENTRY_SIZE)
-                    || entry_list_sum_valid(&probe, PANA_FRM_TOC_ENTRY_SIZE)
-                {
+                if decrypted_probe_has_valid_slot(&probe) {
                     return Some((name.clone(), *rk));
                 }
             }
@@ -125,32 +144,19 @@ fn detect_toc_key_in_candidates(
     None
 }
 
-/// Decrypts the `.FRM` TOC using `keyring` (`builtin` + optional `keys.ukf`) and auto-discriminates `Dvd48B` vs `Dvd64B`.
-pub fn decrypt_frm_toc_with_keyring(
+/// Decrypts and parses a `.FRM` TOC using an explicit 32-byte Feistel round key (`Dvd48B` vs `Dvd64B`).
+pub(crate) fn parse_decrypted_toc_with_key(
     bytes: &[u8],
-    keyring: &FrmKeyring,
-) -> (
-    Option<String>,
-    [u8; 32],
-    TocLayout,
-    Vec<DecryptedFrmTocEntry>,
-) {
+    round_key: &[u8; 32],
+) -> (TocLayout, Vec<DecryptedFrmTocEntry>) {
     let (toc_bytes, _) = strip_panasonic_outer_header(bytes);
     let toc_span = toc_bytes.len().min(PANA_SD_TOC_REGION_SIZE) & !7;
     if toc_span < 8 {
-        return (None, [0u8; 32], TocLayout::Dvd48B, Vec::new());
+        return (TocLayout::Dvd48B, Vec::new());
     }
 
-    let candidates = keyring.feistel_round_key_candidates();
-
-    let Some((key_name, round_key)) =
-        detect_toc_key_in_candidates(toc_bytes, toc_span, &candidates)
-    else {
-        return (None, [0u8; 32], TocLayout::Dvd48B, Vec::new());
-    };
-
     let mut decrypted = toc_bytes[..toc_span].to_vec();
-    feistel_decrypt_buffer(&mut decrypted, &round_key, &PANA_FEISTEL_SBOX_256);
+    feistel_decrypt_buffer(&mut decrypted, round_key, &PANA_FEISTEL_SBOX_256);
 
     let count48 = decrypted.len() / PANA_FRM_TOC_ENTRY_SIZE;
     let valid_entries48: Vec<DecryptedFrmTocEntry> = {
@@ -203,21 +209,39 @@ pub fn decrypt_frm_toc_with_keyring(
         };
 
         if is_64b {
-            return (
-                Some(key_name),
-                round_key,
-                TocLayout::Dvd64B,
-                valid_entries64,
-            );
+            return (TocLayout::Dvd64B, valid_entries64);
         }
     }
 
-    (
-        Some(key_name),
-        round_key,
-        TocLayout::Dvd48B,
-        valid_entries48,
-    )
+    (TocLayout::Dvd48B, valid_entries48)
+}
+
+/// Decrypts the `.FRM` TOC using `keyring` (`builtin` + optional `keys.ukf`) and auto-discriminates `Dvd48B` vs `Dvd64B`.
+pub fn decrypt_frm_toc_with_keyring(
+    bytes: &[u8],
+    keyring: &FrmKeyring,
+) -> (
+    Option<String>,
+    [u8; 32],
+    TocLayout,
+    Vec<DecryptedFrmTocEntry>,
+) {
+    let (toc_bytes, _) = strip_panasonic_outer_header(bytes);
+    let toc_span = toc_bytes.len().min(PANA_SD_TOC_REGION_SIZE) & !7;
+    if toc_span < 8 {
+        return (None, [0u8; 32], TocLayout::Dvd48B, Vec::new());
+    }
+
+    let candidates = keyring.feistel_round_key_candidates();
+
+    let Some((key_name, round_key)) =
+        detect_toc_key_in_candidates(toc_bytes, toc_span, &candidates)
+    else {
+        return (None, [0u8; 32], TocLayout::Dvd48B, Vec::new());
+    };
+
+    let (layout, entries) = parse_decrypted_toc_with_key(bytes, &round_key);
+    (Some(key_name), round_key, layout, entries)
 }
 
 /// Decrypts the `.FRM` TOC using the built-in Feistel key catalog and auto-discriminates `Dvd48B` vs `Dvd64B`.
@@ -249,25 +273,34 @@ pub fn decrypt_and_parse_frm_toc(data: &[u8]) -> Vec<DecryptedFrmTocEntry> {
     decrypt_frm_toc_with_detected_key(data).3
 }
 
-fn has_valid_named_entry(entries: &[DecryptedFrmTocEntry]) -> bool {
+fn filter_valid_named_entries(entries: Vec<DecryptedFrmTocEntry>) -> Vec<DecryptedFrmTocEntry> {
     entries
-        .iter()
-        .any(|e| e.list_sum_valid && !e.module_name.trim().is_empty())
+        .into_iter()
+        .filter(|e| e.list_sum_valid && !e.module_name.trim().is_empty())
+        .collect()
 }
 
 /// Parses plaintext `PANA__SD.FRM` TOC and returns the matched `TocLayout` (`Sd64B` vs obsolete `Sd48B`).
 pub fn parse_sd_frm_toc_with_layout(data: &[u8]) -> (Option<TocLayout>, Vec<DecryptedFrmTocEntry>) {
     let count64 = (data.len() / PANA_SD_TOC_ENTRY_SIZE).min(PANA_SD_TOC_MAX_ENTRIES);
     if count64 > 0 {
-        let entries64 = parse_toc_entries_with_layout(data, count64, &SD_TOC_LAYOUT);
-        if has_valid_named_entry(&entries64) {
+        let entries64 = filter_valid_named_entries(parse_toc_entries_with_layout(
+            data,
+            count64,
+            &SD_TOC_LAYOUT,
+        ));
+        if !entries64.is_empty() {
             return (Some(TocLayout::Sd64B), entries64);
         }
     }
     let count48 = (data.len() / PANA_FRM_TOC_ENTRY_SIZE).min(PANA_SD_TOC_MAX_ENTRIES);
     if count48 > 0 {
-        let entries48 = parse_toc_entries_with_layout(data, count48, &SD48_TOC_LAYOUT);
-        if has_valid_named_entry(&entries48) {
+        let entries48 = filter_valid_named_entries(parse_toc_entries_with_layout(
+            data,
+            count48,
+            &SD48_TOC_LAYOUT,
+        ));
+        if !entries48.is_empty() {
             return (Some(TocLayout::Sd48B), entries48);
         }
     }

@@ -9,9 +9,9 @@ mod pure;
 mod tests;
 
 pub use io::{
-    clean_flash_nvram, clean_flash_nvram_with_policy, inspect_flash_nvram, patch_flash_nvram,
-    patch_flash_nvram_with_policy, patch_flash_upper_nor_file,
-    patch_flash_upper_nor_file_with_policy, resolve_input_path,
+    clean_flash_nvram, clean_flash_nvram_with_policy, ensure_distinct_cow_path,
+    inspect_flash_nvram, patch_flash_nvram, patch_flash_nvram_with_policy,
+    patch_flash_upper_nor_file, patch_flash_upper_nor_file_with_policy, resolve_input_path,
 };
 pub use pure::{
     MicroSectorAudit, NvramCleanReport, NvramPolicyOptions, PureNvramCleanOutput,

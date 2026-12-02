@@ -5,7 +5,10 @@
 pub mod nonce;
 pub mod stream;
 
-pub use nonce::{DEFAULT_NONCE_TTL_MS, OperationNonceChallenge, OperationNonceStore};
+pub use nonce::{
+    DEFAULT_NONCE_TTL_MS, OperationNonceChallenge, OperationNonceStore, canonical_nonce_digest,
+    is_valid_nonce_sha256_hex,
+};
 pub use stream::{
     BENCH_EVENT_CHANNEL, BenchEvent, BenchEventEnvelope, BenchEventSink, BenchPublisher,
     BenchSnapshot, BenchState, IncompleteOpNotice, JournalAlertKind, LOG_BATCH_MAX_BYTES,

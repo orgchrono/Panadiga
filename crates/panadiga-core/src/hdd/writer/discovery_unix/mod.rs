@@ -110,7 +110,7 @@ pub(crate) fn detect_linux_host_os_disks() -> Option<Vec<String>> {
             }
         }
     }
-    Some(os_disks)
+    (!os_disks.is_empty()).then_some(os_disks)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -154,22 +154,76 @@ pub(crate) fn list_linux_drives() -> Vec<PhysicalDriveInfo> {
     lsblk::list_linux_sys_block_fallback(&os_disks)
 }
 
+pub(crate) fn parse_macos_diskutil_info_is_system(info_text: &str) -> bool {
+    let mut internal = false;
+    let mut os_mount = false;
+    let mut apfs_physical_store = false;
+    for raw_line in info_text.lines() {
+        let trimmed = raw_line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("internal:") {
+            if lower.contains("yes") {
+                internal = true;
+            }
+        } else if lower.starts_with("virtual:") {
+            if lower.contains("yes") {
+                os_mount = true;
+            }
+        } else if lower.starts_with("mount point:") {
+            let mp = trimmed["mount point:".len()..].trim();
+            if mp == "/"
+                || mp == "/System/Volumes/Data"
+                || mp.starts_with("/System/")
+                || mp.starts_with("/private/var")
+            {
+                os_mount = true;
+            }
+        } else if lower.starts_with("apfs physical store")
+            || lower.starts_with("os volume")
+            || (lower.starts_with("fusion drive:") && lower.contains("yes"))
+        {
+            apfs_physical_store = true;
+        }
+    }
+    internal || os_mount || apfs_physical_store
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn list_macos_drives() -> Vec<PhysicalDriveInfo> {
     let mut drives = Vec::new();
     for idx in 0..16 {
         let dev_path = format!("/dev/disk{idx}");
         if std::path::Path::new(&dev_path).exists() {
-            let is_system = idx <= 1;
+            let diskutil_out = Command::new("diskutil").args(["info", &dev_path]).output();
+            let (verified_info, parsed_sys) = match diskutil_out {
+                Ok(out) if out.status.success() => {
+                    let txt = String::from_utf8_lossy(&out.stdout);
+                    if txt.trim().is_empty() {
+                        (false, true)
+                    } else {
+                        (true, parse_macos_diskutil_info_is_system(&txt))
+                    }
+                }
+                _ => (false, true),
+            };
+            let is_system = idx <= 1 || parsed_sys;
+            let safe_to_write = verified_info && !is_system;
             drives.push(PhysicalDriveInfo {
                 device_path: dev_path.clone(),
                 display_name: format!("macOS Disk {idx} ({dev_path})"),
                 size_bytes: 0,
                 size_gb: 0.0,
                 is_system_drive: is_system,
-                safe_to_write: !is_system,
-                lockout_reason: is_system
-                    .then(|| format!("LOCKED: macOS System Disk ({dev_path})")),
+                safe_to_write,
+                lockout_reason: if is_system {
+                    Some(format!("LOCKED: macOS System Disk ({dev_path})"))
+                } else if !verified_info {
+                    Some(format!(
+                        "LOCKED: macOS diskutil info unavailable ({dev_path})"
+                    ))
+                } else {
+                    None
+                },
                 drive_role: classify_drive_role(&dev_path, "DISK", "", idx > 1, 0, is_system),
                 bus_type: "DISK".to_string(),
                 removable: idx > 1,
@@ -184,7 +238,9 @@ pub(crate) fn list_macos_drives() -> Vec<PhysicalDriveInfo> {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn unmount_unix_partitions(device_path: &str) -> Result<Vec<String>> {
-    let os_disks = detect_linux_host_os_disks().unwrap_or_default();
+    let Some(os_disks) = detect_linux_host_os_disks() else {
+        bail!("FATAL SAFETY INVARIANT VIOLATION: Failed to detect host OS disks before unmount.");
+    };
     if os_disks.iter().any(|d| d == device_path) {
         bail!("Refusing to unmount host OS drive '{}'.", device_path);
     }

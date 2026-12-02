@@ -98,7 +98,9 @@ pub(super) fn check_cleanroom_digadiag(
         "PANAMON1> booted, blocked IPL E 84000000 (ERR:E05_IPL_RO), erased 0x847F0000",
     );
 
-    let (ipl_ok, lethal_ok, mut post_checks) = verify_vm_lethal_and_ipl_post(&mut vm, &ipl_pre)?;
+    let exec_steps = vm.steps;
+    let (ipl_ok, lethal_ok, mut post_checks) =
+        verify_vm_lethal_and_ipl_post(&mut vm, &ipl_pre, exec_steps)?;
     checks.append(&mut post_checks);
 
     Ok(build_report(
@@ -128,14 +130,28 @@ pub(super) fn check_patched_prog061(
             bytes.len()
         ),
     );
+    let expected_detected_mode = match mode {
+        Prog061BgoPatchMode::FactoryOriginal => "FACTORY_ORIGINAL",
+        Prog061BgoPatchMode::BypassChecksOnly => "BYPASS_CHECKS_ONLY",
+        Prog061BgoPatchMode::AutoFormatBgo => "AUTO_FORMAT_BGO",
+        Prog061BgoPatchMode::UartMonitor => "UART_MONITOR_PANAMON1",
+    };
     let bgo_rep = inspect_prog061_bgo_sites(bytes).ok();
+    let bgo_mode_ok = bgo_rep
+        .as_ref()
+        .is_some_and(|r| r.detected_mode == expected_detected_mode);
     push_check(
         &mut checks,
         "prog061_bgo_sites",
-        bgo_rep.is_some(),
+        bgo_mode_ok,
         bgo_rep
             .as_ref()
-            .map(|r| format!("mode={}", r.detected_mode))
+            .map(|r| {
+                format!(
+                    "mode={} (expected {})",
+                    r.detected_mode, expected_detected_mode
+                )
+            })
             .unwrap_or_else(|| "BGO sites invalid".into()),
     );
 
@@ -172,12 +188,20 @@ pub(super) fn check_patched_prog061(
             "prog061_non_monitor_mapped_vm_guard",
             mapped_non_blank && ipl_ro,
             format!(
-                "Mapped PROG061 ({mode:?}) into Mn103Vm (head=0x{entry_word:08X}); IPL write lock verified; interactive PANAMON1> prompt N/A"
+                "Mapped PROG061 ({mode:?}) into Mn103Vm (head=0x{entry_word:08X}); IPL write lock verified; interactive PANAMON1> prompt N/A (0 target steps executed)"
             ),
         );
     }
-    let (ipl_ok, lethal_ok, mut post) = verify_vm_lethal_and_ipl_post(&mut vm, &ipl_pre)?;
+    let mon_steps_after = vm.steps;
+    let (ipl_ok, lethal_ok, mut post) =
+        verify_vm_lethal_and_ipl_post(&mut vm, &ipl_pre, mon_steps_after)?;
     checks.append(&mut post);
+    let mut notes = vec![format!("BgoMode={mode:?}")];
+    if mon_steps == 0 {
+        notes.push(
+            "N1_STATIC cleanroom_vm_sandbox_self_check: non-monitor PROG061 statically verified with sandbox IPL/MMIO guard (0 target instructions executed)".to_string(),
+        );
+    }
 
     Ok(build_report(
         "patched_prog061",
@@ -186,7 +210,7 @@ pub(super) fn check_patched_prog061(
         lethal_ok,
         mon_steps,
         checks,
-        vec![format!("BgoMode={mode:?}")],
+        notes,
     ))
 }
 

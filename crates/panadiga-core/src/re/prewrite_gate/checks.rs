@@ -6,9 +6,8 @@ use anyhow::Result;
 use sha2::{Digest, Sha256};
 
 use crate::constants::{
-    AM34_FLASH_CRITICAL_IPL_SIZE, AM34_FLASH_IPL_SIZE, AM34_FLASH_UNCACHED_BASE,
-    AM34_FORBIDDEN_LETHAL_REG, AM34_NVRAM_SIZE, AM34_NVRAM_UNCACHED_BASE,
-    SPANSION_MICROSECTOR_SIZE,
+    AM34_FLASH_CRITICAL_IPL_SIZE, AM34_FLASH_UNCACHED_BASE, AM34_FORBIDDEN_LETHAL_REG,
+    AM34_NVRAM_SIZE, AM34_NVRAM_UNCACHED_BASE, SPANSION_MICROSECTOR_SIZE,
 };
 use crate::crypto::{ExtrheadCryptMode, unpack_extrhead};
 use crate::hdd::{decode_meihdfs_slice, generate_meihdfs_layout};
@@ -41,6 +40,7 @@ pub(super) fn new_cleanroom_vm(payload: &[u8]) -> Result<(Mn103Vm, Vec<u8>)> {
 pub(super) fn verify_vm_lethal_and_ipl_post(
     vm: &mut Mn103Vm,
     ipl_pre_hash: &[u8],
+    executed_steps: u64,
 ) -> Result<(bool, bool, Vec<PreWriteCheckItem>)> {
     let mut ipl_post = vec![0u8; AM34_FLASH_CRITICAL_IPL_SIZE as usize];
     for (idx, b) in ipl_post.iter_mut().enumerate() {
@@ -52,11 +52,18 @@ pub(super) fn verify_vm_lethal_and_ipl_post(
         Err(Mn103Fault::LethalRegisterRead(AM34_FORBIDDEN_LETHAL_REG))
     );
     let mut checks = Vec::new();
+    let ipl_detail = if executed_steps > 0 {
+        format!(
+            "SA0..SA10 (256 KiB @ 0x84000000..0x8403FFFF) SHA-256 unchanged across VM execution ({executed_steps} steps)"
+        )
+    } else {
+        "SA0..SA10 (256 KiB @ 0x84000000..0x8403FFFF) SHA-256 unchanged (cleanroom static/guard check, 0 target instructions executed)".to_string()
+    };
     push_check(
         &mut checks,
         "ipl_sha256_immutable",
         ipl_untouched,
-        "SA0..SA10 (256 KiB @ 0x84000000..0x8403FFFF) SHA-256 unchanged across VM execution",
+        ipl_detail,
     );
     push_check(
         &mut checks,
@@ -75,11 +82,12 @@ pub(super) fn finalize_with_cleanroom_vm_checks(
     mut notes: Vec<String>,
 ) -> Result<PreWriteGateReport> {
     let (mut vm, ipl_pre) = new_cleanroom_vm(&[])?;
-    let (ipl_ok, lethal_ok, mut post) = verify_vm_lethal_and_ipl_post(&mut vm, &ipl_pre)?;
+    let (ipl_ok, lethal_ok, mut post) =
+        verify_vm_lethal_and_ipl_post(&mut vm, &ipl_pre, executed_steps)?;
     checks.append(&mut post);
     if executed_steps == 0 {
         notes.push(
-            "cleanroom_vm_sandbox_self_check: structural artifact verified alongside cleanroom Mn103Vm IPL/MMIO guard check".to_string(),
+            "N1_STATIC cleanroom_vm_sandbox_self_check: structural artifact verified alongside cleanroom Mn103Vm IPL/MMIO guard check (0 target instructions executed)".to_string(),
         );
     }
     Ok(build_report(
@@ -105,7 +113,7 @@ fn run_vm_ipl_and_lethal_checks(checks: &mut Vec<PreWriteCheckItem>) -> Result<(
         ipl_ro_enforced,
         "Mn103Vm rejects NOR IPL writes with IplWriteProtected",
     );
-    let (vm_ipl_ok, lethal_ok, mut post) = verify_vm_lethal_and_ipl_post(&mut vm, &ipl_pre)?;
+    let (vm_ipl_ok, lethal_ok, mut post) = verify_vm_lethal_and_ipl_post(&mut vm, &ipl_pre, 0)?;
     checks.append(&mut post);
     Ok((ipl_ro_enforced, vm_ipl_ok, lethal_ok))
 }
@@ -168,14 +176,17 @@ pub(super) fn check_nor_cow_repair(
     artifact_sha256: String,
 ) -> Result<PreWriteGateReport> {
     let mut checks = Vec::new();
-    let same_len = original_nor.len() == repaired_nor.len()
-        && repaired_nor.len() >= AM34_FLASH_CRITICAL_IPL_SIZE as usize;
+    let supported_flash_len = matches!(
+        repaired_nor.len(),
+        0x0020_0000 | 0x0040_0000 | 0x0080_0000 | 0x0100_0000
+    );
+    let same_len = supported_flash_len && original_nor.len() == repaired_nor.len();
     push_check(
         &mut checks,
         "nor_size_parity",
         same_len,
         format!(
-            "orig={} B, repaired={} B",
+            "orig={} B, repaired={} B (supported_flash_size={supported_flash_len})",
             original_nor.len(),
             repaired_nor.len()
         ),
@@ -192,22 +203,32 @@ pub(super) fn check_nor_cow_repair(
         ipl_untouched,
         "SA0..SA10 (0x000000..0x03FFFF) cryptographic equality verified",
     );
-    if !allow_upper_nor && repaired_nor.len() >= AM34_FLASH_IPL_SIZE as usize && same_len {
-        let upper_len = AM34_FLASH_IPL_SIZE as usize;
-        let upper_untouched = calculate_hashes(&original_nor[critical_len..upper_len]).1
-            == calculate_hashes(&repaired_nor[critical_len..upper_len]).1;
+    let mut upper_ok = true;
+    if !allow_upper_nor {
+        let upper_len =
+            crate::pico::rsp_codec::policy::nor_nvram_offset_for_flash(repaired_nor.len() as u64)
+                as usize;
+        let upper_untouched = same_len
+            && upper_len >= critical_len
+            && upper_len <= repaired_nor.len()
+            && calculate_hashes(&original_nor[critical_len..upper_len]).1
+                == calculate_hashes(&repaired_nor[critical_len..upper_len]).1;
+        upper_ok = upper_untouched;
         push_check(
             &mut checks,
             "nor_upper_sa11_sa133_immutable",
             upper_untouched,
-            "Upper NOR (0x040000..0x7EFFFF) untouched for NVRAM-only policy",
+            format!(
+                "Upper NOR (0x{critical_len:06X}..0x{:06X}) untouched for NVRAM-only policy",
+                upper_len.saturating_sub(1)
+            ),
         );
     }
     let (_, vm_ipl_ok, lethal_ok) = run_vm_ipl_and_lethal_checks(&mut checks)?;
     Ok(build_report(
         "nor_cow_repair",
         artifact_sha256,
-        ipl_untouched && vm_ipl_ok,
+        ipl_untouched && upper_ok && vm_ipl_ok,
         lethal_ok,
         0,
         checks,

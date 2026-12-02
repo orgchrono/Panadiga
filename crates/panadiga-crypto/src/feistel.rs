@@ -161,7 +161,7 @@ pub(crate) fn feistel_crypt_edges(
     }
     let is_decrypt = !encrypt;
     let sbox = &crate::constants::PANA_FEISTEL_SBOX_256;
-    if aligned_len <= 2 * aligned_span {
+    if aligned_len <= aligned_span.saturating_mul(2) {
         transform_buffer_in_place(&mut buf[..aligned_len], round_key, sbox, is_decrypt);
     } else {
         transform_buffer_in_place(&mut buf[..aligned_span], round_key, sbox, is_decrypt);

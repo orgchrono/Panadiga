@@ -2,6 +2,19 @@ use super::*;
 
 #[test]
 fn resolves_all_seven_traps_and_am33_sleigh_gaps_in_synthetic_mn103s_images() {
+    assert_eq!(estimate_mn103_insn_len(0xCB), 1);
+    assert_eq!(estimate_mn103_insn_len(0xF8), 3);
+    assert_eq!(estimate_mn103_insn_len(0xFA), 4);
+    assert_eq!(estimate_mn103_insn_len(0xFD), 6);
+    assert_eq!(estimate_mn103_insn_len(0xFE), 7);
+    assert_eq!(
+        estimate_mn103_insn_len_at(&[0xFE, 0x80, 0x00, 0x00, 0x01]),
+        5
+    );
+    assert_eq!(
+        estimate_mn103_insn_len_at(&[0xFE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01]),
+        7
+    );
     let mut buf = vec![0xCB_u8; 0x240];
     // Trap 4: 6-byte `mov imm32, a0` @ 0x40..0x46, targeted at +1 (`0x44000041`) by `bra` @ 0x60
     buf[0x40..0x46].copy_from_slice(&[0xFC, 0xCC, 0x11, 0x22, 0x33, 0x44]);

@@ -85,10 +85,12 @@ impl MockPanamon1Transport {
 
     fn locate_seg_idx(&self, addr: u32, len: usize) -> Option<(usize, usize)> {
         let start = u64::from(addr);
-        let end = start + len as u64;
+        let len_u64 = u64::try_from(len).ok()?;
+        let end = start.checked_add(len_u64)?;
         self.segments.iter().enumerate().find_map(|(i, s)| {
             let lo = u64::from(s.base);
-            (start >= lo && end <= lo + s.data.len() as u64).then(|| (i, (start - lo) as usize))
+            let hi = lo.checked_add(u64::try_from(s.data.len()).ok()?)?;
+            (start >= lo && end <= hi).then(|| (i, (start - lo) as usize))
         })
     }
 

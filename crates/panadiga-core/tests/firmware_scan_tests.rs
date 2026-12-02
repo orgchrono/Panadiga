@@ -1,11 +1,15 @@
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use panadiga_core::constants::{PANASONIC_HDD_PARTITION_MAGIC, find_workspace_subdir};
+use panadiga_core::constants::{
+    PANASONIC_HDD_PARTITION_MAGIC, find_workspace_subdir, resolve_workspace_root,
+};
 use panadiga_core::headers::{hex_dump, inspect_firmware_headers};
 use panadiga_core::manuals::search_manuals;
 use panadiga_core::scan::scan_data_strings;
 use std::io::Write;
-use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static SCAN_TEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[test]
 fn test_headers_and_hex_dump() {
@@ -15,20 +19,23 @@ fn test_headers_and_hex_dump() {
     assert!(dump.contains("Panasonic DIGA"));
 
     // 1. Tenta testar com o binário real caso ele esteja presente e íntegro no workspace
-    let default_hdd = Path::new("firmware_and_images/panasonic DMR EH-55 Firmware hdd_100.bin.gz");
+    let default_hdd = resolve_workspace_root()
+        .join("firmware_and_images/panasonic DMR EH-55 Firmware hdd_100.bin.gz");
     if default_hdd.exists()
-        && let Ok(metadata) = std::fs::metadata(default_hdd)
+        && let Ok(metadata) = std::fs::metadata(&default_hdd)
         && metadata.len() > 1024
-        && inspect_firmware_headers(Some(default_hdd), None, 64).is_ok()
+        && inspect_firmware_headers(Some(&default_hdd), None, 64).is_ok()
     {
         return;
     }
 
     // 2. Fallback rigoroso (sem simplificações): Constrói um container compactado em GZIP e .FRM sintéticos
     // com a volumetria exata (70 MB descompactados) para cobrir LBA_PARTITION_1_OFFSET (32MB) e LBA_PARTITION_2_OFFSET (64MB).
+    let seq = SCAN_TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
     let temp_dir = std::env::temp_dir();
-    let mock_hdd_gz = temp_dir.join("panadiga_ci_mock_hdd.bin.gz");
-    let mock_frm = temp_dir.join("panadiga_ci_mock_update.frm");
+    let mock_hdd_gz = temp_dir.join(format!("panadiga_ci_mock_hdd_{pid}_{seq}.bin.gz"));
+    let mock_frm = temp_dir.join(format!("panadiga_ci_mock_update_{pid}_{seq}.frm"));
 
     {
         let file = std::fs::File::create(&mock_hdd_gz).expect("Failed to create mock gz file");

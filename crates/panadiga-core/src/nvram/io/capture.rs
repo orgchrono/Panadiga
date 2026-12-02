@@ -2,7 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
@@ -22,15 +22,63 @@ pub(super) fn read_flash_file(resolved_input: &Path) -> Result<Vec<u8>> {
     Ok(flash_bytes)
 }
 
-pub(super) fn ensure_distinct_cow_path(
+fn normalize_cow_comparison_path(path: &Path) -> PathBuf {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    };
+    let mut lexical = PathBuf::new();
+    for comp in abs.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                let _ = lexical.pop();
+            }
+            other => lexical.push(other.as_os_str()),
+        }
+    }
+    if let Ok(canon) = fs::canonicalize(&lexical) {
+        return canon;
+    }
+    let mut tail = Vec::new();
+    let mut probe = lexical.as_path();
+    while let Some(parent) = probe.parent() {
+        if let Some(name) = probe.file_name() {
+            tail.push(name.to_os_string());
+        }
+        if let Ok(canon_anc) = fs::canonicalize(parent) {
+            let mut out = canon_anc;
+            for seg in tail.into_iter().rev() {
+                out.push(seg);
+            }
+            return out;
+        }
+        probe = parent;
+    }
+    lexical
+}
+
+/// Verifies that `candidate` does not refer to the same file on disk as `reference` (CoW invariant),
+/// resolving symlinks and longest existing ancestors even when `candidate` does not yet exist.
+pub fn ensure_distinct_cow_path(
     reference: &Path,
     candidate: &Path,
     role: &str,
     target_desc: &str,
 ) -> Result<()> {
+    let norm_ref = normalize_cow_comparison_path(reference);
+    let norm_cand = normalize_cow_comparison_path(candidate);
     let same_path = reference == candidate
-        || (reference.canonicalize().ok().is_some()
-            && reference.canonicalize().ok() == candidate.canonicalize().ok());
+        || if cfg!(windows) {
+            norm_ref
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&norm_cand.to_string_lossy())
+        } else {
+            norm_ref == norm_cand
+        };
     if same_path {
         bail!(
             "[FORENSIC INVARIANT VIOLATION] {role} path ({}) cannot overwrite {target_desc} ({}) in-place.",

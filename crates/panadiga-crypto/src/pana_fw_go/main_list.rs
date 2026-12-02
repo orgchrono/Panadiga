@@ -98,6 +98,16 @@ pub fn parse_main_list(raw: &[u8], round_key: Option<&[u8; 32]>) -> Result<Unpac
 
         let unpacked = unpack_extrhead_with_key(&seg_buf, ExtrheadCryptMode::Plain, None)
             .with_context(|| format!("Unpacking MainList segment {idx}"))?;
+        const MAX_MAIN_LIST_TOTAL_BYTES: usize = 256 * 1024 * 1024;
+        let next_total = data
+            .len()
+            .checked_add(unpacked.decompressed.len())
+            .context("MainList cumulative output size overflow")?;
+        if next_total > MAX_MAIN_LIST_TOTAL_BYTES {
+            bail!(
+                "MainList cumulative decompressed size ({next_total} B) exceeds {MAX_MAIN_LIST_TOTAL_BYTES} B safety cap"
+            );
+        }
         data.extend_from_slice(&unpacked.decompressed);
         segments.push(unpacked);
         entries.push(MainListEntry {
@@ -146,7 +156,12 @@ pub fn pack_main_list(
         payload.chunks(chunk_size).collect()
     };
 
-    let list_size = (20 + slices.len() * 8) as u32;
+    let list_size = slices
+        .len()
+        .checked_mul(PANA_MAIN_LIST_ENTRY_SIZE)
+        .and_then(|n| n.checked_add(PANA_MAIN_LIST_HEADER_SIZE))
+        .and_then(|n| u32::try_from(n).ok())
+        .context("MainList header table size overflows u32")?;
     let mut table = vec![0u8; list_size as usize];
     table[0x04..0x08].copy_from_slice(&1u32.to_le_bytes());
     table[0x08..0x0C].copy_from_slice(&list_size.to_le_bytes());

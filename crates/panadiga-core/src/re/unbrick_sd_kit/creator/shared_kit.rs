@@ -55,6 +55,7 @@ pub(crate) fn run_digadiag_prewrite_gate(
         .map(|rep| match rep.detected_mode.as_str() {
             "UART_MONITOR_PANAMON1" => Prog061BgoPatchMode::UartMonitor,
             "BYPASS_CHECKS_ONLY" => Prog061BgoPatchMode::BypassChecksOnly,
+            "AUTO_FORMAT_BGO" => Prog061BgoPatchMode::AutoFormatBgo,
             _ => Prog061BgoPatchMode::FactoryOriginal,
         })
         .unwrap_or(Prog061BgoPatchMode::FactoryOriginal);

@@ -3,6 +3,8 @@
 //! Cross-platform 1x / drive-minimum optical DAO burning backends (Windows IMAPI2, Linux xorriso/growisofs/wodim, macOS hdiutil).
 
 use std::path::Path;
+#[cfg(any(target_os = "windows", test))]
+use std::path::PathBuf;
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 
@@ -30,41 +32,86 @@ pub fn format_dvd_speed_label(kbps: u32) -> String {
     }
 }
 
-fn ps_escape_single_quoted(raw: &str) -> String {
-    raw.replace('\'', "''")
+/// Returns `true` when `burner_id` matches the canonical Linux SCSI optical node `^/dev/sr[0-9]+$`.
+#[must_use]
+pub fn is_valid_linux_optical_device(burner_id: &str) -> bool {
+    burner_id
+        .strip_prefix("/dev/sr")
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()))
 }
 
-/// Builds a PowerShell IMAPI2 script burning `iso_path` DAO at the lowest drive speed (`SetWriteSpeed`).
-pub fn build_imapi2_burn_script(burner_id: &str, iso_path: &Path) -> String {
-    let esc_id = ps_escape_single_quoted(burner_id);
-    let esc_iso = ps_escape_single_quoted(&iso_path.display().to_string());
-    format!(
-        r#"$ErrorActionPreference = 'Stop'
+/// Validates optical burner identifier against shell metacharacters, control characters,
+/// and Linux `/dev/sr[0-9]+` device-node constraints.
+pub fn validate_burner_id(burner_id: &str) -> Result<()> {
+    let trimmed = burner_id.trim();
+    if trimmed.is_empty() || trimmed.len() > 256 || trimmed != burner_id {
+        bail!("Invalid optical burner identifier (empty, whitespace-padded, or >256 chars)");
+    }
+    if trimmed.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\'' | '"' | ';' | '|' | '&' | '`' | '$' | '<' | '>' | '\r' | '\n' | '\0'
+            )
+    }) {
+        bail!(
+            "SECURITY LOCKOUT: Unsafe control or shell metacharacters in optical burner_id '{trimmed}'"
+        );
+    }
+    if cfg!(target_os = "linux") && !is_valid_linux_optical_device(trimmed) {
+        bail!("SECURITY LOCKOUT: Linux optical burner_id '{trimmed}' must match ^/dev/sr[0-9]+$");
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(super) fn resolve_windows_powershell_path() -> PathBuf {
+    let sys_root = std::env::var_os("SystemRoot")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    sys_root
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe")
+}
+
+/// Builds a parameterless PowerShell IMAPI2 script burning `$env:PANADIGA_ISO_PATH` onto
+/// `$env:PANADIGA_BURNER_ID` in DAO mode at the lowest drive speed (`SetWriteSpeed`),
+/// with zero string interpolation.
+pub fn build_imapi2_burn_script(_burner_id: &str, _iso_path: &Path) -> String {
+    r#"$ErrorActionPreference = 'Stop'
+$burnerId = $env:PANADIGA_BURNER_ID
+$isoPath = $env:PANADIGA_ISO_PATH
+if ([string]::IsNullOrWhiteSpace($burnerId) -or [string]::IsNullOrWhiteSpace($isoPath)) {
+  throw 'PANADIGA_BURNER_ID and PANADIGA_ISO_PATH environment variables are required'
+}
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
-public static class PanadigaIsoStream {{
+public static class PanadigaIsoStream {
   [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
   public static extern void SHCreateStreamOnFileEx(string pszFile, uint grfMode, uint dwAttr, bool fCreate, IntPtr pstmTemplate, out IStream ppstm);
-}}
+}
 "@
 $dm = New-Object -ComObject IMAPI2.MsftDiscMaster2
 $rec = New-Object -ComObject IMAPI2.MsftDiscRecorder2
-$rec.InitializeDiscRecorder('{esc_id}')
+$rec.InitializeDiscRecorder($burnerId)
 $fmt = New-Object -ComObject IMAPI2.MsftDiscFormat2Data
 $fmt.Recorder = $rec
 $fmt.ClientName = 'Panadiga'
 $fmt.ForceMediaToBeClosed = $true
 $speeds = @($fmt.SupportedWriteSpeeds | Sort-Object)
-if ($speeds.Count -gt 0) {{ $fmt.SetWriteSpeed([int]$speeds[0], $false) }}
+if ($speeds.Count -gt 0) { $fmt.SetWriteSpeed([int]$speeds[0], $false) }
 $stream = $null
-[PanadigaIsoStream]::SHCreateStreamOnFileEx('{esc_iso}', 0x20, 0x80, $false, [IntPtr]::Zero, [ref]$stream)
+[PanadigaIsoStream]::SHCreateStreamOnFileEx($isoPath, 0x20, 0x80, $false, [IntPtr]::Zero, [ref]$stream)
 $fmt.Write($stream)
 [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($stream)
 Write-Output 'IMAPI2_BURN_OK'
 "#
-    )
+    .to_string()
 }
 
 /// Builds Linux CLI arguments enforcing 1x (`speed=1`) DAO burning.
@@ -113,8 +160,12 @@ pub fn build_macos_burn_args(burner_id: &str, iso_path: &Path) -> Vec<String> {
 
 #[cfg(target_os = "windows")]
 fn enumerate_windows_burners() -> Vec<OpticalBurnerDriveInfo> {
+    let ps_exe = resolve_windows_powershell_path();
+    if !ps_exe.is_file() {
+        return Vec::new();
+    }
     let script = r#"$ErrorActionPreference='SilentlyContinue'; $dm=New-Object -ComObject IMAPI2.MsftDiscMaster2; $out=@(); foreach($id in $dm){ $r=New-Object -ComObject IMAPI2.MsftDiscRecorder2; $r.InitializeDiscRecorder($id); $vol=($r.VolumePathNames -join ','); $fmt=New-Object -ComObject IMAPI2.MsftDiscFormat2Data; $fmt.Recorder=$r; $sp=@($fmt.SupportedWriteSpeeds | ForEach-Object {[int]([math]::Round($_ * 2.048))}); $out += [pscustomobject]@{device_id=$id;display_name="$($r.VendorId) $($r.ProductId) ($vol)".Trim();speeds=$sp} }; $out | ConvertTo-Json -Compress"#;
-    let Ok(output) = Command::new("powershell")
+    let Ok(output) = Command::new(&ps_exe)
         .args(["-NoProfile", "-Command", script])
         .output()
     else {
@@ -284,11 +335,30 @@ impl OpticalBurnBackend for SystemOpticalBurnBackend {
         if cfg!(target_os = "android") {
             bail!("Optical burning is not supported on Android APK");
         }
+        validate_burner_id(burner_id)?;
+        if !self
+            .enumerate_burners()
+            .iter()
+            .any(|b| b.device_id == burner_id && b.safe_optical_target)
+        {
+            bail!(
+                "DVD SAFETY LOCKOUT: burner_id '{burner_id}' is not present in enumerated host optical burners"
+            );
+        }
         #[cfg(target_os = "windows")]
         {
+            let ps_exe = resolve_windows_powershell_path();
+            if !ps_exe.is_file() {
+                bail!(
+                    "Windows PowerShell executable not found at '{}'",
+                    ps_exe.display()
+                );
+            }
             let script = build_imapi2_burn_script(burner_id, iso_path);
-            let out = Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
+            let out = Command::new(&ps_exe)
+                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .env("PANADIGA_BURNER_ID", burner_id)
+                .env("PANADIGA_ISO_PATH", iso_path.as_os_str())
                 .output()?;
             if !out.status.success() {
                 bail!(

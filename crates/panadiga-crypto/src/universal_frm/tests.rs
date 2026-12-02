@@ -16,11 +16,15 @@ use super::super::pana_fw_go::{
 use super::*;
 use crate::constants::{PANA_FEISTEL_SBOX_256, resolve_workspace_root};
 
-fn build_synthetic_bluray_feistel_frm(
+fn build_synthetic_feistel_frm_with_slots(
     round_key: &[u8; 32],
     has_outer_48b: bool,
     prog_bytes: &[u8],
     main_plain: &[u8],
+    main_label: &str,
+    slot0_tag: &str,
+    slot1_tag: &str,
+    slot1_toc_rel_off: usize,
 ) -> Vec<u8> {
     let first_off = if has_outer_48b {
         0x2000usize
@@ -42,7 +46,7 @@ fn build_synthetic_bluray_feistel_frm(
     let main_list = pack_main_list(
         main_plain,
         "DRV ",
-        "BD_TEST",
+        main_label,
         ExtrheadCompressionAlgo::Gzip,
         16 * 1024 * 1024,
         Some(round_key),
@@ -76,7 +80,7 @@ fn build_synthetic_bluray_feistel_frm(
 
     write_slot(
         &mut img[toc_start..toc_start + 48],
-        "PROG",
+        slot0_tag,
         "0.00",
         prog_off as u32,
         prog_bytes.len() as u32,
@@ -84,8 +88,8 @@ fn build_synthetic_bluray_feistel_frm(
         0,
     );
     write_slot(
-        &mut img[toc_start + 48..toc_start + 96],
-        "MAIN",
+        &mut img[toc_start + slot1_toc_rel_off..toc_start + slot1_toc_rel_off + 48],
+        slot1_tag,
         "1600",
         main_off as u32,
         main_list.len() as u32,
@@ -106,6 +110,24 @@ fn build_synthetic_bluray_feistel_frm(
         &PANA_FEISTEL_SBOX_256,
     );
     img
+}
+
+fn build_synthetic_bluray_feistel_frm(
+    round_key: &[u8; 32],
+    has_outer_48b: bool,
+    prog_bytes: &[u8],
+    main_plain: &[u8],
+) -> Vec<u8> {
+    build_synthetic_feistel_frm_with_slots(
+        round_key,
+        has_outer_48b,
+        prog_bytes,
+        main_plain,
+        "BD_TEST",
+        "PROG",
+        "MAIN",
+        48,
+    )
 }
 
 #[test]
@@ -265,4 +287,28 @@ fn workspace_real_legacy_and_bluray_frm_roundtrip() {
         assert_eq!(dec.format, UniversalFrmFormat::LegacyDvd48B);
         assert_eq!(dec.sub_containers[0].modules.len(), 3);
     }
+}
+
+#[test]
+fn slow_key_fallback_reuses_parse_decrypted_toc_with_key_cleanly() {
+    let ring = FrmKeyring::builtin();
+    let (_, rk_src) = ring
+        .feistel_round_key_candidates()
+        .into_iter()
+        .next()
+        .expect("builtin key");
+    let prog = vec![0x5Au8; 64];
+    let root = build_synthetic_romfs("slow_root", b"slow_payload");
+    // "SLW0" at +0 (non-prefix tag) and "MAIN" at +96 (0x60, off the [0,48,64] + 0x40*k probe grid)
+    // evade fast header scan, triggering slow-key fallback -> parse_decrypted_toc_with_key.
+    let img = build_synthetic_feistel_frm_with_slots(
+        &rk_src, true, &prog, &root, "BD_SLOW", "SLW0", "MAIN", 96,
+    );
+
+    let (fast_name, _, _, fast_entries) =
+        super::super::toc::decrypt_frm_toc_with_keyring(&img, &ring);
+    assert!(fast_name.is_none() && fast_entries.is_empty());
+
+    let dec = unpack_universal_frm(&img, &ring).expect("slow-key fallback must decode TOC");
+    assert_eq!(dec.sub_containers[0].modules.len(), 2);
 }

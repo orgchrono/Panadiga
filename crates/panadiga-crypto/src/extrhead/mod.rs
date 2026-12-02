@@ -17,11 +17,14 @@ pub use codec::{
     pack_extrhead, pack_extrhead_with_options, parse_extrhead_header, unpack_extrhead,
     unpack_extrhead_with_key,
 };
-#[cfg(test)]
-pub(crate) use crypt::apply_partial_crypt_with_key;
 pub(crate) use crypt::decompress_payload_by_algo;
 pub use crypt::detect_extrhead_key_and_double;
-pub use lzss::{compress_pana_lzss, decompress_pana_lzss};
+#[cfg(test)]
+pub(crate) use crypt::{apply_partial_crypt_with_key, decompress_lzma_stream_bounded};
+pub use lzss::{
+    MAX_LZSS_DECOMPRESSED_BYTES, compress_pana_lzss, decompress_pana_lzss,
+    decompress_pana_lzss_bounded,
+};
 pub use types::{
     ExtrheadCompressionAlgo, ExtrheadCryptMode, ExtrheadError, ExtrheadHeader, UnpackedExtrhead,
 };

@@ -23,8 +23,8 @@ pub fn parse_hex_payload(raw_hex: &str) -> Result<Vec<u8>> {
         })
         .collect();
     let cleaned = cleaned.replace([':', ',', '-'], "");
-    if cleaned.is_empty() || !cleaned.len().is_multiple_of(2) {
-        bail!("Invalid hex payload: expected non-empty even number of hex nibbles");
+    if !cleaned.is_ascii() || cleaned.is_empty() || !cleaned.len().is_multiple_of(2) {
+        bail!("Invalid hex payload: expected non-empty even number of ASCII hex nibbles");
     }
     (0..cleaned.len())
         .step_by(2)

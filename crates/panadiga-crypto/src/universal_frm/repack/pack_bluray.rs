@@ -2,7 +2,7 @@
 
 //! Blu-ray Feistel 48-byte TOC sub-container serialization and Adler-32 checksum update.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use super::super::types::{ModuleEncryptionKind, UniversalFrmSubContainer};
 use super::options::{FrmRepackOptions, align_up, bump_ascii_digits, rebuild_modified_module_slot};
@@ -20,13 +20,24 @@ pub(super) fn pack_bluray_subcontainer(
     } else {
         0usize
     };
+    let slot_count = sub
+        .modules
+        .iter()
+        .filter_map(|m| m.index.checked_add(1))
+        .max()
+        .unwrap_or(0)
+        .max(sub.modules.len());
+    let toc_bytes_needed = slot_count
+        .checked_mul(PANA_FRM_TOC_ENTRY_SIZE)
+        .and_then(|n| toc_start.checked_add(n))
+        .context("Blu-ray TOC slot count overflows offset")?;
     let first_offset = sub
         .modules
         .iter()
         .map(|m| m.module_offset as usize)
         .min()
         .unwrap_or(toc_start + PANA_FRM_TOC_REGION_SIZE)
-        .max(toc_start + sub.modules.len() * PANA_FRM_TOC_ENTRY_SIZE);
+        .max(toc_bytes_needed);
     let first_offset = align_up(first_offset, 0x200).max(if sub.has_panasonic_header {
         0x2000
     } else {
@@ -104,8 +115,20 @@ pub(super) fn pack_bluray_subcontainer(
         let hdr_sum = adler32_panasonic_strided(&slot[..0x2C], 1);
         slot[0x2C..0x30].copy_from_slice(&hdr_sum.to_le_bytes());
 
-        let slot_pos = toc_start + mod_info.index * PANA_FRM_TOC_ENTRY_SIZE;
-        image[slot_pos..slot_pos + PANA_FRM_TOC_ENTRY_SIZE].copy_from_slice(&slot[..48]);
+        let slot_pos = mod_info
+            .index
+            .checked_mul(PANA_FRM_TOC_ENTRY_SIZE)
+            .and_then(|off| toc_start.checked_add(off))
+            .context("Blu-ray TOC slot index overflows offset")?;
+        image
+            .get_mut(slot_pos..slot_pos + PANA_FRM_TOC_ENTRY_SIZE)
+            .with_context(|| {
+                format!(
+                    "Blu-ray TOC slot index {} (offset 0x{slot_pos:X}) exceeds allocated TOC space",
+                    mod_info.index
+                )
+            })?
+            .copy_from_slice(&slot[..48]);
     }
 
     if sub.has_panasonic_header {

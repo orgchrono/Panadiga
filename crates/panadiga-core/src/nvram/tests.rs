@@ -153,17 +153,40 @@ fn test_patch_flash_upper_nor_slice_layers_and_bounds() {
         out.report.patched_range_after_sha256
     );
 
-    // Explicit offline override allows patching SA0..SA10 while keeping NVRAM intact
-    let crit = patch_flash_upper_nor_slice(
+    // R3-C20 / R3-A17: allow_critical_ipl without LabOverride MUST fail closed even on verified EH55
+    assert!(
+        patch_flash_upper_nor_slice(
+            &mock_flash,
+            0x0000_0010,
+            b"IPL!",
+            true,
+            "memory://in.bin",
+            "memory://out_crit.bin",
+            "memory://bak_crit.bin",
+        )
+        .is_err(),
+        "Critical IPL write must be rejected unless accompanied by explicit LabOverride"
+    );
+
+    // Explicit allow_critical_ipl + LabOverride permits offline CoW SA0..SA10 experiment while keeping NVRAM intact
+    let ov = demo_override();
+    let crit_policy = NvramPolicyOptions {
+        model_id: None,
+        lab_override: Some(&ov),
+    };
+    let crit = patch_flash_upper_nor_slice_with_policy(
         &mock_flash,
         0x0000_0010,
         b"IPL!",
         true,
-        "memory://in.bin",
-        "memory://out_crit.bin",
-        "memory://bak_crit.bin",
+        &crit_policy,
+        SliceIoLabels::new(
+            "memory://in.bin",
+            "memory://out_crit.bin",
+            "memory://bak_crit.bin",
+        ),
     )
-    .expect("Explicit allow_critical_ipl must permit offline CoW IPL patch");
+    .expect("Explicit allow_critical_ipl with LabOverride must permit offline CoW IPL patch");
     assert_eq!(&crit.patched_bytes[0x10..0x14], b"IPL!");
     assert!(crit.report.critical_ipl_override_used);
     assert!(!crit.report.critical_ipl_untouched);

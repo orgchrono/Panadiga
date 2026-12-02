@@ -24,10 +24,7 @@ pub use frm_unlock::{
 };
 pub use types::*;
 
-use crate::constants::{
-    AM34_FLASH_BASE, AM34_FLASH_UNCACHED_BASE, AM34_NVRAM_BASE, AM34_NVRAM_UNCACHED_BASE,
-    PANA_DIGADIAG_DEFAULT_LOAD_ADDR,
-};
+use crate::constants::PANA_DIGADIAG_DEFAULT_LOAD_ADDR;
 use crate::nvram::calculate_hashes;
 pub(crate) use crate::re::mn10300_traps::{
     DRV_ATAPI_READ_BUFFER_3C_VA, DRV_ATAPI_VENDOR_ED_VA, DRV_ATAPI_VENDOR_FD_VA,
@@ -51,10 +48,13 @@ pub(super) const fn encode_be24(val: usize) -> [u8; 3] {
 }
 
 pub(super) fn is_protected_ipl_address(addr: u32, len: usize) -> bool {
-    let end = addr.saturating_add(len.max(1) as u32);
-    let in_cached_ipl = addr < AM34_NVRAM_BASE && end > AM34_FLASH_BASE;
-    let in_uncached_ipl = addr < AM34_NVRAM_UNCACHED_BASE && end > AM34_FLASH_UNCACHED_BASE;
-    in_cached_ipl || in_uncached_ipl
+    let width = len.max(1);
+    crate::pico::rsp_codec::policy::is_am34_lethal_mmio_address(addr, width)
+        || crate::pico::rsp_codec::policy::is_nor_write_blocked_with_policy(
+            addr,
+            width,
+            crate::pico::rsp_codec::policy::NorWritePolicy::NvramOnly,
+        )
 }
 
 pub(super) fn format_hex_bytes(bytes: &[u8]) -> String {

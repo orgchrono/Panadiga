@@ -67,20 +67,25 @@ impl OwnedDiskHandle {
         if trimmed.is_empty() {
             bail!("Device path cannot be empty");
         }
+        super::super::block_ops::validate_strict_windows_physical_drive_path(trimmed)?;
         let lower = trimmed.to_ascii_lowercase();
-        if lower.contains("physicaldrive0") {
+        if super::super::block_ops::is_unconditional_os_boot_disk(&lower) {
             bail!("FATAL SAFETY LOCKOUT: Refusing to open PhysicalDrive0 via Win32 IOCTL!");
         }
-        if writable
-            && lower.starts_with(r"\\.\physicaldrive")
-            && let Some(os_disks) = super::super::discovery::detect_host_os_disks()
-            && os_disks
+        if writable {
+            let os_disks = super::super::discovery::detect_host_os_disks().ok_or_else(|| {
+                anyhow::anyhow!(
+                    "FATAL SAFETY LOCKOUT: Windows host OS disk discovery unavailable; refusing writable open on '{trimmed}' (fail-closed)!"
+                )
+            })?;
+            if os_disks
                 .iter()
                 .any(|d| super::super::block_ops::target_matches_base_disk_or_partition(&lower, d))
-        {
-            bail!(
-                "FATAL SAFETY LOCKOUT: Refusing to open detected host OS disk '{trimmed}' via Win32 IOCTL!"
-            );
+            {
+                bail!(
+                    "FATAL SAFETY LOCKOUT: Refusing to open detected host OS disk '{trimmed}' via Win32 IOCTL!"
+                );
+            }
         }
         let wide = encode_wide_nul(trimmed);
         let access = if writable {

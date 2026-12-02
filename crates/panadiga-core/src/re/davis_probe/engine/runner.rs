@@ -75,7 +75,7 @@ impl<'a, T: Panamon1Transport> DavisProbeEngine<'a, T> {
             &format!("{name}_assert"),
             self.config.sdram_stub_va,
             &[(DAVIS_CH1_RESET_REG_VA, assert_val)],
-        );
+        )?;
         self.upload_verify_and_run(&s_assert)?;
         self.client.sleep(Duration::from_millis(50));
 
@@ -83,7 +83,7 @@ impl<'a, T: Panamon1Transport> DavisProbeEngine<'a, T> {
             &format!("{name}_release"),
             self.config.sdram_stub_va,
             &[(DAVIS_CH1_RESET_REG_VA, deassert_val)],
-        );
+        )?;
         self.upload_verify_and_run(&s_rel)?;
         self.client.sleep(Duration::from_millis(2500));
 

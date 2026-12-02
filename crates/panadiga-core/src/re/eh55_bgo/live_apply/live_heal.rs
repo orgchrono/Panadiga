@@ -14,17 +14,16 @@ use serde::{Deserialize, Serialize};
 use super::super::repair_plan::{
     BgoRepairOp, BgoRepairPlan, build_bgo_repair_plan, validate_bgo_op_bounds,
 };
-use super::super::{BgoSectorGeometry, eh55_bgo_sector_offset, resolve_nfd_file_page_pid};
+use super::super::{
+    BgoSectorGeometry, NFROM_CONFIG1_ID0117_NTSC, NFROM_CONFIG1_ID0117_PAL,
+    NFROM_CONFIG1_TV_SYS_PAGE_INDEX, NFROM_CONFIG1_TV_SYS_PAGE_OFF_HEX, eh55_bgo_sector_offset,
+    resolve_nfd_file_page_pid,
+};
 use super::{BgoLiveApplyProgress, BgoLiveApplyReport, apply_bgo_repair_plan_live};
 use crate::constants::AM34_FLASH_UNCACHED_BASE;
 use crate::pico::panamon1::{Panamon1Client, Panamon1Transport};
 use crate::re::region_compat::TvStandardKind;
 use crate::ssot::pico_header::P7501_MAX_FAST_WRITE_BYTES_SSOT;
-
-/// `[nfrom]` `config1` (`NFD_Read(0x0B)`) parameter ID `0x0117` (`MAIN 3410PQ` table `0x57AED0A8`
-/// entry `0x53185E34 - 0x53184B44 = 0x12F0`, i.e. page `9` + `0x00F0`): `0x00` = `NTSC`, `0x01` = `PAL`.
-const NFROM_CONFIG1_TV_SYS_PAGE_INDEX: usize = 9;
-const NFROM_CONFIG1_TV_SYS_PAGE_OFF_HEX: &str = "0x00F0";
 
 /// Request options controlling 1-command automated BGO live heal execution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +33,7 @@ pub struct BgoLiveHealRequest {
     pub dry_run: bool,
 }
 
-/// Metadata describing the `NTSC` (`0x00`) / `PAL` (`0x01`) `[nfrom]` `config1 + 0x12F0` (`page 9 + 0x00F0`, `ID 0x0117`) selector byte.
+/// Metadata describing the `NTSC` (`0x01`) / `PAL` (`0x00`) `[nfrom]` `config1 + 0x12EC` (`page 9 + 0x00EC`, `ID 0x0117`) selector byte.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BgoTvStandardNote {
     pub tv_standard: String,
@@ -70,11 +69,11 @@ fn build_tv_standard_note(
     resolved_pid: Option<u16>,
 ) -> Result<BgoTvStandardNote> {
     let val_byte = match std_kind {
-        TvStandardKind::Ntsc => 0x00u8,
-        TvStandardKind::Pal => 0x01u8,
+        TvStandardKind::Ntsc => NFROM_CONFIG1_ID0117_NTSC,
+        TvStandardKind::Pal | TvStandardKind::PalM => NFROM_CONFIG1_ID0117_PAL,
         other => {
             bail!(
-                "[nfrom] ID=0x0117 config1+0x12F0 TV-system toggle supports 'ntsc' (0x00) or 'pal' (0x01), got '{}'",
+                "[nfrom] ID=0x0117 config1+0x12EC TV-system toggle supports 'ntsc' (0x01) or 'pal'/'pal-m' (0x00), got '{}'",
                 other.as_str()
             );
         }

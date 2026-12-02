@@ -155,6 +155,17 @@ struct AtlasMatches {
     hexes: Vec<AtlasHexConstant>,
     bitwise: Vec<AtlasBitwisePattern>,
     functions: Vec<AtlasDocFunction>,
+    total_headers: usize,
+    total_hexes: usize,
+    total_bitwise: usize,
+    total_functions: usize,
+    truncated: bool,
+}
+
+fn truncate_with_total<T>(mut items: Vec<T>, limit: usize) -> (Vec<T>, usize) {
+    let total = items.len();
+    items.truncate(limit);
+    (items, total)
 }
 
 fn filter_atlas_items(
@@ -180,6 +191,11 @@ fn filter_atlas_items(
             hexes: Vec::new(),
             bitwise: Vec::new(),
             functions: Vec::new(),
+            total_headers: 0,
+            total_hexes: 0,
+            total_bitwise: 0,
+            total_functions: 0,
+            truncated: false,
         };
     }
 
@@ -188,59 +204,77 @@ fn filter_atlas_items(
             || target_va_hex.is_some_and(|va| contains_ci(haystack, va))
     };
 
-    let headers = atlas
-        .headers_and_footers
-        .iter()
-        .filter(|h| match_term(&h.artifact) || match_term(&h.signature) || match_term(&h.notes))
-        .take(limit)
-        .cloned()
-        .collect();
+    let (headers, total_headers) = truncate_with_total(
+        atlas
+            .headers_and_footers
+            .iter()
+            .filter(|h| match_term(&h.artifact) || match_term(&h.signature) || match_term(&h.notes))
+            .cloned()
+            .collect(),
+        limit,
+    );
 
-    let hexes = atlas
-        .hex_constants
-        .iter()
-        .filter(|x| {
-            match_term(&x.hex)
-                || match_term(&x.category)
-                || x.sample_vas.iter().any(|v| match_term(v))
-        })
-        .take(limit)
-        .cloned()
-        .collect();
+    let (hexes, total_hexes) = truncate_with_total(
+        atlas
+            .hex_constants
+            .iter()
+            .filter(|x| {
+                match_term(&x.hex)
+                    || match_term(&x.category)
+                    || x.sample_vas.iter().any(|v| match_term(v))
+            })
+            .cloned()
+            .collect(),
+        limit,
+    );
 
-    let bitwise = atlas
-        .bitwise_patterns
-        .iter()
-        .filter(|b| match_term(&b.pattern) || b.sample_vas.iter().any(|v| match_term(v)))
-        .take(limit)
-        .cloned()
-        .collect();
+    let (bitwise, total_bitwise) = truncate_with_total(
+        atlas
+            .bitwise_patterns
+            .iter()
+            .filter(|b| match_term(&b.pattern) || b.sample_vas.iter().any(|v| match_term(v)))
+            .cloned()
+            .collect(),
+        limit,
+    );
 
-    let functions = atlas
-        .functions
-        .iter()
-        .filter(|f| {
-            let prog_ok = prog_filter.is_none_or(|p| contains_ci(&f.program, p));
-            let term_ok = if needle.is_some() || target_va_hex.is_some() {
-                match_term(&f.va)
-                    || match_term(&f.name)
-                    || match_term(&f.alias)
-                    || match_term(&f.program)
-                    || f.hex_constants.iter().any(|h| match_term(h))
-            } else {
-                true
-            };
-            prog_ok && term_ok
-        })
-        .take(limit)
-        .cloned()
-        .collect();
+    let (functions, total_functions) = truncate_with_total(
+        atlas
+            .functions
+            .iter()
+            .filter(|f| {
+                let prog_ok = prog_filter.is_none_or(|p| contains_ci(&f.program, p));
+                let term_ok = if needle.is_some() || target_va_hex.is_some() {
+                    match_term(&f.va)
+                        || match_term(&f.name)
+                        || match_term(&f.alias)
+                        || match_term(&f.program)
+                        || f.hex_constants.iter().any(|h| match_term(h))
+                } else {
+                    true
+                };
+                prog_ok && term_ok
+            })
+            .cloned()
+            .collect(),
+        limit,
+    );
+
+    let truncated = headers.len() < total_headers
+        || hexes.len() < total_hexes
+        || bitwise.len() < total_bitwise
+        || functions.len() < total_functions;
 
     AtlasMatches {
         headers,
         hexes,
         bitwise,
         functions,
+        total_headers,
+        total_hexes,
+        total_bitwise,
+        total_functions,
+        truncated,
     }
 }
 
@@ -292,6 +326,11 @@ pub fn query_ghidra_maps(
         entries,
         atlas_summary: atlas_opt.as_ref().map(|a| a.summary.clone()),
         atlas_sha256: atlas_opt.map(|a| a.atlas_sha256),
+        atlas_truncated: atlas_matches.as_ref().is_some_and(|m| m.truncated),
+        total_matching_headers: atlas_matches.as_ref().map_or(0, |m| m.total_headers),
+        total_matching_hex_constants: atlas_matches.as_ref().map_or(0, |m| m.total_hexes),
+        total_matching_bitwise_patterns: atlas_matches.as_ref().map_or(0, |m| m.total_bitwise),
+        total_matching_doc_functions: atlas_matches.as_ref().map_or(0, |m| m.total_functions),
         matching_headers: atlas_matches
             .as_ref()
             .map_or_else(Vec::new, |m| m.headers.clone()),

@@ -28,7 +28,7 @@ impl fmt::Display for JournalActor {
 
 /// Chained SHA-256 JSONL envelope written to `ops.jsonl`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct JournalEnvelope<B = JournalBody> {
     pub v: u8,
     pub seq: u64,
@@ -39,7 +39,7 @@ pub struct JournalEnvelope<B = JournalBody> {
 
 /// Canonical operation record hashed verbatim before writing `JournalEnvelope`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct JournalBody {
     pub ts_ms: u64,
     pub op_id: String,
@@ -50,7 +50,7 @@ pub struct JournalBody {
 
 /// Intent/progress/completion event carried inside `JournalBody`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum JournalEvent {
     OpBegin {
         op_kind: OpKind,

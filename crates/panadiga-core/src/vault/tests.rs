@@ -146,5 +146,85 @@ fn vault_enforces_raw_vs_frm_vs_recompiled_segregation_immutability_and_nor_drv_
 
     let sessions = list_vault_sessions(&root).unwrap();
     assert_eq!(sessions.len(), 1);
+
+    // R3 checks: gate field/sha enforcement, reserved filenames, DOS device names, controls, and case-insensitive dedup
+    let mut bad_mmio_gate = cr.emu_gate.clone();
+    bad_mmio_gate.lethal_mmio_blocked = false;
+    assert!(
+        ingest_vault_artifact(
+            &sdir,
+            &cr.bytes,
+            "BAD_MMIO.FRM",
+            VaultBucket::Recompiled,
+            "test",
+            Some(&bad_mmio_gate)
+        )
+        .is_err()
+    );
+    let mut bad_sha_gate = cr.emu_gate.clone();
+    bad_sha_gate.artifact_sha256 = "0".repeat(64);
+    assert!(
+        ingest_vault_artifact(
+            &sdir,
+            &cr.bytes,
+            "BAD_SHA.FRM",
+            VaultBucket::Recompiled,
+            "test",
+            Some(&bad_sha_gate)
+        )
+        .is_err()
+    );
+    assert!(
+        ingest_vault_artifact(
+            &sdir,
+            &cr.bytes,
+            "emu_gate_report.json",
+            VaultBucket::Recompiled,
+            "test",
+            Some(&cr.emu_gate)
+        )
+        .is_err()
+    );
+    assert!(validate_safe_segment("bad\rname.bin", "artifact").is_err());
+    assert!(validate_safe_segment("CON.bin", "artifact").is_err());
+    assert!(validate_safe_segment("CON .txt", "artifact").is_err());
+    assert!(validate_safe_segment("NUL..bin", "artifact").is_err());
+    assert!(validate_safe_segment("COM1 .log", "artifact").is_err());
+    assert!(validate_safe_segment("LPT1", "artifact").is_err());
+
+    // WORM overwrite conflict in raw/ must fail closed while holding lock and log error in journal
+    assert!(
+        ingest_vault_artifact(
+            &sdir,
+            b"tampered-nor-bytes",
+            "drv_from_nor.bin",
+            VaultBucket::Raw,
+            "worm_conflict_test",
+            None
+        )
+        .is_err()
+    );
+    let post_conflict_journal = verify_vault_session_journal(&sdir).unwrap();
+    assert!(post_conflict_journal.valid);
+
+    ingest_vault_artifact(
+        &sdir,
+        &cr.bytes,
+        "digadiag.frm",
+        VaultBucket::Recompiled,
+        "case_dedup",
+        Some(&cr.emu_gate),
+    )
+    .unwrap();
+    let updated = load_vault_session(&sdir).unwrap();
+    assert_eq!(
+        updated
+            .recompiled_artifacts
+            .iter()
+            .filter(|r| r.filename.eq_ignore_ascii_case("DIGADIAG.FRM"))
+            .count(),
+        1
+    );
+
     remove_dir_all_readonly_safe(&root).unwrap();
 }

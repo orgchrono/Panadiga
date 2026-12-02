@@ -255,6 +255,62 @@ fn loopback_socket_validation_and_host_rsp_filter_enforce_barriers() {
 }
 
 #[test]
+fn host_rsp_policy_and_memory_map_adapt_to_4mb_and_16mb_flash_sizes() {
+    let map_4m = build_am34_gdb_memory_map_xml_for_flash(4 * 1024 * 1024, false, true);
+    assert!(map_4m.contains("start=\"0x80000000\" length=\"0x003F0000\""));
+    assert!(map_4m.contains("start=\"0x803F0000\" length=\"0x00010000\""));
+
+    let map_16m = build_am34_gdb_memory_map_xml_for_flash(16 * 1024 * 1024, true, false);
+    assert!(map_16m.contains("start=\"0x80000000\" length=\"0x00FE0000\""));
+    assert!(map_16m.contains("start=\"0x80FE0000\" length=\"0x00020000\""));
+
+    let mut pol4 = NorWritePolicy::NvramOnly;
+    // On 4 MiB flash, 0x803F0000 is valid NVRAM, while 0x80400000 is CS0 alias (blocked even unlocked)
+    assert!(
+        filter_host_rsp_packet_for_flash(b"M803F0000,4:ffffffff", 4 * 1024 * 1024, &mut pol4)
+            .is_none()
+    );
+    assert!(
+        filter_host_rsp_packet_for_flash(
+            b"qPanadigaNorUnlock:CONFIRM_UPPER_NOR",
+            4 * 1024 * 1024,
+            &mut pol4
+        )
+        .is_none()
+    );
+    assert!(
+        filter_host_rsp_packet_for_flash(b"M80400000,4:ffffffff", 4 * 1024 * 1024, &mut pol4)
+            .is_some()
+    );
+
+    let mut pol16 = NorWritePolicy::NvramOnly;
+    // On 16 MiB flash, 0x807F0000 is STILL Upper NOR (blocked under NvramOnly), while 0x80FE0000 is NVRAM
+    assert!(
+        filter_host_rsp_packet_for_flash(b"M807F0000,4:ffffffff", 16 * 1024 * 1024, &mut pol16)
+            .is_some()
+    );
+    assert!(
+        filter_host_rsp_packet_for_flash(b"M80FE0000,4:ffffffff", 16 * 1024 * 1024, &mut pol16)
+            .is_none()
+    );
+
+    let mut acc = Vec::new();
+    let res16 = filter_host_rsp_tcp_stream_for_flash(
+        &mut acc,
+        b"$M807F0000,4:ffffffff#00$M80FE0000,4:ffffffff#00",
+        16 * 1024 * 1024,
+        &mut pol16,
+    );
+    assert_eq!(res16.blocked_host_replies, b"+$E05#aa");
+    assert_eq!(res16.forward_to_serial, b"$M80FE0000,4:ffffffff#00");
+
+    assert!(
+        filter_host_rsp_packet_for_flash(b"qRcmd,70696e67", 8 * 1024 * 1024, &mut pol16).is_some()
+    );
+    assert!(filter_host_rsp_packet_for_flash(b"qRcmd", 8 * 1024 * 1024, &mut pol16).is_some());
+}
+
+#[test]
 fn typed_rsp_codec_errors_downcast_cleanly() {
     let e05 = decode_rsp_hex_memory(b"E05").unwrap_err();
     assert!(matches!(

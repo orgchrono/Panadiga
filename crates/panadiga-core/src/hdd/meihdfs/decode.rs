@@ -196,8 +196,8 @@ pub fn aggregate_meihdfs_extents(records: &[MeihdfsAllocationRecord]) -> Vec<Mei
                 entry.1.push(MeihdfsExtentSegment {
                     record_index: rec.index,
                     subtag: rec.flags.unwrap_or(0) as u8,
-                    sector_count: rec.sector_count.unwrap_or(0) as u16,
-                    lba_offset_hint: rec.lba_offset.unwrap_or(0) as u16,
+                    sector_count: rec.sector_count.unwrap_or(0),
+                    lba_offset_hint: rec.lba_offset.unwrap_or(0),
                     flags: rec.flags.unwrap_or(0),
                     tail_hex: rec.tail_hex.clone(),
                 });
@@ -208,7 +208,9 @@ pub fn aggregate_meihdfs_extents(records: &[MeihdfsAllocationRecord]) -> Vec<Mei
     extents_map
         .into_iter()
         .map(|(id, (hdr_idx, segments))| {
-            let total_sectors: u32 = segments.iter().map(|s| s.sector_count as u32).sum();
+            let total_sectors: u32 = segments
+                .iter()
+                .fold(0u32, |acc, s| acc.saturating_add(s.sector_count));
             let total_bytes = total_sectors as u64 * 512;
             MeihdfsExtentSummary {
                 extent_id: id,

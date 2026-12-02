@@ -7,11 +7,14 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
-use super::async_gdb_proxy::{GdbBridgeTargetMode, serve_panamon1_tcp_client};
+use crate::constants::AM34_FLASH_SIZE;
+
+use super::async_gdb_proxy::{GdbBridgeTargetMode, serve_panamon1_tcp_client_for_flash};
 use super::bench_decoders::{evaluate_live_rail_gate, parse_status_output_report};
 use super::cdc::send_and_read_until;
 use super::rsp_codec::{
-    NorWritePolicy, build_nor_lock_frame, filter_host_rsp_tcp_stream, parse_loopback_socket_addr,
+    NorWritePolicy, build_nor_lock_frame, filter_host_rsp_tcp_stream_for_flash,
+    parse_loopback_socket_addr,
 };
 
 struct BridgeIsolateGuard {
@@ -35,6 +38,7 @@ fn pump_filtered_tcp_to_serial<R: Read, W: Write, C: Write>(
     mut tcp_rx: R,
     mut tcp_tx_err: C,
     mut serial_tx: W,
+    flash_bytes: u64,
     flag: Arc<AtomicBool>,
 ) {
     let mut buf = [0u8; 2048];
@@ -48,7 +52,12 @@ fn pump_filtered_tcp_to_serial<R: Read, W: Write, C: Write>(
                 break;
             }
             Ok(n) => {
-                let res = filter_host_rsp_tcp_stream(&mut acc, &buf[..n], &mut nor_policy);
+                let res = filter_host_rsp_tcp_stream_for_flash(
+                    &mut acc,
+                    &buf[..n],
+                    flash_bytes,
+                    &mut nor_policy,
+                );
                 if !res.forward_to_serial.is_empty()
                     && (serial_tx.write_all(&res.forward_to_serial).is_err()
                         || serial_tx.flush().is_err())
@@ -59,6 +68,9 @@ fn pump_filtered_tcp_to_serial<R: Read, W: Write, C: Write>(
                     && (tcp_tx_err.write_all(&res.blocked_host_replies).is_err()
                         || tcp_tx_err.flush().is_err())
                 {
+                    break;
+                }
+                if res.detached {
                     break;
                 }
             }
@@ -111,12 +123,29 @@ pub fn run_gdb_bridge(port_name: &str, baud_rate: u32, listen_addr: &str) -> Res
     )
 }
 
-/// Runs TCP-to-Serial GDB RSP bridge selecting `ocd`, `panamon1`, or `panarsp` asynchronous UART mode.
+/// Runs TCP-to-Serial GDB RSP bridge selecting `ocd`, `panamon1`, or `panarsp` asynchronous UART mode (8 MiB NOR).
 pub fn run_gdb_bridge_with_mode(
     port_name: &str,
     baud_rate: u32,
     listen_addr: &str,
     mode: GdbBridgeTargetMode,
+) -> Result<()> {
+    run_gdb_bridge_with_mode_for_flash(
+        port_name,
+        baud_rate,
+        listen_addr,
+        mode,
+        AM34_FLASH_SIZE as u64,
+    )
+}
+
+/// Runs TCP-to-Serial GDB RSP bridge selecting mode and explicit `flash_bytes` NOR protection policy.
+pub fn run_gdb_bridge_with_mode_for_flash(
+    port_name: &str,
+    baud_rate: u32,
+    listen_addr: &str,
+    mode: GdbBridgeTargetMode,
+    flash_bytes: u64,
 ) -> Result<()> {
     let validated_listen = parse_loopback_socket_addr(listen_addr)?;
 
@@ -189,7 +218,11 @@ pub fn run_gdb_bridge_with_mode(
                 log_info!("[Bridge] GDB client connected from: {}", peer_addr);
 
                 if mode == GdbBridgeTargetMode::Panamon1 {
-                    if let Err(err) = serve_panamon1_tcp_client(tcp_stream, &mut *guard.port) {
+                    if let Err(err) = serve_panamon1_tcp_client_for_flash(
+                        tcp_stream,
+                        &mut *guard.port,
+                        flash_bytes,
+                    ) {
                         log_warn!("[Bridge] PANAMON1 async session ended: {err}");
                     }
                     continue;
@@ -214,11 +247,12 @@ pub fn run_gdb_bridge_with_mode(
                     pump_stream(serial_reader, tcp_writer, running_clone, None);
                 });
 
-                // Thread 2: Filtered TCP -> Serial (enforcing 0xC000100C & SA0..SA10 barriers)
+                // Thread 2: Filtered TCP -> Serial (enforcing 0xC000100C & capacity-aware SA0..NVRAM barriers)
                 pump_filtered_tcp_to_serial(
                     &mut tcp_stream,
                     tcp_err_writer,
                     &mut guard.port,
+                    flash_bytes,
                     running,
                 );
 

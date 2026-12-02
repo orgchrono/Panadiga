@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use super::super::panamon1::{PANAMON1_RETRY_PACING_US, parse_panamon1_read_bytes};
 use super::super::rsp_codec::NorWritePolicy;
 use super::{
-    GdbBridgeTargetMode, handle_panamon1_rsp_bytes_io, handle_panamon1_rsp_packet,
-    handle_panamon1_rsp_packet_io,
+    GdbBridgeTargetMode, handle_panamon1_rsp_bytes_io, handle_panamon1_rsp_bytes_io_for_flash,
+    handle_panamon1_rsp_packet, handle_panamon1_rsp_packet_io,
 };
 
 #[test]
@@ -332,4 +332,53 @@ fn blocks_lethal_register_c000100c_for_both_reads_and_writes() {
         "oversized={oversized_rsp}"
     );
     assert!(port.tx_log.is_empty());
+}
+
+#[test]
+fn panamon1_proxy_respects_custom_4mb_and_16mb_flash_capacities() {
+    let mut port = MockPanamon1Port::new();
+    let mut pol4 = NorWritePolicy::NvramOnly;
+
+    let xml4 = String::from_utf8(handle_panamon1_rsp_bytes_io_for_flash(
+        b"qXfer:memory-map:read::0,fff",
+        4 * 1024 * 1024,
+        Some(&mut port),
+        &mut pol4,
+    ))
+    .unwrap();
+    assert!(
+        xml4.contains("start=\"0x803F0000\" length=\"0x00010000\""),
+        "{xml4}"
+    );
+
+    let wr4_nvram = String::from_utf8(handle_panamon1_rsp_bytes_io_for_flash(
+        b"M803F0000,1:ff",
+        4 * 1024 * 1024,
+        Some(&mut port),
+        &mut pol4,
+    ))
+    .unwrap();
+    assert!(wr4_nvram.starts_with("$OK#"), "{wr4_nvram}");
+
+    let wr4_alias = String::from_utf8(handle_panamon1_rsp_bytes_io_for_flash(
+        b"M80400000,1:ff",
+        4 * 1024 * 1024,
+        Some(&mut port),
+        &mut pol4,
+    ))
+    .unwrap();
+    assert!(wr4_alias.starts_with("$E05#"), "{wr4_alias}");
+
+    let mut pol16 = NorWritePolicy::NvramOnly;
+    let wr16_8mb_nvram_region = String::from_utf8(handle_panamon1_rsp_bytes_io_for_flash(
+        b"M807F0000,1:ff",
+        16 * 1024 * 1024,
+        Some(&mut port),
+        &mut pol16,
+    ))
+    .unwrap();
+    assert!(
+        wr16_8mb_nvram_region.starts_with("$E05#"),
+        "{wr16_8mb_nvram_region}"
+    );
 }

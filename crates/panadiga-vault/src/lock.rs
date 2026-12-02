@@ -3,12 +3,13 @@
 //! Multi-process advisory Vault locking (`.vault.lock`) and parent-directory `fsync` helpers.
 
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{Seek, Write};
+use std::io::Write;
 use std::path::Path;
 
 use crate::journal::JournalError;
 
 pub const VAULT_LOCK_FILENAME: &str = ".vault.lock";
+pub const VAULT_OWNER_FILENAME: &str = ".vault.owner";
 
 /// Lock mode acquired on `vault_dir/.vault.lock`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,12 +53,26 @@ impl VaultLock {
     ) -> Result<Self, JournalError> {
         std::fs::create_dir_all(vault_dir)?;
         let lock_path = vault_dir.join(VAULT_LOCK_FILENAME);
-        let mut file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .truncate(false)
-            .open(&lock_path)?;
+        let owner_path = vault_dir.join(VAULT_OWNER_FILENAME);
+        let file = match mode {
+            VaultLockMode::Exclusive => OpenOptions::new()
+                .create(true)
+                .read(true)
+                .write(true)
+                .truncate(false)
+                .open(&lock_path)?,
+            VaultLockMode::Shared => {
+                if !lock_path.exists() {
+                    let _ = OpenOptions::new()
+                        .create(true)
+                        .read(true)
+                        .write(true)
+                        .truncate(false)
+                        .open(&lock_path)?;
+                }
+                OpenOptions::new().read(true).open(&lock_path)?
+            }
+        };
 
         let lock_res = match mode {
             VaultLockMode::Exclusive => file.try_lock(),
@@ -65,16 +80,25 @@ impl VaultLock {
         };
         match lock_res {
             Ok(()) => {
-                if mode == VaultLockMode::Exclusive {
-                    let _ = file.set_len(0);
-                    let _ = file.rewind();
-                    let _ = writeln!(file, "pid={}\nactor={}", std::process::id(), actor_label);
-                    let _ = file.flush();
+                if mode == VaultLockMode::Exclusive
+                    && let Ok(mut owner_file) = OpenOptions::new()
+                        .create(true)
+                        .write(true)
+                        .truncate(true)
+                        .open(&owner_path)
+                {
+                    let _ = writeln!(
+                        owner_file,
+                        "pid={}\nactor={}",
+                        std::process::id(),
+                        actor_label
+                    );
+                    let _ = owner_file.flush();
                 }
                 Ok(Self { _file: file, mode })
             }
             Err(TryLockError::WouldBlock) => {
-                let (pid, actor) = parse_lock_owner_metadata(&lock_path);
+                let (pid, actor) = parse_lock_owner_metadata(&owner_path);
                 Err(JournalError::VaultLocked { pid, actor })
             }
             Err(TryLockError::Error(io_err)) => Err(JournalError::Io(io_err)),

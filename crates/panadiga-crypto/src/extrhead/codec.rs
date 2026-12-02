@@ -158,11 +158,23 @@ fn unpack_extrhead_inner(
 
     let eff_mode = resolve_crypt_mode(mode, &header.tag, is_plain_header);
     let footer_span = if header.footer_offset >= 0x40 {
-        header.footer_offset as usize + 8
+        (header.footer_offset as usize)
+            .checked_add(8)
+            .ok_or(ExtrheadError::TruncatedContainer {
+                expected: usize::MAX,
+                actual: raw_container.len(),
+            })?
     } else {
-        0x40 + header.src_len as usize + 8
+        0x40usize
+            .checked_add(header.src_len as usize)
+            .and_then(|v| v.checked_add(8))
+            .ok_or(ExtrheadError::TruncatedContainer {
+                expected: usize::MAX,
+                actual: raw_container.len(),
+            })?
     };
-    let aligned_end = (raw_container.len() & !7).min((footer_span + 7) & !7);
+    let footer_aligned = footer_span.checked_add(7).map_or(usize::MAX, |v| v & !7);
+    let aligned_end = (raw_container.len() & !7).min(footer_aligned);
 
     let mut decrypted = raw_container.to_vec();
     if double_encrypted {
@@ -174,14 +186,13 @@ fn unpack_extrhead_inner(
     }
     apply_partial_crypt_with_key(&mut decrypted, eff_mode, aligned_end, false, &active_key);
 
-    let payload_end = 0x40usize + header.src_len as usize;
-    if payload_end > decrypted.len() {
-        return Err(ExtrheadError::TruncatedContainer {
-            expected: payload_end,
+    let payload_end = 0x40usize
+        .checked_add(header.src_len as usize)
+        .filter(|&end| end <= decrypted.len())
+        .ok_or(ExtrheadError::TruncatedContainer {
+            expected: 0x40usize.saturating_add(header.src_len as usize),
             actual: decrypted.len(),
-        }
-        .into());
-    }
+        })?;
 
     let decompressed = decompress_payload_by_algo(
         &decrypted[0x40..payload_end],
@@ -193,14 +204,18 @@ fn unpack_extrhead_inner(
     let calculated_checksum = adler32_panasonic_strided(&decompressed, stride);
     let outer_checksum_valid = calculated_checksum == header.header_checksum;
     let foff = header.footer_offset as usize;
-    let footer_present =
-        foff >= 0x40 && foff + 8 <= decrypted.len() && &decrypted[foff..foff + 8] == b"EXTRFOOT";
+    let footer_present = foff >= 0x40
+        && foff
+            .checked_add(8)
+            .is_some_and(|end| end <= decrypted.len() && &decrypted[foff..end] == b"EXTRFOOT");
 
     if depth < 4
         && decompressed.len() >= 0x40
         && &decompressed[..8] == b"EXTRHEAD"
         && let Ok(nested_hdr) = parse_extrhead_header(&decompressed[..0x40])
-        && 0x40usize + nested_hdr.src_len as usize <= decompressed.len()
+        && 0x40usize
+            .checked_add(nested_hdr.src_len as usize)
+            .is_some_and(|end| end <= decompressed.len())
         && let Ok(mut inner) =
             unpack_extrhead_inner(&decompressed, ExtrheadCryptMode::Plain, None, depth + 1)
     {

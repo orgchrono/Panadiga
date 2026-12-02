@@ -74,6 +74,7 @@ pub use toc::{
     TocLayout, analyze_frm_toc_report, analyze_toc, decrypt_and_parse_frm_toc,
     decrypt_frm_toc_with_detected_key, decrypt_frm_toc_with_keyring, format_toc_dump_lines,
     interpret_frm_target_flag, parse_sd_frm_toc, parse_sd_frm_toc_with_layout,
+    strip_panasonic_outer_header,
 };
 pub use toc_io::{dump_toc, read_and_analyze_frm_toc};
 pub use types::*;

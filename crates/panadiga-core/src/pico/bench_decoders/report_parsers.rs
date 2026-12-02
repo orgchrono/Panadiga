@@ -9,6 +9,9 @@ use super::types::{
     PiologicBenchReport,
 };
 
+const LIVE_RAIL_MIN_VOLTS: f32 = 2.50;
+const LIVE_RAIL_MAX_VOLTS: f32 = 3.60;
+
 fn extract_kv_token<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     let prefix = format!("{key}=");
     text.split_whitespace().find_map(|tok| {
@@ -25,6 +28,40 @@ fn parse_bool_bit_kv(text: &str, key: &str) -> Option<bool> {
     }
 }
 
+fn normalize_ssot_token(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .unwrap_or(trimmed)
+        .trim();
+    if stripped.is_empty() {
+        return None;
+    }
+    Some(stripped.to_ascii_uppercase())
+}
+
+/// Validates an observed Pico `ssot=` hash against the expected host `PICOFW_SSOT_HASH_STR`.
+///
+/// Missing/empty hashes return `Ok(None)` for legacy banner compatibility, while any present
+/// hash that diverges fails closed with an explicit mismatch error.
+pub fn validate_pico_ssot_contract(
+    observed: Option<&str>,
+    expected_hex: &str,
+) -> Result<Option<String>> {
+    let Some(norm_observed) = observed.and_then(normalize_ssot_token) else {
+        return Ok(None);
+    };
+    let norm_expected = normalize_ssot_token(expected_hex)
+        .ok_or_else(|| anyhow::anyhow!("Expected Pico SSOT contract hash is empty"))?;
+    if !norm_observed.eq_ignore_ascii_case(&norm_expected) {
+        bail!(
+            "SSOT_CONTRACT_HASH mismatch: Pico reported '{norm_observed}', expected '{norm_expected}'"
+        );
+    }
+    Ok(Some(norm_expected))
+}
+
 /// Parses `STATUS` or `VDD` output into voltage, rail state, NSW5V, fault latch, and sticky-LOW detection.
 pub fn parse_status_output_report(text: &str) -> BenchStatusReport {
     let vdd_volts = parse_vdd_reply(text);
@@ -33,6 +70,7 @@ pub fn parse_status_output_report(text: &str) -> BenchStatusReport {
     let dropouts = extract_kv_token(text, "dropouts")
         .or_else(|| extract_kv_token(text, "NSW5V_DROPS"))
         .and_then(|v| v.parse::<u32>().ok());
+    let ssot_contract_hash = extract_kv_token(text, "ssot").and_then(normalize_ssot_token);
     let explicit_status = text
         .split("VDD:")
         .nth(1)
@@ -40,14 +78,23 @@ pub fn parse_status_output_report(text: &str) -> BenchStatusReport {
         .and_then(|(_, rhs)| rhs.split_once(')'))
         .map(|(st, _)| st.trim().to_ascii_uppercase())
         .filter(|st| !st.is_empty());
-    let gp26_sticky_low_suspected = vdd_volts.is_some_and(|v| v <= 0.10);
+    let vdd_finite = vdd_volts.filter(|v| v.is_finite());
+    let gp26_sticky_low_suspected = vdd_finite.is_some_and(|v| v <= 0.10);
     let vdd_status = explicit_status.unwrap_or_else(|| {
         if fault_latch == Some(true) || nsw5v_high == Some(false) {
             "STANDBY_OR_FAULT".to_string()
-        } else if vdd_volts.is_some_and(|v| v >= 2.50 && !gp26_sticky_low_suspected) {
+        } else if vdd_finite.is_some_and(|v| v > LIVE_RAIL_MAX_VOLTS) {
+            "OVERVOLTAGE".to_string()
+        } else if vdd_finite.is_some_and(|v| {
+            !gp26_sticky_low_suspected && (LIVE_RAIL_MIN_VOLTS..=LIVE_RAIL_MAX_VOLTS).contains(&v)
+        }) {
             "OK".to_string()
         } else if vdd_volts.is_some() {
-            "LOW".to_string()
+            if vdd_finite.is_none() {
+                "INVALID_NON_FINITE".to_string()
+            } else {
+                "LOW".to_string()
+            }
         } else {
             "UNKNOWN".to_string()
         }
@@ -59,6 +106,7 @@ pub fn parse_status_output_report(text: &str) -> BenchStatusReport {
         nsw5v_high,
         fault_latch,
         dropouts,
+        ssot_contract_hash,
         raw_text: text.to_string(),
     }
 }
@@ -87,9 +135,12 @@ pub fn evaluate_live_rail_gate(status: &BenchStatusReport) -> Result<()> {
             status.raw_text.trim()
         );
     }
-    if status.vdd_status != "OK" || status.vdd_volts.is_none_or(|v| v < 2.50) {
+    let valid_rail = status
+        .vdd_volts
+        .is_some_and(|v| v.is_finite() && (LIVE_RAIL_MIN_VOLTS..=LIVE_RAIL_MAX_VOLTS).contains(&v));
+    if status.vdd_status != "OK" || !valid_rail {
         bail!(
-            "STANDBY_GATE_STOP: Unsafe target VDD in Pico STATUS (expected OK >= 2.50V, got {:?} {}): {:?}",
+            "STANDBY_GATE_STOP: Unsafe target VDD in Pico STATUS (expected OK within {LIVE_RAIL_MIN_VOLTS:.2}V..={LIVE_RAIL_MAX_VOLTS:.2}V, got {:?} {}): {:?}",
             status.vdd_volts,
             status.vdd_status,
             status.raw_text.trim()

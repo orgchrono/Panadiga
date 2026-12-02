@@ -48,7 +48,7 @@ impl Default for SdCardCreatorRequest {
             device_path: None,
             confirm_token: None,
             output_image_path: None,
-            model: "DMR-EH55".to_string(),
+            model: crate::constants::DEFAULT_MODEL_ID.to_string(),
             volume_mb: FAT16_DEFAULT_VOLUME_MB,
             loader_profile: SdLoaderProfile::Ver061RawSd48,
             digadiag_path: None,

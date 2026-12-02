@@ -13,7 +13,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use crate::constants::LBA_SECTOR_SIZE_BYTES;
 
 use super::super::block_ops::{
-    is_unconditional_os_boot_disk, target_matches_base_disk_or_partition,
+    is_forbidden_nvme_or_raw_nt_path, is_unconditional_os_boot_disk,
+    target_matches_base_disk_or_partition,
 };
 use super::super::discovery::{
     detect_host_os_disks, list_physical_drives, unmount_drive_partitions,
@@ -108,22 +109,48 @@ impl OwnedDiskHandle {
         if trimmed.is_empty() {
             bail!("Device path cannot be empty");
         }
-        if is_unconditional_os_boot_disk(trimmed) {
-            bail!(
-                "FATAL SAFETY LOCKOUT: Refusing to open primary OS disk '{}' via POSIX handle!",
-                trimmed
-            );
+        let canon_str = std::fs::canonicalize(trimmed)
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned());
+        for cand in std::iter::once(trimmed).chain(canon_str.as_deref()) {
+            if is_unconditional_os_boot_disk(cand) {
+                bail!(
+                    "FATAL SAFETY LOCKOUT: Refusing to open primary OS disk '{}' via POSIX handle!",
+                    trimmed
+                );
+            }
+            if is_forbidden_nvme_or_raw_nt_path(cand) {
+                bail!(
+                    "FATAL SAFETY LOCKOUT: Refusing forbidden NVMe / raw NT path '{}' via POSIX handle!",
+                    trimmed
+                );
+            }
         }
-        let low = trimmed.to_ascii_lowercase();
-        if let Some(os_disks) = detect_host_os_disks()
-            && os_disks
-                .iter()
-                .any(|d| target_matches_base_disk_or_partition(&low, d))
-        {
-            bail!(
-                "FATAL SAFETY LOCKOUT: Refusing to open detected host OS disk '{}'!",
-                trimmed
-            );
+        match detect_host_os_disks() {
+            Some(os_disks) => {
+                for cand in std::iter::once(trimmed).chain(canon_str.as_deref()) {
+                    let low = cand.to_ascii_lowercase();
+                    if os_disks
+                        .iter()
+                        .any(|d| target_matches_base_disk_or_partition(&low, d))
+                    {
+                        bail!(
+                            "FATAL SAFETY LOCKOUT: Refusing to open detected host OS disk '{}'!",
+                            trimmed
+                        );
+                    }
+                }
+            }
+            None => {
+                let touches_dev = trimmed.starts_with("/dev/")
+                    || canon_str.as_deref().is_some_and(|c| c.starts_with("/dev/"));
+                if writable && touches_dev {
+                    bail!(
+                        "FATAL SAFETY LOCKOUT: Host OS disk discovery unavailable; refusing writable raw open on '{}' (fail-closed)!",
+                        trimmed
+                    );
+                }
+            }
         }
         if writable {
             unmount_drive_partitions(trimmed)?;
@@ -191,6 +218,12 @@ impl OwnedDiskHandle {
             && let Some(found) = drives.into_iter().find(|d| d.device_path == self.path)
         {
             return Ok(infer_bus_type_id(&found.bus_type));
+        }
+        if self.path.starts_with("/dev/") {
+            bail!(
+                "Unable to determine bus type for '{}' (fail-closed against NVMe)",
+                self.path
+            );
         }
         Ok(0)
     }

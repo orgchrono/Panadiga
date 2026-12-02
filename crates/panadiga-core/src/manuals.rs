@@ -3,7 +3,7 @@
 //! Fast indexing and technical keyword lookup across all official Panasonic DMR-EH55
 //! service manuals, operating guides, and schematics.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -44,9 +44,77 @@ pub struct PdfSearchResult {
     pub matches: BTreeMap<String, Vec<u32>>,
 }
 
+/// Loads the curated relative `.pdf` paths cataloged in `manuals_root/README.md` (lowercase, `/` separators).
+pub fn load_curated_manual_set(manuals_root: &Path) -> Option<HashSet<String>> {
+    let content = fs::read_to_string(manuals_root.join("README.md")).ok()?;
+    let mut set = HashSet::new();
+    for (idx, part) in content.split('`').enumerate() {
+        if idx % 2 == 1 {
+            let trimmed = part.trim().replace('\\', "/");
+            if trimmed.to_ascii_lowercase().ends_with(".pdf") && trimmed.contains('/') {
+                set.insert(trimmed.to_ascii_lowercase());
+            }
+        }
+    }
+    if set.is_empty() { None } else { Some(set) }
+}
+
+/// Checks whether `pdf_path` belongs to `manuals_root` and, if so, whether it is listed in `curated`.
+pub fn check_curated_if_under(
+    manuals_root: &Path,
+    pdf_path: &Path,
+    curated: &HashSet<String>,
+) -> Option<bool> {
+    if let Ok(rel) = pdf_path.strip_prefix(manuals_root) {
+        let key = rel
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_ascii_lowercase();
+        return Some(curated.contains(&key));
+    }
+    if let (Ok(canon_root), Ok(canon_pdf)) =
+        (fs::canonicalize(manuals_root), fs::canonicalize(pdf_path))
+        && let Ok(rel) = canon_pdf.strip_prefix(&canon_root)
+    {
+        let key = rel
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_ascii_lowercase();
+        return Some(curated.contains(&key));
+    }
+    None
+}
+
+/// Returns `true` when `pdf_path` is listed in the curated catalog of `manuals_root` (or if no catalog exists).
+pub fn is_curated_manual_pdf(
+    manuals_root: &Path,
+    pdf_path: &Path,
+    curated: Option<&HashSet<String>>,
+) -> bool {
+    match curated {
+        Some(set) => check_curated_if_under(manuals_root, pdf_path, set).unwrap_or(false),
+        None => true,
+    }
+}
+
+fn find_curated_manuals_root(dir: &Path) -> Option<(std::path::PathBuf, HashSet<String>)> {
+    if let Some(set) = load_curated_manual_set(dir) {
+        return Some((dir.to_path_buf(), set));
+    }
+    for anc in dir.ancestors().skip(1) {
+        if anc.file_name().and_then(|s| s.to_str()) == Some("manuals_and_schematics")
+            && let Some(set) = load_curated_manual_set(anc)
+        {
+            return Some((anc.to_path_buf(), set));
+        }
+    }
+    None
+}
+
 fn collect_pdf_files(
     dir: &Path,
     filter: Option<&str>,
+    curated_ctx: Option<&(std::path::PathBuf, HashSet<String>)>,
     files: &mut Vec<std::path::PathBuf>,
 ) -> Result<()> {
     if !dir.is_dir() {
@@ -58,11 +126,16 @@ fn collect_pdf_files(
     for entry in entries {
         let p = entry.path();
         if p.is_dir() {
-            collect_pdf_files(&p, filter, files)?;
+            collect_pdf_files(&p, filter, curated_ctx, files)?;
         } else if p.is_file()
             && let Some(ext) = p.extension()
             && ext.to_string_lossy().eq_ignore_ascii_case("pdf")
         {
+            if let Some((root, curated)) = curated_ctx
+                && !is_curated_manual_pdf(root, &p, Some(curated))
+            {
+                continue;
+            }
             if let Some(filt) = filter {
                 let path_str = p.to_string_lossy().to_lowercase();
                 let norm_path = path_str.replace('_', "-");
@@ -79,8 +152,9 @@ fn collect_pdf_files(
 
 /// Lists all PDF manuals discovered recursively in `dir` matching optional filename filter.
 pub fn list_pdf_files(dir: &Path, filter: Option<&str>) -> Result<Vec<std::path::PathBuf>> {
+    let curated_ctx = find_curated_manuals_root(dir);
     let mut files = Vec::new();
-    collect_pdf_files(dir, filter, &mut files)?;
+    collect_pdf_files(dir, filter, curated_ctx.as_ref(), &mut files)?;
     Ok(files)
 }
 
@@ -120,8 +194,7 @@ pub fn search_manuals(
         anyhow::bail!("Manuals directory not found: {}", manuals_dir.display());
     }
 
-    let mut pdf_files = Vec::new();
-    collect_pdf_files(manuals_dir, filter_filename, &mut pdf_files)?;
+    let mut pdf_files = list_pdf_files(manuals_dir, filter_filename)?;
     pdf_files.sort();
 
     if pdf_files.is_empty() {

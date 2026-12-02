@@ -28,7 +28,7 @@ pub mod rsp_codec;
 pub use async_gdb_proxy::GdbBridgeTargetMode;
 pub use bench_decoders::*;
 pub use bench_wizard::*;
-pub use bridge::{run_gdb_bridge, run_gdb_bridge_with_mode};
+pub use bridge::{run_gdb_bridge, run_gdb_bridge_with_mode, run_gdb_bridge_with_mode_for_flash};
 pub use diagnostics::ping_pico;
 pub use flasher::*;
 pub use log_decoder::*;

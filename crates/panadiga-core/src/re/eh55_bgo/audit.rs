@@ -203,9 +203,9 @@ pub fn audit_bgo_nor_for_model(nor: &[u8], model_id: &str) -> Result<Eh55BgoAudi
     audit_bgo_nor_with_geometry(nor, &geom)
 }
 
-/// Auto-selects the SSOT BGO geometry matching `nor.len()` and audits all BGO sectors.
+/// Auto-selects the SSOT BGO geometry matching `nor` content signatures and audits all BGO sectors.
 pub fn audit_bgo_nor_auto(nor: &[u8]) -> Result<Eh55BgoAuditReport> {
-    let geom = BgoSectorGeometry::for_flash_size(nor.len())?;
+    let geom = BgoSectorGeometry::detect_for_nor_bytes(nor)?;
     audit_bgo_nor_with_geometry(nor, &geom)
 }
 
@@ -213,15 +213,32 @@ pub fn audit_bgo_nor_auto(nor: &[u8]) -> Result<Eh55BgoAuditReport> {
 mod ssot_geometry_tests {
     use super::*;
     use crate::constants::AM34_FLASH_SIZE;
+    use crate::re::eh55_bgo::{eval_bgo_migration_index, eval_bgo_migration_target};
 
     #[test]
-    fn bgo_geometry_from_eh55_ssot_matches_default_constants() {
+    fn bgo_geometry_from_eh55_ssot_rejects_size_only_ambiguity_and_detects_p1() {
         let from_model = BgoSectorGeometry::from_model_profile("DMR-EH55")
             .expect("DMR-EH55 profile resolves BGO geometry");
-        let from_size = BgoSectorGeometry::for_flash_size(AM34_FLASH_SIZE as usize)
-            .expect("8 MiB flash resolves DMR-EH55 BGO geometry");
         assert_eq!(from_model, BgoSectorGeometry::eh55_default());
-        assert_eq!(from_size, BgoSectorGeometry::eh55_default());
+        assert!(BgoSectorGeometry::for_flash_size(AM34_FLASH_SIZE as usize).is_err());
         assert!(BgoSectorGeometry::for_flash_size(12345).is_err());
+
+        let mut eh55_nor = vec![0xFFu8; AM34_FLASH_SIZE as usize];
+        let sa26_off = from_model.sector_offset(from_model.first_sa).unwrap();
+        for i in 0..4 {
+            eh55_nor[sa26_off + 4 + i * 4..sa26_off + 6 + i * 4]
+                .copy_from_slice(&0xF101u16.to_le_bytes());
+        }
+        eh55_nor[sa26_off + 0x100..sa26_off + 0x200].fill(0x00);
+        assert_eq!(
+            BgoSectorGeometry::detect_for_nor_bytes(&eh55_nor).unwrap(),
+            BgoSectorGeometry::eh55_default()
+        );
+
+        let mut mig_38b = [0xFFu8; 38];
+        mig_38b[0..6].fill(0x00);
+        mig_38b[6..8].copy_from_slice(&0x8000u16.to_le_bytes());
+        assert_eq!(eval_bgo_migration_index(&mig_38b, 0), None);
+        assert_eq!(eval_bgo_migration_target(&mig_38b, 0), 0xFFFF);
     }
 }

@@ -218,20 +218,16 @@ def import_binary(
     language_id: str = LANGUAGE_ID,
     compiler_id: str = COMPILER_ID,
 ) -> bool:
-    from generic.stl import Pair
     from ghidra.app.util.importer import ProgramLoader
     from ghidra.app.util.opinion import BinaryLoader
     from ghidra.util.task import TaskMonitor
     from java.io import File
-    from java.util import ArrayList
 
     if project.getProjectData().getFile(prog_path) is not None:
         print("[pass1] %s already present in %s" % (prog_path, project.getName()))
         return False
     folder_path = prog_path.rsplit("/", 1)[0] or "/"
     prog_name = prog_path.rsplit("/", 1)[-1]
-    args = ArrayList()
-    args.add(Pair("Base Address", "0x%X" % base_va))
     loaded = (
         ProgramLoader.builder()
         .source(File(str(bin_path)))
@@ -241,7 +237,7 @@ def import_binary(
         .language(language_id)
         .compiler(compiler_id)
         .loaders(BinaryLoader)
-        .loaderArgs(args)
+        .addLoaderArg("-loader-baseAddr", "0x%X" % base_va)
         .monitor(TaskMonitor.DUMMY)
         .load()
     )

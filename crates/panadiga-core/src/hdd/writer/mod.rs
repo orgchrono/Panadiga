@@ -13,10 +13,11 @@ mod types;
 pub mod win_ioctl;
 
 pub use block_ops::{
-    DriveWriteReport, is_unconditional_os_boot_disk, open_verified_block_device,
-    restore_meihdfs_from_mirrors, verify_safety_lockout, verify_safety_lockout_with_os_disks,
-    verify_target_identity_confirmation, write_meihdfs_procedural_to_drive,
-    write_raw_image_to_drive,
+    DriveWriteReport, is_forbidden_nvme_or_raw_nt_path, is_unconditional_os_boot_disk,
+    open_verified_block_device, restore_meihdfs_from_mirrors,
+    validate_strict_windows_physical_drive_path, verify_safety_lockout,
+    verify_safety_lockout_with_os_disks, verify_target_identity_confirmation,
+    write_meihdfs_procedural_to_drive, write_raw_image_to_drive,
 };
 pub use composed_flash::{
     ComposedHddFlashReport, ComposedHddFlashRequest, execute_composed_meihfs_hdd_flash,
@@ -31,6 +32,7 @@ pub use eh55_flash::{
     compute_eh55_mirror_main_lba, compute_eh55_mirror_main_lba as compute_diga_mirror_main_lba,
     enrich_safe_target_disks, execute_eh55_hdd_flash,
     execute_eh55_hdd_flash as flash_diga_physical_hdd, inspect_safe_target_disks,
+    preflight_and_open_writable_hdd,
 };
 /// Domain-neutral aliases for Panasonic DIGA physical flash writer types.
 pub type DigaFlashStage = Eh55FlashStage;
@@ -82,11 +84,45 @@ mod tests {
             );
         }
         assert!(
-            verify_safety_lockout_with_os_disks("/dev/disk2", "CONFIRM-/dev/disk2", None).is_ok()
+            verify_safety_lockout_with_os_disks("/dev/disk2", "CONFIRM-/dev/disk2", None).is_err()
         );
         assert!(
-            verify_safety_lockout_with_os_disks("/dev/rdisk2", "CONFIRM-/dev/rdisk2", None).is_ok()
+            verify_safety_lockout_with_os_disks("/dev/rdisk2", "CONFIRM-/dev/rdisk2", None)
+                .is_err()
         );
+        assert!(
+            verify_safety_lockout_with_os_disks(
+                "/dev/disk2",
+                "CONFIRM-/dev/disk2",
+                Some(&["/dev/disk0", "/dev/disk1"]),
+            )
+            .is_ok()
+        );
+        assert!(
+            verify_safety_lockout_with_os_disks(
+                "/dev/rdisk2",
+                "CONFIRM-/dev/rdisk2",
+                Some(&["/dev/disk0", "/dev/disk1"]),
+            )
+            .is_ok()
+        );
+        assert!(
+            verify_safety_lockout_with_os_disks(
+                r"\\.\éééééééé",
+                r"CONFIRM-\\.\éééééééé",
+                Some(&[r"\\.\PhysicalDrive0"]),
+            )
+            .is_err()
+        );
+        assert!(super::discovery_unix::parse_macos_diskutil_info_is_system(
+            "   Device Node: /dev/disk2\n   Internal: Yes\n   Mount Point: /Volumes/External\n"
+        ));
+        assert!(super::discovery_unix::parse_macos_diskutil_info_is_system(
+            "   Device Node: /dev/disk3\n   Internal: No\n   Mount Point: /System/Volumes/Data\n"
+        ));
+        assert!(!super::discovery_unix::parse_macos_diskutil_info_is_system(
+            "   Device Node: /dev/disk4\n   Internal: No\n   Virtual: No\n   Mount Point: /Volumes/USB\n"
+        ));
     }
 
     #[test]
@@ -312,5 +348,63 @@ mod tests {
                 "open_verified_block_device must block {dev}"
             );
         }
+    }
+
+    #[test]
+    fn test_strict_windows_namespace_and_macos_rdisk_lockouts() {
+        let disallowed = [
+            r"\\.\PhysicalDrive0",
+            r"\\.\PhysicalDrive01",
+            r"\\.\PhysicalDrive00",
+            r"\\.\C:",
+            r"\\?\Volume{00000000-0000-0000-0000-000000000000}",
+            r"\\.\HarddiskVolume1",
+            r"\\.\Harddisk0Partition1",
+            r"\\.\Scsi0:",
+            "//./PhysicalDrive1",
+            "//?/GLOBALROOT/Device/Harddisk0/DR0",
+        ];
+        for path in disallowed {
+            assert!(
+                validate_strict_windows_physical_drive_path(path).is_err(),
+                "strict allowlist must reject {path}"
+            );
+            assert!(
+                is_forbidden_nvme_or_raw_nt_path(path) || is_unconditional_os_boot_disk(path),
+                "lockout classifier must block {path}"
+            );
+            assert!(
+                WindowsPhysicalFlashDevice::open(path, false).is_err(),
+                "WindowsPhysicalFlashDevice::open must block {path}"
+            );
+        }
+        assert!(validate_strict_windows_physical_drive_path(r"\\.\PhysicalDrive2").is_ok());
+
+        // macOS rdiskN <-> diskN canonical aliasing
+        let mac_os = ["/dev/disk1"];
+        assert!(
+            verify_safety_lockout_with_os_disks(
+                "/dev/rdisk1",
+                "CONFIRM-/dev/rdisk1",
+                Some(&mac_os)
+            )
+            .is_err()
+        );
+        assert!(
+            verify_safety_lockout_with_os_disks(
+                "/dev/rdisk1s2",
+                "CONFIRM-/dev/rdisk1s2",
+                Some(&mac_os)
+            )
+            .is_err()
+        );
+        assert!(
+            verify_safety_lockout_with_os_disks(
+                "/dev/rdisk10",
+                "CONFIRM-/dev/rdisk10",
+                Some(&mac_os)
+            )
+            .is_ok()
+        );
     }
 }

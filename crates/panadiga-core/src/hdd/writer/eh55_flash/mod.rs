@@ -14,6 +14,7 @@ mod mock_device;
 mod tests;
 mod types;
 
+pub use backup_verify::preflight_and_open_writable_hdd;
 pub use flash_ops::execute_eh55_hdd_flash;
 pub use mock_device::FileBackedMockFlashDevice;
 pub use types::{

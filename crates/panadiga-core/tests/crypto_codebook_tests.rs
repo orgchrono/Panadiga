@@ -2,7 +2,7 @@ use panadiga_core::constants::{
     ECB_NULL_BLOCK_8B, ECB_VIRGIN_FLASH_8B, PANA_DIGADIAG_DEFAULT_LOAD_ADDR,
     PANA_DIGADIAG_FRM_SIZE, PANA_EXTRHEAD_DEFAULT_ADLER_STEP, PANA_FEISTEL_KEY_PART1,
     PANA_FEISTEL_KEY_PART2, PANA_FEISTEL_KEYSCHED_IV, PANA_FEISTEL_MASTER_KEY_7B,
-    PANA_FEISTEL_ROUND_KEY_32B, PANA_FEISTEL_SBOX_256,
+    PANA_FEISTEL_ROUND_KEY_32B, PANA_FEISTEL_SBOX_256, resolve_workspace_root,
 };
 use panadiga_core::crypto::{
     ExtrheadCryptMode, FrmContainerMode, FrmPackModule, adler32_panasonic_strided,
@@ -11,16 +11,18 @@ use panadiga_core::crypto::{
     feistel_encrypt_buffer, pack_extrhead, pack_frm, parse_sd_frm_toc, print_codebook,
     reconstruct_master_key_7b, unpack_extrhead,
 };
-use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CRYPTO_TEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[test]
 fn test_real_frm_cryptanalysis() {
-    let frm_path = Path::new("firmware_and_images/PANA_DVD.FRM");
+    let frm_path = resolve_workspace_root().join("firmware_and_images/PANA_DVD.FRM");
     if !frm_path.exists() {
         return;
     }
 
-    let report = analyze_frm_container(frm_path, None, 10, None).expect("FRM analysis failed");
+    let report = analyze_frm_container(&frm_path, None, 10, None).expect("FRM analysis failed");
 
     assert_eq!(report.file_size_bytes, 7_531_744);
     assert!((report.global_entropy - 7.99957973).abs() < 0.001);
@@ -41,13 +43,13 @@ fn test_real_frm_cryptanalysis() {
 
 #[test]
 fn test_real_frm_dump_toc_and_codebook() {
-    let frm_path = Path::new("firmware_and_images/PANA_DVD.FRM");
+    let frm_path = resolve_workspace_root().join("firmware_and_images/PANA_DVD.FRM");
     if !frm_path.exists() {
         return;
     }
 
     // 1. Verify TOC Dump
-    let toc_report = dump_toc(frm_path, None).expect("TOC dump failed");
+    let toc_report = dump_toc(&frm_path, None).expect("TOC dump failed");
     assert_eq!(toc_report.file_size_bytes, 7_531_744);
     assert_eq!(
         toc_report.global_header_hex,
@@ -98,7 +100,7 @@ fn test_real_frm_dump_toc_and_codebook() {
     assert_eq!(toc_report.modules[2].start_offset_hex, "0x000F1818");
 
     // 2. Verify Codebook Dump
-    let codebook_report = print_codebook(frm_path, None, None).expect("Codebook dump failed");
+    let codebook_report = print_codebook(&frm_path, None, None).expect("Codebook dump failed");
     assert!(codebook_report.is_ecb_leak_confirmed);
     assert!(codebook_report.cross_medium_key_identity_proven);
 
@@ -165,9 +167,9 @@ fn test_feistel_cipher_and_real_toc_decryption() {
     );
 
     // Real PANA_DVD.FRM TOC validation when fixture exists in workspace
-    let frm_path = Path::new("firmware_and_images/PANA_DVD.FRM");
+    let frm_path = resolve_workspace_root().join("firmware_and_images/PANA_DVD.FRM");
     if frm_path.exists() {
-        let head = std::fs::read(frm_path).expect("Failed reading PANA_DVD.FRM");
+        let head = std::fs::read(&frm_path).expect("Failed reading PANA_DVD.FRM");
         let entries = decrypt_and_parse_frm_toc(&head);
         assert_eq!(entries.len(), 3);
 
@@ -316,9 +318,47 @@ fn test_extrhead_pack_unpack_and_frm_packing() {
         main_container.as_slice()
     );
 
-    let sd_path = std::env::temp_dir().join("panadiga_test_sd_toc_dump.frm");
+    let seq = CRYPTO_TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+    let sd_path = std::env::temp_dir().join(format!(
+        "panadiga_test_sd_toc_dump_{}_{}.frm",
+        std::process::id(),
+        seq
+    ));
     std::fs::write(&sd_path, &sd_frm).unwrap();
     let sd_dump = dump_toc(&sd_path, None);
     let _ = std::fs::remove_file(&sd_path);
     assert_eq!(sd_dump.unwrap().file_size_bytes, sd_frm.len());
+}
+
+#[test]
+fn test_synthetic_frm_toc_and_codebook_mandatory() {
+    let seq = CRYPTO_TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+    let syn_path = std::env::temp_dir().join(format!(
+        "panadiga_test_syn_dvd_{}_{}.frm",
+        std::process::id(),
+        seq
+    ));
+    let virgin_payload = vec![0xFFu8; 32 * 1024];
+    let zero_payload = vec![0x00u8; 8 * 1024];
+    let modules = vec![
+        FrmPackModule::new("DRV S211", zero_payload),
+        FrmPackModule::new("MAIN3060NP", virgin_payload),
+    ];
+    let (dvd_frm, _) = pack_frm(&modules, FrmContainerMode::Dvd, None).unwrap();
+    std::fs::write(&syn_path, &dvd_frm).unwrap();
+
+    let report = analyze_frm_container(&syn_path, None, 10, None).unwrap();
+    assert_eq!(report.file_size_bytes, dvd_frm.len());
+    assert!(report.is_ecb_leak_confirmed);
+
+    let toc = dump_toc(&syn_path, None).unwrap();
+    assert_eq!(toc.modules.len(), 2);
+    assert_eq!(toc.decrypted_toc.len(), 2);
+    assert!(toc.decrypted_toc.iter().all(|e| e.list_sum_valid));
+
+    let codebook = print_codebook(&syn_path, None, None).unwrap();
+    assert!(codebook.is_ecb_leak_confirmed);
+    assert!(!codebook.dictionary.is_empty());
+
+    let _ = std::fs::remove_file(&syn_path);
 }

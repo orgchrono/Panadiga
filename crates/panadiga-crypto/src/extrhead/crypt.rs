@@ -138,25 +138,83 @@ pub(super) fn compress_payload_by_algo(
     }
 }
 
-fn decompress_lzma_stream(slice: &[u8], expected_size: usize, buf: &mut Vec<u8>) -> Result<()> {
-    if lzma_rs::lzma_decompress(&mut Cursor::new(slice), buf).is_ok() {
-        return Ok(());
+const MAX_EXTRHEAD_PREALLOC_BYTES: usize = 16 * 1024 * 1024;
+const MAX_EXTRHEAD_DECOMPRESSED_BYTES: usize = 128 * 1024 * 1024;
+
+fn read_bounded_stream<R: Read>(mut reader: R, buf: &mut Vec<u8>, label: &str) -> Result<()> {
+    reader
+        .by_ref()
+        .take((MAX_EXTRHEAD_DECOMPRESSED_BYTES + 1) as u64)
+        .read_to_end(buf)
+        .with_context(|| format!("Decompressing EXTRHEAD {label} payload"))?;
+    if buf.len() > MAX_EXTRHEAD_DECOMPRESSED_BYTES {
+        bail!("EXTRHEAD {label} payload exceeded {MAX_EXTRHEAD_DECOMPRESSED_BYTES} B safety cap");
+    }
+    Ok(())
+}
+
+struct BoundedVecWriter<'a> {
+    buf: &'a mut Vec<u8>,
+    limit: usize,
+}
+
+impl Write for BoundedVecWriter<'_> {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let next_len = self.buf.len().saturating_add(data.len());
+        if next_len > self.limit {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "EXTRHEAD LZMA decompressed output exceeded {} B safety cap",
+                    self.limit
+                ),
+            ));
+        }
+        self.buf.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+pub(crate) fn decompress_lzma_stream_bounded(
+    slice: &[u8],
+    expected_size: usize,
+    buf: &mut Vec<u8>,
+    max_bytes: usize,
+) -> Result<()> {
+    if expected_size > max_bytes {
+        bail!("EXTRHEAD LZMA declared size {expected_size} B exceeds {max_bytes} B safety cap");
     }
     let known = (expected_size > 0).then_some(expected_size as u64);
     for unpacked_size in [
+        lzma_rs::decompress::UnpackedSize::ReadFromHeader,
         lzma_rs::decompress::UnpackedSize::ReadHeaderButUseProvided(known),
         lzma_rs::decompress::UnpackedSize::UseProvided(known),
     ] {
         buf.clear();
         let opts = lzma_rs::decompress::Options {
             unpacked_size,
+            memlimit: Some(max_bytes),
             ..Default::default()
         };
-        if lzma_rs::lzma_decompress_with_options(&mut Cursor::new(slice), buf, &opts).is_ok() {
+        let mut writer = BoundedVecWriter {
+            buf,
+            limit: max_bytes,
+        };
+        if lzma_rs::lzma_decompress_with_options(&mut Cursor::new(slice), &mut writer, &opts)
+            .is_ok()
+        {
             return Ok(());
         }
     }
-    bail!("Decompressing EXTRHEAD LZMA payload failed across standard and raw header modes")
+    bail!("Decompressing EXTRHEAD LZMA payload failed or exceeded {max_bytes} B safety cap")
+}
+
+fn decompress_lzma_stream(slice: &[u8], expected_size: usize, buf: &mut Vec<u8>) -> Result<()> {
+    decompress_lzma_stream_bounded(slice, expected_size, buf, MAX_EXTRHEAD_DECOMPRESSED_BYTES)
 }
 
 pub(crate) fn decompress_payload_by_algo(
@@ -164,18 +222,15 @@ pub(crate) fn decompress_payload_by_algo(
     algo: u16,
     expected_size: usize,
 ) -> Result<Vec<u8>> {
-    let mut buf = Vec::with_capacity(expected_size);
+    if expected_size > MAX_EXTRHEAD_DECOMPRESSED_BYTES {
+        bail!(
+            "EXTRHEAD declared decompressed size {expected_size} B exceeds {MAX_EXTRHEAD_DECOMPRESSED_BYTES} B safety cap"
+        );
+    }
+    let mut buf = Vec::with_capacity(expected_size.min(MAX_EXTRHEAD_PREALLOC_BYTES));
     match algo {
-        0 => {
-            ZlibDecoder::new(slice)
-                .read_to_end(&mut buf)
-                .context("Decompressing EXTRHEAD zlib payload")?;
-        }
-        1 => {
-            GzDecoder::new(slice)
-                .read_to_end(&mut buf)
-                .context("Decompressing EXTRHEAD gzip payload")?;
-        }
+        0 => read_bounded_stream(ZlibDecoder::new(slice), &mut buf, "zlib")?,
+        1 => read_bounded_stream(GzDecoder::new(slice), &mut buf, "gzip")?,
         2 => return Ok(decompress_pana_lzss(slice, expected_size)),
         3 => decompress_lzma_stream(slice, expected_size, &mut buf)?,
         other => bail!("Unsupported EXTRHEAD compression algo: {other}"),

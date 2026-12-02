@@ -24,6 +24,9 @@ pub fn extract_romfs_to_dir(
         bail!("Invalid RomFS superblock");
     }
     let img_limit = (read_u32_be(data, 8) as usize).min(data.len());
+    if img_limit < 32 {
+        bail!("Invalid RomFS superblock image size ({img_limit} B < 32 B)");
+    }
     let vol_end = data[16..img_limit]
         .iter()
         .position(|&b| b == 0)
@@ -33,13 +36,16 @@ pub fn extract_romfs_to_dir(
     let root_start = (vol_end + 16) & !15;
 
     let mut report = new_extract_report("RomFS", volume_name);
-    let mut stack: Vec<(usize, String)> = vec![(root_start, String::new())];
+    let mut stack: Vec<(usize, String, usize)> = vec![(root_start, String::new(), 0)];
     let mut visited_dirs: BTreeSet<usize> = BTreeSet::new();
 
-    while let Some((first_off, prefix)) = stack.pop() {
+    while let Some((first_off, prefix, depth)) = stack.pop() {
+        if depth > 32 {
+            continue;
+        }
         let mut cur = first_off;
-        while cur != 0 && cur + 16 <= img_limit {
-            if !visited_dirs.insert(cur) {
+        while cur != 0 && cur.checked_add(16).is_some_and(|e| e <= img_limit) {
+            if !visited_dirs.insert(cur) || report.entries.len() >= 65_536 {
                 break;
             }
             let next_fh = read_u32_be(data, cur);
@@ -48,13 +54,25 @@ pub fn extract_romfs_to_dir(
             let ftype = next_fh & 0x7;
             let next_off = (next_fh & !0xF) as usize;
 
-            let Some(name_rel_end) = data[cur + 16..img_limit].iter().position(|&b| b == 0) else {
+            let name_start = cur + 16;
+            let Some(name_rel_end) = data[name_start..img_limit].iter().position(|&b| b == 0)
+            else {
                 break;
             };
-            let name_end = cur + 16 + name_rel_end;
-            let raw_name = extract_c_ascii(&data[cur + 16..name_end]);
-            let data_start = ((name_end - cur) + 16) & !15;
-            let payload_off = cur + data_start;
+            let Some(name_end) = name_start.checked_add(name_rel_end) else {
+                break;
+            };
+            let raw_name = extract_c_ascii(&data[name_start..name_end]);
+            let Some(data_start) = name_end
+                .checked_sub(cur)
+                .and_then(|d| d.checked_add(16))
+                .map(|v| v & !15)
+            else {
+                break;
+            };
+            let Some(payload_off) = cur.checked_add(data_start) else {
+                break;
+            };
 
             if raw_name != "." && raw_name != ".." && !raw_name.is_empty() {
                 let raw_rel = if prefix.is_empty() {
@@ -73,7 +91,7 @@ pub fn extract_romfs_to_dir(
                             &mut report,
                         );
                         if spec_info != 0 && spec_info < img_limit {
-                            stack.push((spec_info, rel_path));
+                            stack.push((spec_info, rel_path, depth + 1));
                         }
                     }
                     2 => {

@@ -118,7 +118,7 @@ def scan_dynamic_bench_anchors(raw: bytes, base_va: int, stage_name: str, model_
         pos = raw.find(S_BOX_SIGNATURE, pos + 1)
     reg_up = (region_code or "").strip().upper()
     tv_std = "PAL-M" if reg_up in ("LB", "LBS") else ("PAL/SECAM" if reg_up == "EE" else ("NTSC" if reg_up in ("P", "VP", "PC", "VPC") else "PAL"))
-    vmodesel = "0x0002" if tv_std == "PAL-M" else ("0x0000" if tv_std.startswith("NTSC") else "0x0001")
+    vmodesel = "0x8021" if tv_std == "PAL-M" else ("0x8020" if tv_std.startswith("NTSC") else "0x8027")
     return {
         "stage_key": stage_name,
         "base_va": "0x%08X" % base_va,

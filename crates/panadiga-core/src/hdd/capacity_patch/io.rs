@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 use crate::constants::{LBA_PARTITION_1_OFFSET, LBA_PARTITION_2_OFFSET};
-use crate::nvram::{calculate_hashes, resolve_input_path};
+use crate::nvram::{calculate_hashes, ensure_distinct_cow_path, resolve_input_path};
 
 use super::codec::{
     LoadedMainSource, apply_capacity_patch_in_place, apply_optional_passthrough,
@@ -221,6 +221,7 @@ pub fn patch_main_hdd_capacity_with_passthrough(
 ) -> Result<MainCapacityPatchReport> {
     let mode: HddCapacityPatchMode = mode_str.parse()?;
     let resolved_in = resolve_input_path(input_path)?;
+    ensure_distinct_cow_path(&resolved_in, output_path, "Output", "input firmware binary")?;
     let raw = fs::read(&resolved_in)
         .with_context(|| format!("Failed reading firmware input: {}", resolved_in.display()))?;
     let (_, original_sha256) = calculate_hashes(&raw);

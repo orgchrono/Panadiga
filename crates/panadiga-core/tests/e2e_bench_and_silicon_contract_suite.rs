@@ -1,14 +1,14 @@
 #![deny(unsafe_code)]
 
-//! Opaque-box Tier 1-4 E2E Contract & Real-Hardware Replay Suite for R1/R2/R3/R4.
+//! Opaque-box Tier 1-4 E2E Contract & Real-Hardware Replay Suite for Bench, DigaOS SSOT & Silicon.
 //!
 //! Covers:
-//! - R1: Dual `PicoFW` (`PICO>`, `@PICO_*`) primary + legacy (`PANADIGA>`, `P7501>`, `@P7501_*`) fallback
+//! - Dual `PicoFW` (`PICO>`, `@PICO_*`) primary + legacy (`PANADIGA>`, `P7501>`, `@P7501_*`) fallback
 //!   and physical `P7501` DTO preservation (`P7501PinMappingDto`).
-//! - R2: `DigaOsConfigSpec` validation, Draft 2020-12 schema parity, `DIGAOS_SSOT_CONTRACT_HASH`
+//! - `DigaOsConfigSpec` validation, Draft 2020-12 schema parity, `DIGAOS_SSOT_CONTRACT_HASH`
 //!   cross-layer parity (`Rust` <-> `digaos_ssot.h` <-> `digaos.ts`), multi-SoC isolation,
 //!   and lethal MMIO / IPL RO boundary rejection.
-//! - R3: Deterministic `ndb>` replay of `com10_live_volatile_patch_20261124.log` &
+//! - Deterministic `ndb>` replay of `com10_live_volatile_patch_20261124.log` &
 //!   `com10_live_video_osd_diag_20261124.log`, LE-word `.to_le_bytes()` decoding, BCU `BCBERR`
 //!   57-task abort, `STANDBY_GATE_STOP`, fail-closed lethal MMIO + NOR write blocks, hot-diff,
 //!   reverse-order `rollback()`, and `MAIN3060NP` `/HDDEX/UDA_M6930_H_JPN_V006` caveat.
@@ -170,7 +170,7 @@ impl NdbTransport for MockNdbTransport {
 }
 
 #[test]
-fn r1_wire_dual_protocol_parses_picofw_primary_and_legacy_p7501_fallback() -> Result<()> {
+fn wire_dual_protocol_parses_picofw_primary_and_legacy_p7501_fallback() -> Result<()> {
     assert!(
         PICOFW_WIRE_TAGS.iter().any(|(_, tag)| *tag == "@PICO_RES"),
         "PICOFW_WIRE_TAGS must define @PICO_RES"
@@ -230,7 +230,7 @@ fn r1_wire_dual_protocol_parses_picofw_primary_and_legacy_p7501_fallback() -> Re
 }
 
 #[test]
-fn r2_digaos_ssot_schema_default_config_and_cross_layer_hash_parity() -> Result<()> {
+fn digaos_ssot_schema_default_config_and_cross_layer_hash_parity() -> Result<()> {
     let (root, cfg) = load_default_digaos_config()?;
     validate_digaos_config(&cfg)?;
     verify_schemas_match_dir(&root.join("profiles").join("schema"))?;
@@ -260,6 +260,13 @@ fn r2_digaos_ssot_schema_default_config_and_cross_layer_hash_parity() -> Result<
         digaos_h.contains(&expected_hash_hex)
             || digaos_h.contains(&format!("0x{DIGAOS_SSOT_CONTRACT_HASH:08x}")),
         "digaos_ssot.h missing DIGAOS_SSOT_CONTRACT_HASH {expected_hash_hex}"
+    );
+    assert!(
+        digaos_h.contains(&format!(
+            "#define {:<38} {expected_hash_hex}UL",
+            "DIGAOS_SSOT_CONTRACT_HASH_U32"
+        )),
+        "digaos_ssot.h DIGAOS_SSOT_CONTRACT_HASH_U32 must equal DIGAOS_SSOT_CONTRACT_HASH {expected_hash_hex}"
     );
     assert!(
         digaos_ts.contains(&expected_hash_hex)
@@ -317,7 +324,7 @@ fn r2_digaos_ssot_schema_default_config_and_cross_layer_hash_parity() -> Result<
 }
 
 #[test]
-fn r2_digaos_safety_validator_rejects_lethal_mmio_and_ipl_writes() -> Result<()> {
+fn digaos_safety_validator_rejects_lethal_mmio_and_ipl_writes() -> Result<()> {
     let (_root, base_cfg) = load_default_digaos_config()?;
     assert!(!base_cfg.power_profiles.is_empty());
 
@@ -366,7 +373,7 @@ fn r2_digaos_safety_validator_rejects_lethal_mmio_and_ipl_writes() -> Result<()>
 }
 
 #[test]
-fn r3_replay_live_volatile_patch_log_le_words_and_reverse_rollback() -> Result<()> {
+fn replay_live_volatile_patch_log_le_words_and_reverse_rollback() -> Result<()> {
     let raw_log = read_evidence_log("com10_live_volatile_patch_20261124.log")?;
     let cleaned = strip_ndb_ansi_prompt(&raw_log);
     assert!(!cleaned.contains('\x1b'));
@@ -435,7 +442,7 @@ fn r3_replay_live_volatile_patch_log_le_words_and_reverse_rollback() -> Result<(
 }
 
 #[test]
-fn r3_replay_live_video_osd_diag_log_bcu_abort_and_standby_gate_stop() -> Result<()> {
+fn replay_live_video_osd_diag_log_bcu_abort_and_standby_gate_stop() -> Result<()> {
     let raw_log = read_evidence_log("com10_live_video_osd_diag_20261124.log")?;
     let cleaned = strip_ndb_ansi_prompt(&raw_log);
 
@@ -467,7 +474,7 @@ fn r3_replay_live_video_osd_diag_log_bcu_abort_and_standby_gate_stop() -> Result
 }
 
 #[test]
-fn r3_silicon_explorer_blocks_lethal_mmio_bcu_fault_and_nor_writes() -> Result<()> {
+fn silicon_explorer_blocks_lethal_mmio_bcu_fault_and_nor_writes() -> Result<()> {
     assert!(is_am34_lethal_mmio_address(AM34_LETHAL_MMIO_ADDR, 4));
     assert!(is_am34_lethal_mmio_address(0xDC0F_0000, 4));
     assert!(is_nor_write_blocked_for_flash(
@@ -514,7 +521,7 @@ fn r3_silicon_explorer_blocks_lethal_mmio_bcu_fault_and_nor_writes() -> Result<(
 }
 
 #[test]
-fn r3_main3060np_missing_western_osd_font_evidence_preserved() -> Result<()> {
+fn main3060np_missing_western_osd_font_evidence_preserved() -> Result<()> {
     let boot_log = read_evidence_log("boottrace_3060np_s14_boot2_live_20261124.log")?;
     assert!(boot_log.contains("/HDDEX/UDA_M6930_H_JPN_V006"));
     assert!(boot_log.contains("0x90000001"));

@@ -164,7 +164,7 @@ impl Mn103Vm {
             7 => c || z,
             8 => z,
             9 => !z,
-            _ => unreachable!(),
+            _ => return Err(Mn103Fault::InvalidOpcode(cc)),
         })
     }
 

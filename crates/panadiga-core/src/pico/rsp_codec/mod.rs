@@ -7,7 +7,10 @@
 mod decode;
 mod encode;
 pub mod policy;
+mod stream_filter;
 
+#[cfg(test)]
+mod policy_tests;
 #[cfg(test)]
 mod tests;
 
@@ -20,8 +23,11 @@ pub use encode::{
     build_rsp_write_frame, build_rsp_write_frame_with_policy, rsp_checksum,
 };
 pub use policy::{
-    CRITICAL_IPL_BOOT_RANGES, HostRspStreamFilterResult, IPL_READONLY_RANGES, NorWritePolicy,
-    build_am34_gdb_memory_map_xml, filter_host_rsp_packet, filter_host_rsp_tcp_stream,
-    is_am34_lethal_mmio_address, is_critical_ipl_boot_address, is_ipl_readonly_address,
-    is_nor_write_blocked_for_flash, is_nor_write_blocked_with_policy, parse_loopback_socket_addr,
+    CRITICAL_IPL_BOOT_RANGES, HostRspStreamFilterResult, IPL_READONLY_RANGES, MAX_RSP_ACCUM_BYTES,
+    NorWritePolicy, build_am34_gdb_memory_map_xml, build_am34_gdb_memory_map_xml_for_flash,
+    filter_host_rsp_packet, filter_host_rsp_packet_for_flash, filter_host_rsp_tcp_stream,
+    filter_host_rsp_tcp_stream_for_flash, find_unescaped_rsp_hash, is_am34_lethal_mmio_address,
+    is_critical_ipl_boot_address, is_ipl_readonly_address, is_nor_write_blocked_for_flash,
+    is_nor_write_blocked_with_policy, nor_nvram_offset_for_flash, normalize_flash_bytes,
+    parse_loopback_socket_addr, verify_rsp_frame_checksum,
 };

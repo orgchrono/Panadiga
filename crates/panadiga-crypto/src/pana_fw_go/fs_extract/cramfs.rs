@@ -16,12 +16,19 @@ use super::types::{
 };
 use crate::constants::{PANA_CRAMFS_MAGIC, PANA_CRAMFS_SIGNATURE};
 
+const MAX_CRAMFS_PREALLOC_BYTES: usize = 16 * 1024 * 1024;
+const MAX_CRAMFS_FILE_BYTES: usize = 128 * 1024 * 1024;
+const MAX_CRAMFS_SYMLINK_BYTES: usize = 4096;
+
 fn decompress_cramfs_payload(
     data: &[u8],
     offset: usize,
     fsize: usize,
     check_elf_only: bool,
 ) -> Result<Option<Vec<u8>>> {
+    if fsize > MAX_CRAMFS_FILE_BYTES {
+        bail!("CramFS entry size {fsize} B exceeds {MAX_CRAMFS_FILE_BYTES} B safety cap");
+    }
     if fsize == 0 || offset == 0 {
         return Ok(if check_elf_only {
             None
@@ -33,12 +40,17 @@ fn decompress_cramfs_payload(
         return Ok(None);
     }
     let nblks = fsize.div_ceil(4096);
-    let table_end = offset
-        .checked_add(nblks * 4)
+    let table_end = nblks
+        .checked_mul(4)
+        .and_then(|bytes| offset.checked_add(bytes))
         .filter(|&e| e <= data.len())
         .context("CramFS block table exceeds partition buffer")?;
 
-    let mut out = Vec::with_capacity(if check_elf_only { 4096 } else { fsize });
+    let mut out = Vec::with_capacity(if check_elf_only {
+        4096
+    } else {
+        fsize.min(MAX_CRAMFS_PREALLOC_BYTES)
+    });
     let mut prev = table_end;
 
     for blk_idx in 0..nblks {
@@ -46,21 +58,35 @@ fn decompress_cramfs_payload(
         if blk_end < prev || blk_end > data.len() {
             bail!("Invalid CramFS block bounds 0x{prev:X}..0x{blk_end:X}");
         }
-        let target_blk_len = (fsize - out.len()).min(4096);
+        let target_blk_len = fsize.saturating_sub(out.len()).min(4096);
+        if target_blk_len == 0 {
+            break;
+        }
         if blk_end == prev {
             out.resize(out.len() + target_blk_len, 0);
         } else {
-            let mut dec = ZlibDecoder::new(&data[prev..blk_end]);
+            let dec = ZlibDecoder::new(&data[prev..blk_end]);
             let mut blk = Vec::with_capacity(target_blk_len);
-            dec.read_to_end(&mut blk)
+            dec.take(4097)
+                .read_to_end(&mut blk)
                 .with_context(|| format!("Decompressing CramFS block {blk_idx} at 0x{prev:X}"))?;
-            out.extend_from_slice(&blk);
+            if blk.len() > 4096 {
+                bail!(
+                    "CramFS block {blk_idx} at 0x{prev:X} decompressed past 4096 B page boundary"
+                );
+            }
+            let take_len = blk.len().min(target_blk_len);
+            out.extend_from_slice(&blk[..take_len]);
         }
         if check_elf_only && blk_idx == 0 {
             if !out.starts_with(b"\x7fELF") {
                 return Ok(None);
             }
-            out.reserve(fsize.saturating_sub(out.len()));
+            out.reserve(
+                fsize
+                    .saturating_sub(out.len())
+                    .min(MAX_CRAMFS_PREALLOC_BYTES),
+            );
         }
         prev = blk_end;
     }
@@ -101,11 +127,17 @@ pub fn extract_cramfs_to_dir(
     let mut visited_dirs: BTreeSet<usize> = BTreeSet::new();
 
     while let Some((dir_off, dir_end, prefix, depth)) = stack.pop() {
-        if depth > 32 || !visited_dirs.insert(dir_off) {
+        if depth > 32 || !visited_dirs.insert(dir_off) || report.entries.len() >= 65_536 {
             continue;
         }
         let mut pos = dir_off;
-        while pos + 12 <= dir_end && pos + 12 <= data.len() {
+        while pos
+            .checked_add(12)
+            .is_some_and(|e| e <= dir_end && e <= data.len())
+        {
+            if report.entries.len() >= 65_536 {
+                break;
+            }
             let iw0 = read_u32_le(data, pos);
             let iw1 = read_u32_le(data, pos + 4);
             let iw2 = read_u32_le(data, pos + 8);
@@ -114,7 +146,9 @@ pub fn extract_cramfs_to_dir(
             let namelen = ((iw2 & 0x3F) << 2) as usize;
             let offset = ((iw2 >> 6) << 2) as usize;
 
-            let name_end = pos + 12 + namelen;
+            let Some(name_end) = pos.checked_add(12).and_then(|v| v.checked_add(namelen)) else {
+                break;
+            };
             if name_end > data.len() {
                 break;
             }
@@ -158,6 +192,11 @@ pub fn extract_cramfs_to_dir(
                     )?;
                 }
                 0xA => {
+                    if fsize > MAX_CRAMFS_SYMLINK_BYTES {
+                        bail!(
+                            "CramFS symlink target size {fsize} B exceeds {MAX_CRAMFS_SYMLINK_BYTES} B safety cap"
+                        );
+                    }
                     let target = decompress_cramfs_payload(data, offset, fsize, false)?
                         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
                         .unwrap_or_default();

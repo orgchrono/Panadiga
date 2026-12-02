@@ -50,11 +50,19 @@ pub fn patch_flash_upper_nor_slice_with_policy(
 
     let critical_ipl_end = layout.critical_ipl_end;
     let critical_ipl_override_used = flash_offset < critical_ipl_end;
-    if critical_ipl_override_used && !allow_critical_ipl {
-        bail!(
-            "Critical Boot IPL Guard (SA0..SA10, 0x000000..0x{:06X}): offset [0x{flash_offset:06X}..0x{patch_end:06X}) requires explicit allow_critical_ipl (--allow-critical-ipl)",
-            critical_ipl_end - 1
-        );
+    if critical_ipl_override_used {
+        if !allow_critical_ipl {
+            bail!(
+                "Critical Boot IPL Guard (SA0..SA10, 0x000000..0x{:06X}): offset [0x{flash_offset:06X}..0x{patch_end:06X}) requires explicit allow_critical_ipl (--allow-critical-ipl) AND --lab-override-unverified",
+                critical_ipl_end - 1
+            );
+        }
+        if policy.lab_override.is_none() {
+            bail!(
+                "Critical Boot IPL Guard (SA0..SA10, 0x000000..0x{:06X}): allow_critical_ipl requires explicit valid LabOverride authorization",
+                critical_ipl_end - 1
+            );
+        }
     }
     if patch_end > layout.nvram_base_offset {
         bail!(

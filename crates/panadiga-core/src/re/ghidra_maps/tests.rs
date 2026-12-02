@@ -98,6 +98,12 @@ fn create_temp_atlas_ws(tag: &str) -> PathBuf {
                 "category": "MMIO_SYS",
                 "function_count": 3,
                 "sample_vas": ["0x50401234"]
+            },
+            {
+                "hex": "0x8800002C",
+                "category": "MMIO_SYS",
+                "function_count": 2,
+                "sample_vas": ["0x50401238"]
             }
         ],
         "bitwise_patterns": [
@@ -189,4 +195,24 @@ fn real_workspace_ghidra_binary_maps_report_57_analyzed_and_55_zero_undef() {
     assert_eq!(resp.analyzed_executable_programs, 57);
     assert_eq!(resp.mn103s_zero_undef_programs, 55);
     assert!(!resp.matching_hex_constants.is_empty());
+}
+
+#[test]
+fn query_ghidra_maps_reports_atlas_truncation_and_total_match_counts() {
+    let ws = create_temp_atlas_ws("truncation");
+    let resp = query_ghidra_maps(
+        &ws,
+        &GhidraMapQuery {
+            include_atlas: true,
+            search: Some("0x8800".to_string()),
+            limit: Some(1),
+            ..GhidraMapQuery::default()
+        },
+    )
+    .expect("truncated query succeeds");
+    assert!(resp.atlas_truncated);
+    assert_eq!(resp.matching_hex_constants.len(), 1);
+    assert_eq!(resp.total_matching_hex_constants, 2);
+    assert_eq!(resp.total_matching_doc_functions, 1);
+    let _ = fs::remove_dir_all(&ws);
 }

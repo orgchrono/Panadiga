@@ -58,7 +58,7 @@ mod tests {
             "--model",
             "--project-dir",
             "--project-name",
-            "from generic.stl import Pair",
+            "-loader-baseAddr",
             "Pointer32DataType()",
             "guard_project",
             "Panadiga_MN103S",

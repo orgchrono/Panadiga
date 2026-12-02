@@ -53,7 +53,7 @@ impl PhysicalFlashDevice {
         }
         let handle = OwnedDiskHandle::open(device_path, writable)?;
         let cached_len_bytes = handle.disk_length_bytes()?;
-        let cached_bus_type = handle.query_bus_type().unwrap_or(0);
+        let cached_bus_type = handle.query_bus_type()?;
         Ok(Self {
             handle,
             cached_len_bytes,

@@ -142,7 +142,7 @@ pub fn inspect_main_firmware_identity(
                 .cloned()
         })
         .or_else(|| {
-            ["DMR-EH55", "DMR-EH75V", "DMR-EH58"]
+            [crate::constants::DEFAULT_MODEL_ID, "DMR-EH75V", "DMR-EH58"]
                 .into_iter()
                 .find(|m| find_ascii_marker(bin, m.as_bytes()).is_some())
                 .map(str::to_string)

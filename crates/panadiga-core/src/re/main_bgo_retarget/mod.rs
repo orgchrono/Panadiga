@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 mod engine;
 mod sites;
+mod sites_slices;
 mod ssot_synth;
 mod tables;
 #[cfg(test)]

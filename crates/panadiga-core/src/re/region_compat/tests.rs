@@ -836,3 +836,52 @@ fn fleet_fmu_devinfo_sites_resolve_from_ssot_without_hardcode() {
         assert_eq!(patched.actual_hex, site.replace_hex);
     }
 }
+
+#[test]
+fn frm_retarget_preserves_bluray_48b_adler32_toc_checksums() {
+    use crate::constants::{PANA_FEISTEL_ROUND_KEY_32B, PANA_FEISTEL_SBOX_256};
+    use crate::crypto::{
+        adler32_panasonic_strided, feistel_decrypt_buffer, feistel_encrypt_buffer,
+    };
+
+    let mod0 = FrmPackModule::new("MAINBD01", vec![0x42u8; 64]);
+    let (mut bd_bytes, _) = pack_frm(&[mod0], FrmContainerMode::Dvd, None).unwrap();
+    // Convert the 48-byte Feistel TOC entry checksum to Blu-ray Adler-32 over [0..0x2C].
+    let toc_slice = &mut bd_bytes[0x30..0x30 + 0x30];
+    feistel_decrypt_buffer(
+        toc_slice,
+        &PANA_FEISTEL_ROUND_KEY_32B,
+        &PANA_FEISTEL_SBOX_256,
+    );
+    let orig_adler = adler32_panasonic_strided(&toc_slice[..0x2C], 1);
+    toc_slice[0x2C..0x30].copy_from_slice(&orig_adler.to_le_bytes());
+    feistel_encrypt_buffer(
+        toc_slice,
+        &PANA_FEISTEL_ROUND_KEY_32B,
+        &PANA_FEISTEL_SBOX_256,
+    );
+
+    let (retargeted, rep) = retarget_frm_toc_bytes(
+        &bd_bytes,
+        Some("BDP5000"),
+        Some("BD-100"),
+        Some('E'),
+        Some(2),
+    )
+    .unwrap();
+    assert_eq!(rep.updated_entries, 1);
+    assert!(rep.entries[0].list_sum_valid);
+    assert_eq!(rep.entries[0].hardware_family, "BDP5000");
+
+    let mut plain_toc = retargeted[0x30..0x30 + 0x30].to_vec();
+    feistel_decrypt_buffer(
+        &mut plain_toc,
+        &PANA_FEISTEL_ROUND_KEY_32B,
+        &PANA_FEISTEL_SBOX_256,
+    );
+    let expected_adler = adler32_panasonic_strided(&plain_toc[..0x2C], 1);
+    assert_eq!(
+        u32::from_le_bytes(plain_toc[0x2C..0x30].try_into().unwrap()),
+        expected_adler
+    );
+}

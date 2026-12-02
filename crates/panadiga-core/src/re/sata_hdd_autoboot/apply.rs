@@ -49,12 +49,12 @@ pub fn inspect_hdd_autoboot_site_for_spec(
         PROG061_HDD_AUTOBOOT_STATE_ENABLED if payload_present => PROG061_HDD_AUTOBOOT_STATE_ENABLED,
         _ => PROG061_HDD_AUTOBOOT_STATE_MISMATCH,
     };
-    let expected_main_extrhead_crc_hex = if spec.payload_offset >= 4 {
-        let crc = u32::from_le_bytes(
-            buf[spec.payload_offset - 4..spec.payload_offset]
-                .try_into()
-                .unwrap_or([0xFF; 4]),
-        );
+    let expected_main_extrhead_crc_hex = if let Some(crc_slice) = spec
+        .payload_offset
+        .checked_sub(4)
+        .and_then(|start| buf.get(start..spec.payload_offset))
+    {
+        let crc = u32::from_le_bytes(crc_slice.try_into().unwrap_or([0xFF; 4]));
         if crc != 0 && crc != u32::MAX {
             Some(format!("0x{crc:08X}"))
         } else {

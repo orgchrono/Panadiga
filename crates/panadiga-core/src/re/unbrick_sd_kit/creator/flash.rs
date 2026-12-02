@@ -21,7 +21,7 @@ use crate::hdd::writer::{
     open_physical_flash_device, readback_sha256_verify, verify_safety_lockout,
     verify_safety_lockout_with_os_disks, write_chunked_bytes,
 };
-use crate::nvram::calculate_hashes;
+use crate::nvram::{calculate_hashes, ensure_distinct_cow_path};
 
 const SD_FLASH_CHUNK_BYTES: usize = 512 * 1024;
 
@@ -59,6 +59,15 @@ pub fn create_sd_recovery_image(
     req: &SdCardCreatorRequest,
     out_path: &Path,
 ) -> Result<SdCardCreatorReport> {
+    for (label, src_opt) in [
+        ("DIGADIAG.FRM", req.digadiag_path.as_deref()),
+        ("PANA__SD.FRM", req.pana_sd_path.as_deref()),
+        ("PANA_DVD.FRM", req.pana_dvd_path.as_deref()),
+    ] {
+        if let Some(src) = src_opt {
+            ensure_distinct_cow_path(src, out_path, "Output SD image", label)?;
+        }
+    }
     let (plan, synth) = plan_sd_recovery_card(req)?;
     if let Some(parent) = out_path.parent()
         && !parent.as_os_str().is_empty()
@@ -257,6 +266,42 @@ where
             drive_info.device_path,
             drive_info.drive_role
         );
+    }
+    if drive_info.is_system_drive || !drive_info.safe_to_write {
+        bail!(
+            "FATAL SAFETY LOCKOUT: '{}' is blocked by discovery policy: {:?}",
+            drive_info.device_path,
+            drive_info.lockout_reason
+        );
+    }
+    if drive_info.bus_type.to_ascii_lowercase().contains("nvme") {
+        bail!(
+            "FATAL SAFETY LOCKOUT: '{}' reports NVMe bus ({}); refused for SD flashing",
+            drive_info.device_path,
+            drive_info.bus_type
+        );
+    }
+    let token = req.confirm_token.as_deref().unwrap_or("");
+    verify_safety_lockout(&drive_info.device_path, token)?;
+    let (_, preflight_synth) = plan_sd_recovery_card(req)?;
+    {
+        let ro_probe = open_physical_flash_device(&drive_info.device_path, false)?;
+        if ro_probe.bus_type() == BUS_TYPE_NVME {
+            bail!(
+                "FATAL SAFETY LOCKOUT: Read-only probe on '{}' reported BusType=NVMe ({}); SD write aborted",
+                drive_info.device_path,
+                BUS_TYPE_NVME
+            );
+        }
+        let ro_len = ro_probe.length_bytes()?;
+        if ro_len < preflight_synth.image_bytes.len() as u64 {
+            bail!(
+                "Target SD device '{}' capacity ({} B) is smaller than {} B image",
+                drive_info.device_path,
+                ro_len,
+                preflight_synth.image_bytes.len()
+            );
+        }
     }
     let mut device = open_physical_flash_device(&drive_info.device_path, true)?;
     flash_sd_recovery_card(&mut device, drive_info, None, req, on_progress)

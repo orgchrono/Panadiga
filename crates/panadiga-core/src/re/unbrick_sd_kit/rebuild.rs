@@ -144,10 +144,20 @@ pub fn inspect_nor_dump_integrity(nor_bytes: &[u8]) -> NorDumpIntegrityReport {
         ));
     }
 
-    let is_all_ff = !nor_bytes.is_empty() && nor_bytes.iter().all(|&b| b == 0xFF);
+    let ff_count = nor_bytes.iter().filter(|&&b| b == 0xFF).count();
+    let zero_count = nor_bytes.iter().filter(|&&b| b == 0x00).count();
+    let is_all_ff = !nor_bytes.is_empty() && ff_count == nor_bytes.len();
+    let is_mostly_blank = !nor_bytes.is_empty()
+        && (ff_count.saturating_mul(100) >= nor_bytes.len().saturating_mul(99)
+            || zero_count.saturating_mul(100) >= nor_bytes.len().saturating_mul(99));
     if is_all_ff {
         issues.push(
             "NOR dump is completely erased (100% 0xFF); check programmer/probe read contact"
+                .to_string(),
+        );
+    } else if is_mostly_blank {
+        issues.push(
+            "NOR dump is >= 99% blank (0xFF or 0x00); refusing uninitialized/erased capture"
                 .to_string(),
         );
     }
@@ -155,16 +165,19 @@ pub fn inspect_nor_dump_integrity(nor_bytes: &[u8]) -> NorDumpIntegrityReport {
     let has_normal_magic =
         contains_bytes(nor_bytes, b"EXTRHEAD") || contains_bytes(nor_bytes, b"Loader ver");
     let byte_swapped_16bit = !has_normal_magic
-        && (contains_bytes(nor_bytes, b"XERTDAEH") || contains_bytes(nor_bytes, b"oLdarev er"));
+        && (contains_bytes(nor_bytes, b"XERTEHDA") || contains_bytes(nor_bytes, b"oLdarev re"));
     if byte_swapped_16bit {
         issues.push(
-            "Detected 16-bit bus byte-swapped signatures ('XERTDAEH'/'oLdarev er'); swap 16-bit words before processing"
+            "Detected 16-bit bus byte-swapped signatures ('XERTEHDA'/'oLdarev re'); swap 16-bit words before processing"
                 .to_string(),
         );
     }
 
     let mut mirrored_block_size = None;
-    if !is_all_ff && size_bytes >= NOR_MIRROR_MIN_BLOCK_BYTES * 2 && size_bytes.is_power_of_two() {
+    if !is_mostly_blank
+        && size_bytes >= NOR_MIRROR_MIN_BLOCK_BYTES * 2
+        && size_bytes.is_power_of_two()
+    {
         let mut blk = NOR_MIRROR_MIN_BLOCK_BYTES;
         while blk <= size_bytes / 2 {
             let mut chunks = nor_bytes.chunks_exact(blk);

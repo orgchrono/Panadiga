@@ -10,4 +10,4 @@ pub use journal::{
     JournalActor, JournalBody, JournalEnvelope, JournalError, JournalEvent,
     JournalVerificationReport, OpBeginParams, OpOutcome, compute_journal_entry_hash,
 };
-pub use lock::{VAULT_LOCK_FILENAME, VaultLock, VaultLockMode};
+pub use lock::{VAULT_LOCK_FILENAME, VAULT_OWNER_FILENAME, VaultLock, VaultLockMode};

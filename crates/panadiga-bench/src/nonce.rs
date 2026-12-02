@@ -14,6 +14,24 @@ use super::stream::OpKind;
 /// Default TTL (`120 s`) for ephemeral WebView operation confirmation nonces.
 pub const DEFAULT_NONCE_TTL_MS: u64 = 120_000;
 
+/// Returns `true` when `digest` is a valid 64-character SHA-256 hex string.
+#[must_use]
+pub fn is_valid_nonce_sha256_hex(digest: &str) -> bool {
+    let clean = digest.trim_ascii();
+    clean.len() == 64 && clean.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Computes the canonical 64-char lowercase SHA-256 nonce digest bound to `(domain, payload)`.
+#[must_use]
+pub fn canonical_nonce_digest(domain: &str, payload: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"panadiga-nonce-v1:");
+    hasher.update(domain.trim_ascii().as_bytes());
+    hasher.update(b":");
+    hasher.update(payload.trim_ascii().as_bytes());
+    hex::encode(hasher.finalize())
+}
+
 static NONCE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Issued single-use operation challenge bound to `(op_kind, target, input_sha256)`.
@@ -203,5 +221,19 @@ mod tests {
                 )
                 .is_err()
         );
+
+        let digest = canonical_nonce_digest("bgo_repair", "unbrick_out/eh55_nor.bin");
+        assert!(is_valid_nonce_sha256_hex(&digest));
+        assert_eq!(
+            digest,
+            canonical_nonce_digest(" bgo_repair ", " unbrick_out/eh55_nor.bin ")
+        );
+        // Unicode BOM (U+FEFF) and NEL (U+0085) MUST NOT be stripped by ASCII trim parity
+        assert_eq!(
+            canonical_nonce_digest(" \t\u{FEFF}pico_diag\r\n", " \u{0085}ERASE\x0C "),
+            "fc34b6a9a19ffcd51343f1c71605f321bc53bf89a58a1dc0716361e0707b2a19"
+        );
+        assert!(!is_valid_nonce_sha256_hex("live_plan"));
+        assert!(!is_valid_nonce_sha256_hex(&"z".repeat(64)));
     }
 }

@@ -112,8 +112,8 @@ pub struct MeihdfsAllocationRecord {
 pub struct MeihdfsExtentSegment {
     pub record_index: usize,
     pub subtag: u8,
-    pub sector_count: u16,
-    pub lba_offset_hint: u16,
+    pub sector_count: u32,
+    pub lba_offset_hint: u32,
     pub flags: u16,
     pub tail_hex: String,
 }

@@ -28,7 +28,7 @@ pub fn is_ipl_readonly_va(addr: u32) -> bool {
     flash_aperture_and_offset(addr).is_some_and(|(_, off)| off < AM34_FLASH_IPL_SIZE)
 }
 
-fn is_nor_range_writable(policy: NorWritePolicy, start_off: u32, len: u32) -> bool {
+pub(super) fn is_nor_range_writable(policy: NorWritePolicy, start_off: u32, len: u32) -> bool {
     let end_off = start_off.saturating_add(len.saturating_sub(1));
     if start_off < AM34_FLASH_CRITICAL_IPL_SIZE {
         return false;

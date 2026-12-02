@@ -108,3 +108,67 @@ fn vault_lock_allows_shared_readers_blocks_exclusive_and_hashes_deterministicall
     assert_ne!(h1, h4);
     let _ = fs::remove_dir_all(&vault_dir);
 }
+
+#[test]
+fn newline_terminated_corrupt_tail_unknown_fields_and_owner_sidecar_rejected() {
+    use panadiga_vault::{JournalBody, JournalEnvelope, JournalEvent, VAULT_OWNER_FILENAME};
+    use std::io::Write;
+
+    let vault_dir = scratch_vault_dir("corrupt_tail");
+    {
+        let mut journal = Journal::open(&vault_dir, JournalActor::Cli, 1_000).expect("open vault");
+        assert!(vault_dir.join(VAULT_OWNER_FILENAME).is_file());
+        journal
+            .append_op_begin(OpBeginParams {
+                op_id: "op_tail".into(),
+                contract_hash: "ABCD1234".into(),
+                op_kind: OpKind::NorDump,
+                target: "SA0..SA141".into(),
+                ts_ms: 1_020,
+                ..Default::default()
+            })
+            .unwrap();
+        journal
+            .append_op_end(
+                "op_tail",
+                "ABCD1234",
+                OpOutcome::Ok,
+                10,
+                None,
+                None,
+                None,
+                1_030,
+            )
+            .unwrap();
+    }
+
+    // Complete '\n'-terminated malformed last line must return ChainCorrupted (never silently quarantined as crash tail)
+    let ops_path = vault_dir.join(JOURNAL_SUBDIR).join(JOURNAL_FILENAME);
+    {
+        let mut f = fs::OpenOptions::new().append(true).open(&ops_path).unwrap();
+        f.write_all(b"{\"v\":1,\"corrupt\":true}\n").unwrap();
+    }
+    assert!(matches!(
+        Journal::verify_readonly(&vault_dir),
+        Err(JournalError::ChainCorrupted {
+            line: 3,
+            expected_seq: 3
+        })
+    ));
+    assert!(matches!(
+        Journal::open(&vault_dir, JournalActor::Cli, 2_000),
+        Err(JournalError::ChainCorrupted {
+            line: 3,
+            expected_seq: 3
+        })
+    ));
+
+    // deny_unknown_fields blocks injected unknown keys
+    let unknown_env = r#"{"v":1,"seq":1,"prev_hash":"0","entry_hash":"0","extra":42,"body":{"ts_ms":1,"op_id":"x","contract_hash":"y","actor":"cli","event":{"kind":"op_checkpoint","phase":"p","done_units":1,"total_units":1}}}"#;
+    assert!(serde_json::from_str::<JournalEnvelope<JournalBody>>(unknown_env).is_err());
+    let unknown_ev =
+        r#"{"kind":"op_checkpoint","phase":"p","done_units":1,"total_units":1,"injected":true}"#;
+    assert!(serde_json::from_str::<JournalEvent>(unknown_ev).is_err());
+
+    let _ = fs::remove_dir_all(&vault_dir);
+}

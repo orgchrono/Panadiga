@@ -38,6 +38,7 @@ where
             device_path: &req.device_path,
             confirmation_token: &req.confirmation_token,
             expected_gb_range: req.expected_gb_range,
+            allow_extended_4tb: req.allow_extended_4tb,
             detected_os_disks: req.detected_os_disks.as_deref(),
         },
         &mut on_progress,

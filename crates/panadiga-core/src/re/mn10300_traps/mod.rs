@@ -20,8 +20,8 @@ mod tests;
 
 pub use overlaps::{
     build_instruction_spans, detect_mid_instruction_overlaps, estimate_mn103_insn_len,
-    filter_mid_instruction_constant_hits, is_flash_cfi_command_va, scan_am33_f9_ea_postinc_loads,
-    scan_am33_ff_pre_rets_sites, scan_cfi_flash_constant_hits,
+    estimate_mn103_insn_len_at, filter_mid_instruction_constant_hits, is_flash_cfi_command_va,
+    scan_am33_f9_ea_postinc_loads, scan_am33_ff_pre_rets_sites, scan_cfi_flash_constant_hits,
 };
 pub use revisions::identify_firmware_revision;
 pub use tables::{

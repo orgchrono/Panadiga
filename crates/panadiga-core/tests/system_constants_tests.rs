@@ -37,8 +37,8 @@ fn test_system_constants_integrity() {
 
 #[test]
 fn test_constants_memory_map_and_candidate_paths() {
-    // Verify 10 architectural regions defined in SSOT
-    assert_eq!(AM34_SYSTEM_MEMORY_REGIONS.len(), 10);
+    // Verify 12 architectural regions defined in SSOT (SYSTEM_MMIO split around lethal 0xC000100C..0xC000100F)
+    assert_eq!(AM34_SYSTEM_MEMORY_REGIONS.len(), 12);
 
     let names: Vec<&str> = AM34_SYSTEM_MEMORY_REGIONS.iter().map(|r| r.name).collect();
     assert_eq!(
@@ -51,7 +51,9 @@ fn test_constants_memory_map_and_candidate_paths() {
             "FLASH_NOR_UPPER_APP",
             "NVRAM_U99",
             "DAVIS_IDE_MMIO",
-            "SYSTEM_MMIO",
+            "SYSTEM_MMIO_LO",
+            "LETHAL_MMIO_FORBIDDEN",
+            "SYSTEM_MMIO_HI",
             "AM34_OCD_MMIO",
             "SC0_UART0_MMIO",
         ]
@@ -67,7 +69,12 @@ fn test_constants_memory_map_and_candidate_paths() {
         (davis.start, davis.end, davis.size_kb),
         (0x8900_0400, 0x8900_0FFF, 3)
     );
-    let sc0 = &AM34_SYSTEM_MEMORY_REGIONS[9];
+    let lethal = &AM34_SYSTEM_MEMORY_REGIONS[8];
+    assert_eq!(
+        (lethal.start, lethal.end, lethal.perms),
+        (0xC000_100C, 0xC000_100F, "---")
+    );
+    let sc0 = &AM34_SYSTEM_MEMORY_REGIONS[11];
     assert_eq!(
         (sc0.start, sc0.end, sc0.size_kb),
         (0xD400_2000, 0xD400_201F, 1)
@@ -79,6 +86,7 @@ fn test_constants_memory_map_and_candidate_paths() {
     assert!(table.contains("0x00000000"));
     assert!(table.contains("DAVIS_IDE_MMIO"));
     assert!(table.contains("0x89000400"));
+    assert!(table.contains("LETHAL_MMIO_FORBIDDEN"));
     assert!(table.contains("AM34_OCD_MMIO"));
     assert!(table.contains("0xC0004000"));
     assert!(table.contains("SC0_UART0_MMIO"));
@@ -88,7 +96,7 @@ fn test_constants_memory_map_and_candidate_paths() {
     let json_val = get_am34_memory_map_json();
     assert!(json_val.is_array());
     let arr = json_val.as_array().unwrap();
-    assert_eq!(arr.len(), 10);
+    assert_eq!(arr.len(), 12);
     assert_eq!(arr[0]["name"], "INTERNAL_SRAM");
     assert_eq!(arr[0]["perms"], "rwx");
 
@@ -107,9 +115,9 @@ fn test_real_eh55_ver061_ssot_constants_and_geometry_invariants() {
         SPANSION_FLASH_SIZE_BYTES
     );
 
-    // Preserve PROG061 / Loader ver0.63 BGO region unchanged
+    // Preserve PROG061 / Loader ver0.63 BGO region (31 x 64 KiB, non-overlapping 4 MiB NVRAM)
     assert_eq!(AM34_FLASH_BGO_BASE, 0x8420_0000);
-    assert_eq!(AM34_FLASH_BGO_SIZE, 0x0020_0000);
+    assert_eq!(AM34_FLASH_BGO_SIZE, 0x001F_0000);
 
     // Verified live DMR-EH55 IC5001 (Loader ver0.61 [06/03/06]) constants
     assert_eq!(AM34_EH55_BGO_TABLE_VA, 0x4403_37A4);

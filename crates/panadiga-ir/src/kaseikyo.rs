@@ -2,7 +2,7 @@
 
 use anyhow::{Result, bail};
 
-use crate::crypto::pana_fw_go::{build_kaseikyo_wire_frame, decode_flipper_kaseikyo_command};
+use panadiga_constants::{build_kaseikyo_wire_frame, decode_flipper_kaseikyo_command};
 
 /// Panasonic DIGA IR carrier frequency (Hz), matching Pronto divisor `0x0070`.
 pub const CARRIER_MATSUSHITA_HZ: u32 = 37_010;

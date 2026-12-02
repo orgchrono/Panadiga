@@ -45,8 +45,26 @@ pub const SAFE_BENCH_COMMANDS: &[&str] = &[
 ];
 
 pub const FORBIDDEN_BENCH_TOKENS: &[&str] = &[
-    "ERASE", "WRITE", "FLASH", "PROGRAM", "WRITEMEM", "PATCH", "UNLOCK", "JEDEC", "POKE", "WMEM",
-    "WRITE32", "RAW:M", "RAW:X", "VFLASH", "C000100C", "DC0F0000",
+    "ERASE",
+    "WRITE",
+    "FLASH",
+    "PROGRAM",
+    "WRITEMEM",
+    "PATCH",
+    "UNLOCK",
+    "NORUNLOCK:",
+    "FORMAT",
+    "JUMP:",
+    "PANAMON_TXN:",
+    "JEDEC",
+    "POKE",
+    "WMEM",
+    "WRITE32",
+    "RAW:M",
+    "RAW:X",
+    "VFLASH",
+    "C000100C",
+    "DC0F0000",
 ];
 pub(super) const ALLOWED_AB_MODES: [&str; 2] = ["NORMAL", "JIG"];
 
@@ -58,6 +76,8 @@ pub struct BenchStatusReport {
     pub nsw5v_high: Option<bool>,
     pub fault_latch: Option<bool>,
     pub dropouts: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssot_contract_hash: Option<String>,
     pub raw_text: String,
 }
 

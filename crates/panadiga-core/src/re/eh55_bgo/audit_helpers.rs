@@ -6,174 +6,10 @@ use std::collections::BTreeMap;
 
 use anyhow::Result;
 
-use crate::constants::{AM34_EH55_FLASH_BGO_BASE, AM34_FLASH_SIZE, AM34_FLASH_UNCACHED_BASE};
+#[cfg(test)]
+use crate::constants::AM34_FLASH_SIZE;
 
-use super::{
-    EH55_BGO_EXPECTED_P2_COUNT, EH55_BGO_FIRST_SA, EH55_BGO_LAST_SA, EH55_BGO_MAX_PID,
-    EH55_BGO_SECTOR_STRIDE,
-};
-
-/// Typed errors returned by BGO FTL L2P geometry, sector indexing, and 1->0 verification helpers.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum BgoParseError {
-    #[error("Expected {expected}-byte NOR dump, got {actual}")]
-    InvalidImageLength { expected: usize, actual: usize },
-    #[error("BGO sector SA{sa} outside valid range SA{first_sa}..=SA{last_sa}")]
-    SectorOutOfRange {
-        sa: usize,
-        first_sa: usize,
-        last_sa: usize,
-    },
-    #[error("Duplicate active BGO L2P mapping for pid 0x{pid:04X}")]
-    DuplicateActiveL2pMapping { pid: u16 },
-    #[error("NOR compatibility buffer length mismatch: orig={orig} vs target={target}")]
-    BufferLengthMismatch { orig: usize, target: usize },
-    #[error("0->1 NOR bit violation at offset 0x{offset:06X}: old=0x{old:02X}, new=0x{new:02X}")]
-    NorZeroToOneViolation { offset: usize, old: u8, new: u8 },
-}
-
-/// Parameterized NOR BGO FTL geometry (defaults to DMR-EH55 `SA26..=SA70` in 8 MiB flash).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BgoSectorGeometry {
-    pub first_sa: usize,
-    pub last_sa: usize,
-    pub base_offset: usize,
-    pub sector_stride: usize,
-    pub expected_flash_bytes: usize,
-    pub expected_p2_count: usize,
-    pub max_pid: u16,
-}
-
-impl BgoSectorGeometry {
-    /// Returns the verified Panasonic DMR-EH55 (`Loader ver0.61`) 45-sector BGO geometry.
-    #[must_use]
-    pub const fn eh55_default() -> Self {
-        Self {
-            first_sa: EH55_BGO_FIRST_SA,
-            last_sa: EH55_BGO_LAST_SA,
-            base_offset: (AM34_EH55_FLASH_BGO_BASE - AM34_FLASH_UNCACHED_BASE) as usize,
-            sector_stride: EH55_BGO_SECTOR_STRIDE,
-            expected_flash_bytes: AM34_FLASH_SIZE as usize,
-            expected_p2_count: EH55_BGO_EXPECTED_P2_COUNT,
-            max_pid: EH55_BGO_MAX_PID,
-        }
-    }
-
-    /// Derives [`BgoSectorGeometry`] dynamically from a resolved SSOT hardware profile.
-    pub fn from_resolved_profile(resolved: &crate::ssot::ResolvedModelProfile) -> Result<Self> {
-        let chip = resolved.flash_chip.as_ref().ok_or_else(|| {
-            anyhow::anyhow!(
-                "Profile '{}' does not define flash_chip metadata",
-                resolved.manifest.model_id
-            )
-        })?;
-        let layout = resolved.nor_layout.as_ref().ok_or_else(|| {
-            anyhow::anyhow!(
-                "Profile '{}' does not define nor_layout regions",
-                resolved.manifest.model_id
-            )
-        })?;
-        let bgo = layout
-            .find_region(crate::ssot::NorRegionKind::Bgo)
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "Profile '{}' does not contain a BGO NOR region",
-                    resolved.manifest.model_id
-                )
-            })?;
-        let (first_u32, last_u32) =
-            crate::ssot::sector_range_for_aligned_span(chip, bgo.start_offset, bgo.end_offset)?;
-        let sectors = crate::ssot::derive_sector_table(chip)?;
-        let first_sa = first_u32 as usize;
-        let last_sa = last_u32 as usize;
-        let sector_stride = sectors
-            .get(first_sa)
-            .map(|s| s.size_bytes as usize)
-            .ok_or_else(|| anyhow::anyhow!("Derived BGO SA{first_sa} missing from sector table"))?;
-        if sectors[first_sa..=last_sa]
-            .iter()
-            .any(|s| s.size_bytes as usize != sector_stride)
-        {
-            anyhow::bail!(
-                "Profile '{}' BGO span SA{first_sa}..=SA{last_sa} has non-uniform sector stride",
-                resolved.manifest.model_id
-            );
-        }
-        let total_bgo_sectors = last_sa - first_sa + 1;
-        let expected_p2_count = if total_bgo_sectors >= 5 {
-            total_bgo_sectors - 5
-        } else {
-            total_bgo_sectors.saturating_sub(1)
-        };
-        let max_pid = if resolved.manifest.model_id.eq_ignore_ascii_case("DMR-EH55")
-            || expected_p2_count == EH55_BGO_EXPECTED_P2_COUNT
-        {
-            EH55_BGO_MAX_PID
-        } else {
-            (expected_p2_count.saturating_mul(126)).min(usize::from(u16::MAX - 1)) as u16
-        };
-        Ok(Self {
-            first_sa,
-            last_sa,
-            base_offset: usize::try_from(bgo.start_offset)?,
-            sector_stride,
-            expected_flash_bytes: usize::try_from(chip.total_bytes)?,
-            expected_p2_count,
-            max_pid,
-        })
-    }
-
-    /// Resolves a model profile by ID (e.g. `"DMR-EH55"`) from [`HardwareProfileRegistry`]
-    /// and computes its runtime [`BgoSectorGeometry`].
-    pub fn from_model_profile(model_id: &str) -> Result<Self> {
-        let resolved = crate::ssot::HardwareProfileRegistry::builtin().resolve_model(model_id)?;
-        Self::from_resolved_profile(&resolved)
-    }
-
-    /// Resolves a runtime [`BgoSectorGeometry`] matching an arbitrary flash dump byte length.
-    pub fn for_flash_size(flash_len: usize) -> Result<Self> {
-        let reg = crate::ssot::HardwareProfileRegistry::builtin();
-        let models = reg.list_models();
-        let has_bgo_len = |m: &&crate::ssot::ResolvedModelProfile| {
-            m.flash_chip
-                .as_ref()
-                .is_some_and(|c| c.total_bytes as usize == flash_len)
-                && m.nor_layout
-                    .as_ref()
-                    .and_then(|l| l.find_region(crate::ssot::NorRegionKind::Bgo))
-                    .is_some()
-        };
-        let resolved = models
-            .iter()
-            .find(|m| m.manifest.model_id.eq_ignore_ascii_case("DMR-EH55") && has_bgo_len(m))
-            .or_else(|| models.iter().find(has_bgo_len))
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "No SSOT model profile with BGO region matches {flash_len}-byte NOR"
-                )
-            })?;
-        Self::from_resolved_profile(resolved)
-    }
-
-    /// Translates a physical sector index inside `[first_sa..=last_sa]` to its NOR byte offset.
-    pub fn sector_offset(&self, sa: usize) -> Result<usize> {
-        if !(self.first_sa..=self.last_sa).contains(&sa) {
-            return Err(BgoParseError::SectorOutOfRange {
-                sa,
-                first_sa: self.first_sa,
-                last_sa: self.last_sa,
-            }
-            .into());
-        }
-        Ok(self.base_offset + (sa - self.first_sa) * self.sector_stride)
-    }
-}
-
-impl Default for BgoSectorGeometry {
-    fn default() -> Self {
-        Self::eh55_default()
-    }
-}
+pub use super::geometry::{BgoParseError, BgoSectorGeometry};
 
 pub(super) fn read_le_u16(buf: &[u8], off: usize) -> u16 {
     u16::from_le_bytes([buf[off], buf[off + 1]])
@@ -206,11 +42,14 @@ pub fn eval_bgo_migration_index(buf: &[u8], off: usize) -> Option<usize> {
     let w1 = read_le_u16(buf, off + 2);
     let w2 = read_le_u16(buf, off + 4);
     let w3 = read_le_u16(buf, off + 6);
-    let mask = (!(w0 | w1 | w2)) & w3;
+    let mask = (!(w0 | w1 | w2)) & w3 & 0x7FFF;
     if mask == 0 {
         return None;
     }
     let bit = 15 - mask.leading_zeros() as usize;
+    if bit >= 15 {
+        return None;
+    }
     for u in (bit + 1)..15 {
         if read_le_u16(buf, off + 8 + u * 2) != 0xFFFF {
             return None;
@@ -223,8 +62,15 @@ pub fn eval_bgo_migration_index(buf: &[u8], off: usize) -> Option<usize> {
 #[must_use]
 pub fn eval_bgo_migration_target(buf: &[u8], off: usize) -> u16 {
     match eval_bgo_migration_index(buf, off) {
-        Some(idx) => read_le_u16(buf, off + 8 + idx * 2),
-        None => 0xFFFF,
+        Some(idx)
+            if idx < 15
+                && off
+                    .checked_add(8 + idx * 2 + 2)
+                    .is_some_and(|e| e <= buf.len()) =>
+        {
+            read_le_u16(buf, off + 8 + idx * 2)
+        }
+        _ => 0xFFFF,
     }
 }
 
@@ -244,6 +90,12 @@ pub fn parse_bgo_l2p_with_geometry(
     nor: &[u8],
     geom: &BgoSectorGeometry,
 ) -> Result<BTreeMap<u16, u16>> {
+    if geom.sector_stride < 0x1_0000 {
+        anyhow::bail!(
+            "Invalid BGO sector stride {} B (expected >= 65536 B)",
+            geom.sector_stride
+        );
+    }
     if nor.len() != geom.expected_flash_bytes {
         return Err(BgoParseError::InvalidImageLength {
             expected: geom.expected_flash_bytes,

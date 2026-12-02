@@ -18,11 +18,13 @@ use crate::constants::{
 use crate::nvram::calculate_hashes;
 
 use super::super::block_ops::{is_unconditional_os_boot_disk, verify_safety_lockout_with_os_disks};
-use super::super::discovery::detect_host_os_disks;
+use super::super::discovery::{detect_host_os_disks, list_physical_drives};
+use super::super::raw_device::infer_bus_type_id;
 use super::types::{
     BUS_TYPE_NVME, BlockFlashDevice, DEFAULT_EXPECTED_GB_RANGE, EH55_BACKUP_SECTOR_COUNT,
-    EH55_FLASH_CHUNK_BYTES, Eh55FlashProgress, Eh55FlashStage, Eh55HddFlashRequest, MAX_ALLOWED_GB,
-    MIN_ALLOWED_GB, compute_eh55_mirror_main_lba,
+    EH55_FLASH_CHUNK_BYTES, Eh55FlashProgress, Eh55FlashStage, Eh55HddFlashRequest,
+    MAX_ALLOWED_EXTENDED_4TB_GB, MAX_ALLOWED_GB, MIN_ALLOWED_GB, WindowsPhysicalFlashDevice,
+    compute_eh55_mirror_main_lba,
 };
 
 /// Validated target geometry & safety-lockout parameters shared across HDD flash writers.
@@ -30,6 +32,7 @@ pub(in crate::hdd::writer) struct HddPreflightParams<'a> {
     pub device_path: &'a str,
     pub confirmation_token: &'a str,
     pub expected_gb_range: Option<(u32, u32)>,
+    pub allow_extended_4tb: bool,
     pub detected_os_disks: Option<&'a [String]>,
 }
 
@@ -89,9 +92,14 @@ where
     let (min_gb, max_gb) = params
         .expected_gb_range
         .unwrap_or(DEFAULT_EXPECTED_GB_RANGE);
-    if min_gb > max_gb || min_gb < MIN_ALLOWED_GB || max_gb > MAX_ALLOWED_GB {
+    let max_allowed = if params.allow_extended_4tb {
+        MAX_ALLOWED_EXTENDED_4TB_GB
+    } else {
+        MAX_ALLOWED_GB
+    };
+    if min_gb > max_gb || min_gb < MIN_ALLOWED_GB || max_gb > max_allowed {
         bail!(
-            "Invalid expected_gb_range ({min_gb}..{max_gb} GB): must fall within {MIN_ALLOWED_GB}..{MAX_ALLOWED_GB} GB"
+            "Invalid expected_gb_range ({min_gb}..{max_gb} GB): must fall within {MIN_ALLOWED_GB}..{max_allowed} GB"
         );
     }
     let disk_bytes = device.length_bytes()?;
@@ -111,6 +119,69 @@ where
         mirror_main_lba,
         mirror_offset_bytes: mirror_main_lba * (LBA_SECTOR_SIZE_BYTES as u64),
     })
+}
+
+/// Validates safety lockouts, discovery policy, read-only NVMe probe, capacity bounds, and
+/// high-LBA mirror geometry BEFORE opening any writable handle on the physical HDD target.
+pub fn preflight_and_open_writable_hdd(
+    device_path: &str,
+    confirmation_token: &str,
+    expected_gb_range: Option<(u32, u32)>,
+    allow_extended_4tb: bool,
+    detected_os_disks: Option<&[String]>,
+) -> Result<WindowsPhysicalFlashDevice> {
+    let trimmed = device_path.trim();
+    if is_unconditional_os_boot_disk(trimmed) {
+        bail!("FATAL SAFETY LOCKOUT: Primary OS boot disk '{trimmed}' is unconditionally blocked!");
+    }
+    let discovered_os = if detected_os_disks.is_none() {
+        detect_host_os_disks()
+    } else {
+        None
+    };
+    let effective_os = detected_os_disks.or(discovered_os.as_deref());
+    let is_windows_raw = trimmed.replace('/', "\\").starts_with(r"\\");
+    if effective_os.is_none() && (is_windows_raw || trimmed.starts_with("/dev/")) {
+        bail!(
+            "FATAL SAFETY LOCKOUT: Host OS disk discovery unavailable; refusing writable HDD preflight on '{trimmed}' (fail-closed)"
+        );
+    }
+    let os_refs: Option<Vec<&str>> = effective_os.map(|l| l.iter().map(String::as_str).collect());
+    verify_safety_lockout_with_os_disks(trimmed, confirmation_token, os_refs.as_deref())?;
+
+    if let Ok(drives) = list_physical_drives()
+        && let Some(found) = drives
+            .iter()
+            .find(|d| d.device_path.eq_ignore_ascii_case(trimmed))
+        && (found.is_system_drive
+            || !found.safe_to_write
+            || infer_bus_type_id(&found.bus_type) == BUS_TYPE_NVME)
+    {
+        bail!(
+            "FATAL SAFETY LOCKOUT: Discovery blocked '{}' (system={}, safe_to_write={}, bus={})",
+            trimmed,
+            found.is_system_drive,
+            found.safe_to_write,
+            found.bus_type
+        );
+    }
+
+    let ro_dev = WindowsPhysicalFlashDevice::open(trimmed, false)?;
+    let mut noop = |_p: Eh55FlashProgress| {};
+    let _ = preflight_hdd_target_geometry(
+        &ro_dev,
+        HddPreflightParams {
+            device_path: trimmed,
+            confirmation_token,
+            expected_gb_range,
+            allow_extended_4tb,
+            detected_os_disks: effective_os,
+        },
+        &mut noop,
+    )?;
+    drop(ro_dev);
+
+    WindowsPhysicalFlashDevice::open(trimmed, true)
 }
 
 pub(super) fn validate_eh55_primary_image(bytes: &[u8]) -> Result<()> {

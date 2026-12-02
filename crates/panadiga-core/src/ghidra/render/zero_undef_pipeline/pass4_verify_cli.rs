@@ -257,6 +257,7 @@ def main() -> int:
     ap.add_argument("--no-save", action="store_true", help="dry run: do not save the program")
     ap.add_argument("--no-switches", action="store_true", help="pass4: skip decompiler switch recovery")
     opts = ap.parse_args()
+    _require_ssot_maps()
     if opts.stage == "decrypt-runtime":
         src_arg = opts.frm or opts.binary
         if not src_arg:

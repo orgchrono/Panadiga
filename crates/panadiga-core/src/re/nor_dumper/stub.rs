@@ -6,12 +6,13 @@ use anyhow::{Result, bail};
 use byteorder::{ByteOrder, LittleEndian};
 
 use super::{HEADER_PREFIX_LEN, NOR_MAGIC_FOOTER, NOR_MAGIC_HEADER, validate_nor_dump_range};
-use crate::constants::PANA_DIGADIAG_FRM_SIZE;
+use crate::constants::{PANA_DIGADIAG_FRM_SIZE, PANA_DIGADIAG_RAW_VER061_SIZE};
 use crate::crypto::build_digadiag_frm;
 use crate::re::mn10300_emit::{
     emit_add_sp_imm8, emit_bne_back, emit_call16_placeholder, emit_mov_imm32, emit_movbu_mem,
     patch_s16_rel,
 };
+use crate::re::unbrick_sd_kit::SdLoaderProfile;
 
 /// Verified MN103S Sleigh subroutine: polls `SC0STR` (`0xD400200C`) bits `0xA0` (`TXBUSY|TXBF`,
 /// matching `PROG061` `FUN_50404d15` @ `0x50404D37` & `BOOT.BIN` `uart0_putc` @ `0x440047DD`)
@@ -133,7 +134,48 @@ pub fn build_readonly_nor_dumper_stub(
     Ok(buf)
 }
 
-/// Builds either a raw AM34 read-only NOR dumper stub or a 128 KiB `DIGADIAG.FRM` container.
+/// Builds either a raw AM34 read-only NOR dumper stub or a `DIGADIAG.FRM` matching `loader_profile` (`ver0.61` 256 KiB raw vs `ver0.63` 128 KiB `EXTRHEAD`).
+pub fn build_nor_dumper_artifact_for_profile(
+    start_addr: u32,
+    total_len: u32,
+    block_size: u32,
+    load_addr: u32,
+    wrap_as_digadiag: bool,
+    loader_profile: SdLoaderProfile,
+) -> Result<(usize, Vec<u8>)> {
+    let stub = build_readonly_nor_dumper_stub(start_addr, total_len, block_size, load_addr)?;
+    let stub_len = stub.len();
+    let payload = if !wrap_as_digadiag {
+        stub
+    } else {
+        match loader_profile {
+            SdLoaderProfile::Ver061RawSd48 => {
+                if stub_len > PANA_DIGADIAG_RAW_VER061_SIZE {
+                    bail!(
+                        "NOR dumper stub ({stub_len} B) exceeds ver0.61 raw 256 KiB DIGADIAG limit"
+                    );
+                }
+                let mut raw_256k = vec![0xFFu8; PANA_DIGADIAG_RAW_VER061_SIZE];
+                raw_256k[..stub_len].copy_from_slice(&stub);
+                raw_256k
+            }
+            SdLoaderProfile::Ver063ExtrheadSd64 => {
+                let (frm, _) = build_digadiag_frm(
+                    &stub,
+                    load_addr,
+                    "FVU ",
+                    "NOR_DMP",
+                    4,
+                    PANA_DIGADIAG_FRM_SIZE,
+                )?;
+                frm
+            }
+        }
+    };
+    Ok((stub_len, payload))
+}
+
+/// Builds either a raw AM34 read-only NOR dumper stub or a 128 KiB `EXTRHEAD` `DIGADIAG.FRM` (`ver0.63` compat).
 ///
 /// Returns `(raw_stub_bytes_len, final_payload_bytes)`.
 pub fn build_nor_dumper_artifact(
@@ -143,20 +185,12 @@ pub fn build_nor_dumper_artifact(
     load_addr: u32,
     wrap_as_digadiag: bool,
 ) -> Result<(usize, Vec<u8>)> {
-    let stub = build_readonly_nor_dumper_stub(start_addr, total_len, block_size, load_addr)?;
-    let stub_len = stub.len();
-    let payload = if wrap_as_digadiag {
-        let (frm, _) = build_digadiag_frm(
-            &stub,
-            load_addr,
-            "FVU ",
-            "NOR_DMP",
-            4,
-            PANA_DIGADIAG_FRM_SIZE,
-        )?;
-        frm
-    } else {
-        stub
-    };
-    Ok((stub_len, payload))
+    build_nor_dumper_artifact_for_profile(
+        start_addr,
+        total_len,
+        block_size,
+        load_addr,
+        wrap_as_digadiag,
+        SdLoaderProfile::Ver063ExtrheadSd64,
+    )
 }

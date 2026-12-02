@@ -2,11 +2,9 @@
 //!
 //! Compiles into `panadiga-core` under `target_os = "android"` and `cfg(test)` so desktop
 //! executables remain free of IR-blaster UI/catalog overhead while sharing canonical Kaseikyo
-//! math with `crypto::pana_fw_go`.
+//! math with `panadiga-constants`.
 
 #![forbid(unsafe_code)]
-
-pub(crate) use panadiga_crypto as crypto;
 
 pub mod adapter;
 pub mod catalog;

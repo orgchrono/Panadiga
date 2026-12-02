@@ -10,6 +10,7 @@ use crate::constants::{AM34_EH55_FLASH_BGO_BASE, AM34_EH55_FLASH_BGO_SIZE};
 use crate::nvram::calculate_hashes;
 use crate::pico::rsp_codec::policy::{NorWritePolicy, is_nor_write_blocked_with_policy};
 
+mod merge;
 pub mod planner;
 mod reconstruct;
 pub mod simulate;

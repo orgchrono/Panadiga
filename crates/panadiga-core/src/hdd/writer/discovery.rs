@@ -61,7 +61,27 @@ pub(crate) fn detect_host_os_disks() -> Option<Vec<String>> {
             .filter(|d| d.is_system_drive)
             .map(|d| d.device_path)
             .collect();
-        for base in ["/dev/disk0", "/dev/rdisk0"] {
+        let was_empty = os_disks.is_empty();
+        let snapshot = os_disks.clone();
+        for dev in snapshot {
+            if let Some(rest) = dev.strip_prefix("/dev/disk") {
+                let raw = format!("/dev/rdisk{rest}");
+                if !os_disks.iter().any(|p| p == &raw) {
+                    os_disks.push(raw);
+                }
+            } else if let Some(rest) = dev.strip_prefix("/dev/rdisk") {
+                let blk = format!("/dev/disk{rest}");
+                if !os_disks.iter().any(|p| p == &blk) {
+                    os_disks.push(blk);
+                }
+            }
+        }
+        let required: &[&str] = if was_empty {
+            &["/dev/disk0", "/dev/rdisk0", "/dev/disk1", "/dev/rdisk1"]
+        } else {
+            &["/dev/disk0", "/dev/rdisk0"]
+        };
+        for &base in required {
             if !os_disks.iter().any(|p| p == base) {
                 os_disks.push(base.to_string());
             }

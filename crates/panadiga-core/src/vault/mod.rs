@@ -7,6 +7,8 @@ pub use panadiga_vault::{journal, lock};
 
 pub mod layout;
 pub mod manifest;
+mod wal;
+pub mod worm;
 
 #[cfg(test)]
 mod tests;
@@ -27,7 +29,7 @@ pub use layout::{
     remove_dir_all_readonly_safe, session_bucket_dir, validate_safe_segment,
     verify_vault_session_journal,
 };
-pub use lock::{VAULT_LOCK_FILENAME, VaultLock, VaultLockMode};
+pub use lock::{VAULT_LOCK_FILENAME, VAULT_OWNER_FILENAME, VaultLock, VaultLockMode};
 pub use manifest::{
     init_vault_session, list_vault_sessions, load_vault_session, mark_workflow_step_complete,
     record_session_emu_gate, save_vault_session,

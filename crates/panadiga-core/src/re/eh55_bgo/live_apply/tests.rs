@@ -115,17 +115,25 @@ fn plan_live_bgo_heal_chunks_fast_writes_and_requires_confirm_token() {
         .expect("tv_standard_note expected");
     assert_eq!(tv_note.tv_standard, "ntsc");
     assert_eq!(tv_note.nfd_config1_pid_hex, "DYNAMIC(config1[page=9])");
-    assert_eq!(tv_note.page_offset_hex, "0x00F0");
-    assert_eq!(tv_note.value_byte_hex, "0x00");
+    assert_eq!(tv_note.page_offset_hex, "0x00EC");
+    assert_eq!(tv_note.value_byte_hex, "0x01");
 
     let pal_note = plan_live_bgo_heal_commands(&plan, Some(TvStandardKind::Pal))
         .unwrap()
         .tv_standard_note
         .expect("pal tv_standard_note expected");
     assert_eq!(pal_note.tv_standard, "pal");
-    assert_eq!(pal_note.page_offset_hex, "0x00F0");
-    assert_eq!(pal_note.value_byte_hex, "0x01");
-    assert!(plan_live_bgo_heal_commands(&plan, Some(TvStandardKind::PalM)).is_err());
+    assert_eq!(pal_note.page_offset_hex, "0x00EC");
+    assert_eq!(pal_note.value_byte_hex, "0x00");
+
+    let palm_note = plan_live_bgo_heal_commands(&plan, Some(TvStandardKind::PalM))
+        .unwrap()
+        .tv_standard_note
+        .expect("pal_m tv_standard_note expected");
+    assert_eq!(palm_note.tv_standard, "pal_m");
+    assert_eq!(palm_note.page_offset_hex, "0x00EC");
+    assert_eq!(palm_note.value_byte_hex, "0x00");
+    assert!(plan_live_bgo_heal_commands(&plan, Some(TvStandardKind::Secam)).is_err());
 }
 
 #[test]
@@ -184,6 +192,6 @@ fn heal_bgo_live_resolves_config1_page9_dynamically_from_fat_not_hardcoded_000c(
         .expect("tv_standard_note expected");
     assert_eq!(note.nfd_config1_pid_hex, "0x0033");
     assert_eq!(note.tv_standard, "ntsc");
-    assert_eq!(note.page_offset_hex, "0x00F0");
-    assert_eq!(note.value_byte_hex, "0x00");
+    assert_eq!(note.page_offset_hex, "0x00EC");
+    assert_eq!(note.value_byte_hex, "0x01");
 }

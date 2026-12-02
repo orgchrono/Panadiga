@@ -153,17 +153,27 @@ fn parse_main_list_slot(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct DecodeSlotContext<'a> {
+    pub stride: usize,
+    pub uses_adler32: bool,
+    pub outer_encrypted: bool,
+    pub rk: &'a [u8; 32],
+    pub is_bluray_rules: bool,
+}
+
 pub(super) fn decode_module_slot(
     raw: &[u8],
     raw_toc_entry: &[u8],
     entry: &DecryptedFrmTocEntry,
-    stride: usize,
-    uses_adler32: bool,
-    outer_encrypted: bool,
-    rk: &[u8; 32],
-    is_bluray_rules: bool,
+    ctx: &DecodeSlotContext<'_>,
 ) -> anyhow::Result<UniversalFrmModule> {
+    let DecodeSlotContext {
+        stride,
+        uses_adler32,
+        outer_encrypted,
+        rk,
+        is_bluray_rules,
+    } = *ctx;
     let start = entry.module_offset as usize;
     let size = entry.module_size as usize;
     let end = start

@@ -160,9 +160,12 @@ fn infer_nvram(bytes: &[u8], flash_size: u64, cat_nvram_base: Option<u64>) -> Nv
         };
 
     let non_erased_bytes = if is_valid_nor_flash_size(bytes.len() as u64)
-        && base_offset + size_bytes <= bytes.len() as u64
+        && base_offset
+            .checked_add(size_bytes)
+            .is_some_and(|end| end <= bytes.len() as u64)
     {
-        bytes[base_offset as usize..(base_offset + size_bytes) as usize]
+        let end = base_offset.saturating_add(size_bytes) as usize;
+        bytes[base_offset as usize..end]
             .iter()
             .filter(|&&b| b != 0xFF)
             .count()

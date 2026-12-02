@@ -133,7 +133,7 @@ pub fn encode_pattern(pattern_us: &[u32], carrier_hz: u32, unit: IrTimingUnit) -
             .iter()
             .map(|&raw| {
                 let cycles = (u64::from(raw) * u64::from(safe_carrier) + 500_000) / 1_000_000;
-                (cycles as u32).clamp(1, MAX_UINT16_VALUE)
+                cycles.clamp(1, u64::from(MAX_UINT16_VALUE)) as u32
             })
             .collect(),
         IrTimingUnit::PeriodScaled => {

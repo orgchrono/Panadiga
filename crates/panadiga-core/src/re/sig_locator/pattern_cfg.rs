@@ -4,7 +4,7 @@
 
 use super::CfgFunctionCandidate;
 use crate::re::mn10300::{decode_bcc_refs, decode_call_frames, decode_setlb_loops};
-use crate::re::mn10300_traps::estimate_mn103_insn_len;
+use crate::re::mn10300_traps::estimate_mn103_insn_len_at;
 
 /// Detects a standard MN103S function prologue at `buf[off..]` and returns `(kind, byte_len)`.
 #[must_use]
@@ -56,7 +56,7 @@ pub fn find_return_end_off(buf: &[u8], start_off: usize, max_len: usize) -> usiz
         if buf[off] == 0xF0 && off + 2 <= limit && buf[off + 1] == 0xFC {
             return off + 2;
         }
-        let step = estimate_mn103_insn_len(buf[off]).max(1);
+        let step = estimate_mn103_insn_len_at(&buf[off..]).max(1);
         off = off.saturating_add(step);
     }
     limit

@@ -11,15 +11,30 @@ const AM33_REG_NAMES: [&str; 16] = [
     "R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "A0", "A1", "A2", "A3", "D0", "D1", "D2", "D3",
 ];
 
-/// Estimates conservative MN103S instruction byte length from leading opcode byte.
+/// Estimates conservative MN103S instruction byte length from a leading opcode byte
+/// (`0xFE` defaults conservatively to `7` when the secondary opcode byte is unavailable;
+/// use [`estimate_mn103_insn_len_at`] for exact multi-byte opcode lengths).
 pub fn estimate_mn103_insn_len(opcode: u8) -> usize {
     match opcode {
-        0xFC => 6,
-        0xDD => 7,
+        0xFE | 0xDD => 7,
+        0xFC | 0xFD => 6,
         0xDC | 0xCD => 5,
-        0xF8 | 0xFA | 0xFE | 0xDE | 0xDF | 0xCC => 3,
-        0xC0..=0xCB | 0xCE => 2,
+        0xFA => 4,
+        0xF8 | 0xDE | 0xDF | 0xCC => 3,
+        0xC0..=0xCA | 0xCE => 2,
+        0xCB => 1,
         _ => 1,
+    }
+}
+
+/// Estimates MN103S / AM33 instruction byte length from the slice beginning at the opcode byte.
+#[must_use]
+pub fn estimate_mn103_insn_len_at(bytes: &[u8]) -> usize {
+    match (bytes.first().copied(), bytes.get(1).copied()) {
+        (Some(0xFE), Some(0x80..=0x82)) => 5,
+        (Some(0xFE), _) => 7,
+        (Some(op), _) => estimate_mn103_insn_len(op),
+        (None, _) => 1,
     }
 }
 
@@ -28,10 +43,17 @@ pub fn build_instruction_spans(data: &[u8], base_va: u32) -> Vec<InstructionSpan
     let mut spans: Vec<InstructionSpan> =
         decode_branch_call_refs(data, base_va, None, None, 0x0100_0000)
             .into_iter()
-            .map(|r| InstructionSpan {
-                start_va: r.va,
-                end_va: r.va.wrapping_add(estimate_mn103_insn_len(r.opcode) as u32),
-                mnemonic: r.mnemonic,
+            .map(|r| {
+                let off = r.va.wrapping_sub(base_va) as usize;
+                let len = data.get(off..).map_or_else(
+                    || estimate_mn103_insn_len(r.opcode),
+                    estimate_mn103_insn_len_at,
+                );
+                InstructionSpan {
+                    start_va: r.va,
+                    end_va: r.va.wrapping_add(len as u32),
+                    mnemonic: r.mnemonic,
+                }
             })
             .collect();
     for lp in decode_setlb_loops(data, base_va, None, None, 64) {

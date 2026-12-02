@@ -130,7 +130,7 @@ impl<T: Panamon1Transport> Panamon1Client<T> {
                 );
             }
         }
-        unreachable!()
+        bail!("PANAMON1 command '{cmd}' exhausted retries")
     }
 
     /// Reads `len` bytes from AM34 VA `addr` in 64-byte `R` chunks.

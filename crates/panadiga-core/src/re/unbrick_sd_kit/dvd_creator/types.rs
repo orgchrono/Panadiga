@@ -69,7 +69,7 @@ impl Default for DvdCreatorRequest {
             burner_id: None,
             confirm_token: None,
             output_iso_path: None,
-            model: "DMR-EH55".to_string(),
+            model: crate::constants::DEFAULT_MODEL_ID.to_string(),
             volume_label: "PANADIGA_REC".to_string(),
             loader_profile: SdLoaderProfile::Ver061RawSd48,
             digadiag_path: None,

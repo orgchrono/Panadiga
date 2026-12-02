@@ -4,7 +4,7 @@ mod capture;
 mod clean_patch;
 mod upper_nor;
 
-pub use capture::{inspect_flash_nvram, resolve_input_path};
+pub use capture::{ensure_distinct_cow_path, inspect_flash_nvram, resolve_input_path};
 pub use clean_patch::{
     clean_flash_nvram, clean_flash_nvram_with_policy, patch_flash_nvram,
     patch_flash_nvram_with_policy,

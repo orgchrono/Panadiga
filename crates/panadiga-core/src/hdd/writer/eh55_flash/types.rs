@@ -25,6 +25,7 @@ pub const EH55_BACKUP_SECTOR_COUNT: usize = 64;
 pub(super) const DEFAULT_EXPECTED_GB_RANGE: (u32, u32) = (240, 260);
 pub(super) const MIN_ALLOWED_GB: u32 = 5;
 pub(super) const MAX_ALLOWED_GB: u32 = 2200;
+pub(super) const MAX_ALLOWED_EXTENDED_4TB_GB: u32 = 4096;
 
 /// Computes the exact EH55 high-LBA `MAIN` mirror sector `((disk_bytes / 512) & !3) - 0x20000`.
 pub fn compute_eh55_mirror_main_lba(disk_bytes: u64) -> Result<u64> {
@@ -134,6 +135,7 @@ pub struct Eh55HddFlashRequest {
     pub extract_p1_mirror_from_image: bool,
     pub backup_dir: PathBuf,
     pub expected_gb_range: Option<(u32, u32)>,
+    pub allow_extended_4tb: bool,
     pub detected_os_disks: Option<Vec<String>>,
 }
 

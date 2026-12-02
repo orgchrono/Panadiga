@@ -181,3 +181,26 @@ fn test_extrhead_typed_errors_and_lzss_prealloc_cap() {
         ))
     );
 }
+
+#[test]
+fn lzma_and_lzss_decompression_enforce_bounded_output_and_memlimit() {
+    let payload = vec![0x5Au8; 4096];
+    let lzma_slice =
+        super::crypt::compress_payload_by_algo(&payload, ExtrheadCompressionAlgo::Lzma).unwrap();
+    let mut bounded_buf = Vec::new();
+    let err = decompress_lzma_stream_bounded(&lzma_slice, 0, &mut bounded_buf, 512).unwrap_err();
+    assert!(err.to_string().contains("512"));
+    assert!(bounded_buf.len() <= 512);
+
+    // Crafted LZMA1 header claiming a 512 MiB dictionary must fail memlimit immediately without OOM.
+    let huge_dict_hdr: [u8; 13] = [
+        0x5D, 0x00, 0x00, 0x00, 0x20, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    ];
+    let mut dict_buf = Vec::new();
+    assert!(decompress_lzma_stream_bounded(&huge_dict_hdr, 0, &mut dict_buf, 1024).is_err());
+
+    let compressed_lzss = compress_pana_lzss(&vec![0x33u8; 16 * 1024]);
+    let bounded_lzss = decompress_pana_lzss_bounded(&compressed_lzss, 0, 1024);
+    assert_eq!(bounded_lzss.len(), 1024);
+    assert_eq!(MAX_LZSS_DECOMPRESSED_BYTES, 64 * 1024 * 1024);
+}

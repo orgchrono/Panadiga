@@ -244,3 +244,40 @@ fn panamon1_honors_multicycle_dq7_busy_and_rejects_dq5_timeout_without_false_ok(
     assert!(!tx_dq5.contains("OK:ERASE"), "tx={tx_dq5}");
     assert!(!tx_dq5.contains("OK:WRITE"), "tx={tx_dq5}");
 }
+
+#[test]
+fn panamon1_read_command_blocks_lethal_mmio_and_u32_wrap_without_fault() {
+    let payload = build_prog061_uart_monitor_payload(PROG061_UART_MONITOR_VA).unwrap();
+    let mut vm = Mn103Vm::new();
+    vm.enable_sc0_uart(
+        b"R C000100C,04\r\n\
+          R C0001000,10\r\n\
+          R DC0F0000,10\r\n\
+          R FFFFFFF8,10\r\n\
+          R C0001000,0C\r\n\
+          R DC0F0080,04\r\n\
+          B",
+    );
+    vm.map_segment(PROG061_UART_MONITOR_VA, payload, false);
+    vm.map_segment(0xC000_1000, (0x10u8..0x1Cu8).collect(), false);
+    vm.map_segment(0xDC0F_0080, vec![0xA1, 0xB2, 0xC3, 0xD4], false);
+
+    let call_va = 0x5000_0000u32;
+    let ram = make_panamon1_call_ram(call_va);
+    vm.map_segment(0x5000_0000, ram, true);
+    vm.sp = 0x5000_F000;
+    vm.pc = call_va;
+
+    vm.run_until(call_va + 7, 250_000).unwrap();
+    assert_eq!(vm.d[0], 0);
+    let tx = vm.take_uart_tx_utf8();
+    assert_eq!(tx.matches("ERR:E05_IPL_RO").count(), 4, "tx={tx}");
+    assert!(
+        tx.contains("101112131415161718191A1B"),
+        "expected safe 12B read @ 0xC0001000: {tx}"
+    );
+    assert!(
+        tx.contains("A1B2C3D4"),
+        "expected safe 4B DAVIS stub read @ 0xDC0F0080: {tx}"
+    );
+}

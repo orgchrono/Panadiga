@@ -21,6 +21,9 @@ use super::creator::shared_kit::{RecoveryPayloadSpec, resolve_recovery_media_pay
 use super::iso9660_builder::{
     Iso9660FileInput, inspect_iso9660_image, synthesize_iso9660_level1_image,
 };
+use crate::crypto::frm_pack::unpack_dvd_frm_to_modules;
+use crate::crypto::toc::parse_sd_frm_toc_with_layout;
+use crate::nvram::ensure_distinct_cow_path;
 pub use burn_os::{OpticalBurnBackend, SystemOpticalBurnBackend};
 pub use types::{
     DvdCreatorProgress, DvdCreatorReport, DvdCreatorRequest, DvdCreatorStage,
@@ -56,6 +59,39 @@ fn build_dvd_next_steps(model: &str, dry_run: bool, burned_physical: bool) -> Ve
     ]
 }
 
+fn validate_external_pana_dvd_frm(path: &Path) -> Result<Vec<u8>> {
+    let bytes =
+        fs::read(path).with_context(|| format!("Reading PANA_DVD.FRM {}", path.display()))?;
+    if unpack_dvd_frm_to_modules(&bytes).is_ok() {
+        return Ok(bytes);
+    }
+    let (layout, entries) = parse_sd_frm_toc_with_layout(&bytes);
+    if layout.is_some()
+        && !entries.is_empty()
+        && entries
+            .iter()
+            .all(|e| e.list_sum_valid && e.module_size > 0)
+    {
+        return Ok(bytes);
+    }
+    bail!(
+        "SECURITY AUDIT: External PANA_DVD.FRM at '{}' is neither a valid Feistel PANA_DVD container nor a valid SD TOC",
+        path.display()
+    );
+}
+
+fn validate_dvd_iso_cow_paths(req: &DvdCreatorRequest, out_iso: &Path) -> Result<()> {
+    for (label, src_opt) in [
+        ("DIGADIAG.FRM", req.digadiag_path.as_deref()),
+        ("PANA_DVD.FRM", req.pana_dvd_path.as_deref()),
+    ] {
+        if let Some(src) = src_opt {
+            ensure_distinct_cow_path(src, out_iso, "Output ISO", label)?;
+        }
+    }
+    Ok(())
+}
+
 fn synthesize_and_verify_dvd_iso(
     req: &DvdCreatorRequest,
     on_progress: &mut dyn FnMut(DvdCreatorProgress),
@@ -71,13 +107,18 @@ fn synthesize_and_verify_dvd_iso(
         detail: "Resolving clean-room / kit payloads and enforcing Mn103Vm pre-write gate..."
             .into(),
     });
+    let validated_pana_dvd = req
+        .pana_dvd_path
+        .as_deref()
+        .map(validate_external_pana_dvd_frm)
+        .transpose()?;
     let spec = RecoveryPayloadSpec {
         loader_profile: req.loader_profile,
         digadiag_path: req.digadiag_path.clone(),
         secondary_path: None,
         pana_dvd_source_path: req.pana_dvd_path.clone(),
         include_secondary_from_kit: false,
-        cleanroom_only: req.cleanroom_only,
+        cleanroom_only: req.cleanroom_only && req.pana_dvd_path.is_none(),
     };
     let resolved = resolve_recovery_media_payloads(&spec, "PANA_DVD.FRM")?;
     let mut iso_files: Vec<Iso9660FileInput> = resolved
@@ -88,11 +129,11 @@ fn synthesize_and_verify_dvd_iso(
             bytes: f.bytes,
         })
         .collect();
-    if let Some(ref dvd_p) = req.pana_dvd_path
-        && req.cleanroom_only
+    if let Some(dvd_bytes) = validated_pana_dvd
+        && !iso_files
+            .iter()
+            .any(|f| f.name_8_3.eq_ignore_ascii_case("PANA_DVD.FRM"))
     {
-        let dvd_bytes =
-            fs::read(dvd_p).with_context(|| format!("Reading PANA_DVD.FRM {}", dvd_p.display()))?;
         iso_files.push(Iso9660FileInput {
             name_8_3: "PANA_DVD.FRM".to_string(),
             bytes: dvd_bytes,
@@ -118,12 +159,8 @@ fn synthesize_and_verify_dvd_iso(
     if inspection.overall_status != "PASS" {
         bail!("Synthesized ISO 9660 Level 1 image failed structural readback audit");
     }
-    Ok((
-        synth,
-        inspection,
-        resolved.emu_gate,
-        resolved.cleanroom_only,
-    ))
+    let cleanroom_used = resolved.cleanroom_only && req.pana_dvd_path.is_none();
+    Ok((synth, inspection, resolved.emu_gate, cleanroom_used))
 }
 
 /// Generates a standalone, Mn103Vm-gated ISO 9660 Level 1 `.iso` file offline.
@@ -131,6 +168,7 @@ pub fn create_dvd_recovery_iso(
     req: &DvdCreatorRequest,
     output_iso_path: &Path,
 ) -> Result<DvdCreatorReport> {
+    validate_dvd_iso_cow_paths(req, output_iso_path)?;
     let mut noop = |_p: DvdCreatorProgress| {};
     let (synth, inspection, emu_gate, cleanroom_used) =
         synthesize_and_verify_dvd_iso(req, &mut noop)?;
@@ -179,9 +217,22 @@ pub fn create_dvd_recovery_disc_with_backend<
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .context("Missing burner_id for physical optical disc write")?;
+    burn_os::validate_burner_id(burner_id)?;
     let expected = expected_optical_confirm_token(burner_id);
     if req.confirm_token.as_deref().map(str::trim) != Some(expected.as_str()) {
         bail!("DVD SAFETY LOCKOUT: confirm_token must equal '{expected}'");
+    }
+    if !backend
+        .enumerate_burners()
+        .iter()
+        .any(|b| b.device_id == burner_id && b.safe_optical_target)
+    {
+        bail!(
+            "DVD SAFETY LOCKOUT: burner_id '{burner_id}' is not present in enumerated host optical burners"
+        );
+    }
+    if let Some(ref out_iso) = req.output_iso_path {
+        validate_dvd_iso_cow_paths(req, out_iso)?;
     }
 
     on_progress(DvdCreatorProgress {

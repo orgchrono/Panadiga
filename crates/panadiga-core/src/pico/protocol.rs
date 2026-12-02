@@ -104,7 +104,7 @@ pub fn parse_ident_line(input: &str) -> Option<PicoIdentFrame> {
         model: kv
             .get("model")
             .cloned()
-            .unwrap_or_else(|| "DMR-EH55".to_string()),
+            .unwrap_or_else(|| crate::constants::DEFAULT_MODEL_ID.to_string()),
         tier: kv.get("tier").cloned().unwrap_or_default(),
         caps: parse_u32_auto(kv.get("caps")),
         ssot: kv.get("ssot").cloned().unwrap_or_default(),

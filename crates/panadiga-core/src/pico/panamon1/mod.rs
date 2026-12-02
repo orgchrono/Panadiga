@@ -23,6 +23,7 @@ mod tests;
 pub use client::Panamon1Client;
 pub use mock::MockPanamon1Transport;
 pub use nor_guard::Panamon1NorUnlockGuard;
+pub use preflight::validate_boottrace_mode;
 pub use protocol::{
     BridgeExitSummary, PANAMON1_FULL_PROMPT, PANAMON1_POST_WRITE_JUMP_DELAY_MS,
     PANAMON1_READ_CHUNK_BYTES, PANAMON1_RETRY_PACING_US, Panamon1Transport,

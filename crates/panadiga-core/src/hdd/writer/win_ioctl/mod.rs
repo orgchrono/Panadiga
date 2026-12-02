@@ -48,6 +48,6 @@ pub(super) fn ensure_writable_sector_io(
 pub fn probe_disk_ioctl_metadata(device_path: &str) -> Result<(u64, u32)> {
     let handle = OwnedDiskHandle::open(device_path, false)?;
     let len = handle.disk_length_bytes()?;
-    let bus = handle.query_bus_type().unwrap_or(0);
+    let bus = handle.query_bus_type()?;
     Ok((len, bus))
 }

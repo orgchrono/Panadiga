@@ -98,8 +98,9 @@ pub use mn10300::{
 pub use mn10300_emu::{CfiStage, Mn103Fault, Mn103Vm};
 pub use nor_dumper::{
     DEFAULT_NOR_STUB_LOAD_ADDR, DIGADIAG_NOR_STUB_LOAD_ADDR, NOR_ALLOWED_WINDOWS, NOR_MAGIC_FOOTER,
-    NOR_MAGIC_HEADER, NorDumpResult, build_nor_dumper_artifact, build_readonly_nor_dumper_stub,
-    decode_nor_dump_stream, resolve_nor_stub_load_addr, validate_nor_dump_range,
+    NOR_MAGIC_HEADER, NorDumpResult, build_nor_dumper_artifact,
+    build_nor_dumper_artifact_for_profile, build_readonly_nor_dumper_stub, decode_nor_dump_stream,
+    resolve_nor_stub_load_addr, validate_nor_dump_range,
 };
 pub use prewrite_gate::{
     PreWriteCheckItem, PreWriteGateReport, PreWriteTarget, require_prewrite_gate,
