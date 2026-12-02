@@ -33,7 +33,8 @@
       "end_offset": "0x003F_FFFF",
       "policy": "gated_upper_nor",
       "tag": "BGO (SA26..SA70)",
-      "signature": null
+      "signature": null,
+      "bgo_max_pid": 3876
     },
     {
       "kind": "nor_fs",

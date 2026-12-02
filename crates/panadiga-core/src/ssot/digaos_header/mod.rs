@@ -86,9 +86,8 @@ pub(super) fn load_validated_builtin_digaos_config() -> DigaOsConfigSpec {
     cfg
 }
 
-/// Exports `generated/digaos_ssot.h` and `generated/digaos_ssot_tables.c` under `digaos_dir`.
-pub fn export_digaos_ssot_files(digaos_dir: &Path, root_for_cfg: Option<&Path>) -> Result<()> {
-    let (cfg, hash) = match root_for_cfg {
+fn resolve_digaos_config_and_hash(root_for_cfg: Option<&Path>) -> Result<(DigaOsConfigSpec, u32)> {
+    match root_for_cfg {
         Some(root) => {
             let p = root.join("profiles/digaos/default_digaos_config.json");
             if p.is_file() {
@@ -96,19 +95,24 @@ pub fn export_digaos_ssot_files(digaos_dir: &Path, root_for_cfg: Option<&Path>) 
                     .with_context(|| format!("Reading {}", p.display()))?;
                 let c: DigaOsConfigSpec = serde_json::from_str(&raw)?;
                 validate_digaos_config(&c)?;
-                (c, compute_digaos_contract_hash_for_raw(&raw))
+                Ok((c, compute_digaos_contract_hash_for_raw(&raw)))
             } else {
-                (
+                Ok((
                     load_validated_builtin_digaos_config(),
                     DIGAOS_SSOT_CONTRACT_HASH,
-                )
+                ))
             }
         }
-        None => (
+        None => Ok((
             load_validated_builtin_digaos_config(),
             DIGAOS_SSOT_CONTRACT_HASH,
-        ),
-    };
+        )),
+    }
+}
+
+/// Exports `generated/digaos_ssot.h` and `generated/digaos_ssot_tables.c` under `digaos_dir`.
+pub fn export_digaos_ssot_files(digaos_dir: &Path, root_for_cfg: Option<&Path>) -> Result<()> {
+    let (cfg, hash) = resolve_digaos_config_and_hash(root_for_cfg)?;
     write_if_changed_or_create(
         &digaos_dir.join("generated/digaos_ssot.h"),
         &generate_digaos_ssot_header_for(&cfg, hash),
@@ -120,7 +124,16 @@ pub fn export_digaos_ssot_files(digaos_dir: &Path, root_for_cfg: Option<&Path>) 
     Ok(())
 }
 
+/// Exports `apps/desktop/src/models/generated/digaos.ts` resolving `profiles/digaos/default_digaos_config.json` from `root_for_cfg` when provided.
+pub fn export_ts_digaos_module_for_root(
+    output_path: &Path,
+    root_for_cfg: Option<&Path>,
+) -> Result<()> {
+    let (cfg, hash) = resolve_digaos_config_and_hash(root_for_cfg)?;
+    write_if_changed_or_create(output_path, &generate_ts_digaos_module_for(&cfg, hash))
+}
+
 /// Exports `apps/desktop/src/models/generated/digaos.ts`.
 pub fn export_ts_digaos_module(output_path: &Path) -> Result<()> {
-    write_if_changed_or_create(output_path, &generate_ts_digaos_module())
+    export_ts_digaos_module_for_root(output_path, None)
 }

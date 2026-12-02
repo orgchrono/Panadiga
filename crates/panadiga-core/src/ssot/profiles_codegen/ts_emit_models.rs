@@ -275,6 +275,7 @@ export interface NorRegion {
   readonly policy: NorRegionPolicy;
   readonly tag?: string | null;
   readonly signature?: RegionSignature | null;
+  readonly bgo_max_pid?: number | null;
 }
 
 export interface NorLayoutProfile {

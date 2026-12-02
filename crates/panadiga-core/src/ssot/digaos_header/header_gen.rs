@@ -16,8 +16,8 @@ use crate::re::{
     NOR_AUTOBOOT_CAPSULE_MAGIC_OFFSET,
 };
 use crate::ssot::pico_header::{
-    P7501_AM34_LETHAL_REG_LEN_SSOT, P7501_AM34_LETHAL_REG2_ADDR_SSOT, compute_pico_ssot_hash,
-    resolve_eh55_verified_nor_context,
+    P7501_AM34_LETHAL_REG_LEN_SSOT, P7501_AM34_LETHAL_REG2_ADDR_SSOT,
+    P7501_AM34_LETHAL_REG2_LEN_SSOT, compute_pico_ssot_hash, resolve_eh55_verified_nor_context,
 };
 
 use super::header_sections::append_peripherals_storage_and_tables;
@@ -26,7 +26,6 @@ use super::{DIGAOS_SSOT_CONTRACT_HASH, DigaOsConfigSpec, load_validated_builtin_
 const DIGAOS_SC0_TX_BUSY_MASK: u16 = 0x00A0;
 const DIGAOS_SC0_RX_READY_MASK: u16 = 0x0010;
 const DIGAOS_SC0_SPIN_LIMIT: u32 = 0x0004_0000;
-const DIGAOS_SYSCON_DANGER_PAGE_BYTES: u32 = 0x1000;
 
 pub(super) fn push_def_u32(out: &mut String, name: &str, val: u32, hex: bool) {
     if hex {
@@ -69,13 +68,18 @@ pub fn generate_digaos_ssot_header_for(cfg: &DigaOsConfigSpec, contract_hash: u3
     );
     let _ = writeln!(
         out,
-        "#define {:<38} 0x{pico_ssot_hash:08X}UL",
+        "#define {:<38} 0x{contract_hash:08X}UL",
         "DIGAOS_SSOT_CONTRACT_HASH_U32"
     );
     let _ = writeln!(
         out,
-        "#define {:<38} \"{contract_hash:08X}\"\n",
+        "#define {:<38} \"{contract_hash:08X}\"",
         "DIGAOS_SSOT_CONTRACT_HASH_STR"
+    );
+    let _ = writeln!(
+        out,
+        "#define {:<38} 0x{pico_ssot_hash:08X}UL\n",
+        "DIGAOS_PICO_SSOT_CONTRACT_HASH_U32"
     );
 
     push_def_u32(
@@ -99,7 +103,7 @@ pub fn generate_digaos_ssot_header_for(cfg: &DigaOsConfigSpec, contract_hash: u3
     push_def_u32(
         &mut out,
         "DIGAOS_SSOT_SYSCON_DANGER_END",
-        P7501_AM34_LETHAL_REG2_ADDR_SSOT + DIGAOS_SYSCON_DANGER_PAGE_BYTES,
+        P7501_AM34_LETHAL_REG2_ADDR_SSOT + P7501_AM34_LETHAL_REG2_LEN_SSOT,
         true,
     );
 

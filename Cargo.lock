@@ -2651,7 +2651,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "flate2",
- "panadiga-crypto",
+ "panadiga-constants",
  "serde",
  "serde_json",
 ]

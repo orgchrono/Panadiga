@@ -45,9 +45,9 @@ pub fn parse_hex_bytes(raw: &str) -> Result<Vec<u8>, String> {
         .chars()
         .filter(|c| !c.is_ascii_whitespace() && *c != '_')
         .collect();
-    if cleaned.is_empty() || !cleaned.len().is_multiple_of(2) {
+    if !cleaned.is_ascii() || cleaned.is_empty() || !cleaned.len().is_multiple_of(2) {
         return Err(format!(
-            "Hex byte string '{raw}' must have an even non-empty nibble count"
+            "Hex byte string '{raw}' must contain even non-empty ASCII hex nibbles"
         ));
     }
     (0..cleaned.len())

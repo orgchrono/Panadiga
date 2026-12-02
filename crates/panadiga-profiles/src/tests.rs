@@ -263,6 +263,7 @@ fn sample_bundle() -> ProfilesBundle {
                     policy: NorRegionPolicy::ReadOnlyPermanent,
                     tag: Some("IPL".to_string()),
                     signature: None,
+                    bgo_max_pid: None,
                 },
                 NorRegion {
                     kind: NorRegionKind::Bgo,
@@ -271,6 +272,7 @@ fn sample_bundle() -> ProfilesBundle {
                     policy: NorRegionPolicy::GatedUpperNor,
                     tag: Some("BGO".to_string()),
                     signature: None,
+                    bgo_max_pid: Some(3876),
                 },
                 NorRegion {
                     kind: NorRegionKind::Eemul,
@@ -282,6 +284,7 @@ fn sample_bundle() -> ProfilesBundle {
                         marker_byte_offset: 5,
                         marker_value: 0xF1,
                     }),
+                    bgo_max_pid: None,
                 },
             ],
             evidence: ev(EvidenceTier::BenchVerified, "bench"),
@@ -470,11 +473,38 @@ fn capability_gate_enforces_tiers_wp_otp_and_lab_override() {
         )
         .is_err()
     );
+    // Missing JEDEC IDs must fail closed for live NOR writes even if wp_pin_deasserted=true
     assert!(
         CapabilityGate::authorize(
             &wp_eh55,
             Capability::NvramWriteLive,
             &RuntimeFingerprint {
+                wp_pin_deasserted: Some(true),
+                ..Default::default()
+            },
+            None
+        )
+        .is_err()
+    );
+    assert!(
+        CapabilityGate::authorize(
+            &wp_eh55,
+            Capability::UpperNorWriteLive,
+            &RuntimeFingerprint {
+                wp_pin_deasserted: Some(true),
+                ..Default::default()
+            },
+            None
+        )
+        .is_err()
+    );
+    assert!(
+        CapabilityGate::authorize(
+            &wp_eh55,
+            Capability::NvramWriteLive,
+            &RuntimeFingerprint {
+                jedec_mfg_id: Some(0x0001),
+                jedec_device_cycles: vec![0x227E, 0x2202, 0x2201],
                 wp_pin_deasserted: Some(true),
                 ..Default::default()
             },
@@ -695,7 +725,7 @@ fn region_interpolation_derives_tv_standard_hw_code_and_electrical_specs() {
     let active_lb = eh55_lb.active_region.expect("active LB region");
     assert_eq!(active_lb.dvd_region_code, 4);
     assert_eq!(active_lb.oem_marker, "M");
-    assert_eq!(active_lb.aiof_vmodesel_hex, "0x0002");
+    assert_eq!(active_lb.aiof_vmodesel_hex, "0x8021");
 
     let eh55_ec = resolve_model_in_bundle(&b, "DMR-EH55EC").unwrap();
     assert_eq!(eh55_ec.manifest.tv_standard.as_deref(), Some("PAL"));
@@ -1306,4 +1336,127 @@ fn addr_span_prevents_u32_wraparound_and_validates_map_schemas() {
     ] {
         assert!(names.contains(expected), "missing schema {expected}");
     }
+}
+
+#[test]
+fn authorize_runtime_enforces_dump_size_and_frm_sha256_while_preserving_summarize() {
+    let mut b = sample_bundle();
+    let expected_sha = "ab".repeat(32);
+    for train in b.firmware_trains.values_mut() {
+        if let Some(frm) = train.frm.as_mut() {
+            frm.official_frm_sha256 = Some(expected_sha.clone());
+        }
+    }
+    let eh55 = resolve_model_in_bundle(&b, "DMR-EH55").unwrap();
+
+    // Summary still computes static discovery capabilities with empty runtime fingerprint.
+    let summary = CapabilityGate::summarize(&eh55);
+    assert!(summary.nvram_sanitize_offline_cow);
+    assert!(summary.official_frm_pass_through);
+
+    // OfficialFrmPassThrough requires runtime frm_sha256 when train declares official_frm_sha256.
+    let err_frm = CapabilityGate::authorize_runtime(
+        &eh55,
+        Capability::OfficialFrmPassThrough,
+        &RuntimeFingerprint::default(),
+        None,
+    )
+    .unwrap_err();
+    assert!(!err_frm.lab_override_eligible);
+    assert!(
+        CapabilityGate::authorize_runtime(
+            &eh55,
+            Capability::OfficialFrmPassThrough,
+            &RuntimeFingerprint {
+                frm_sha256: Some(expected_sha),
+                ..Default::default()
+            },
+            None,
+        )
+        .is_ok()
+    );
+
+    // Offline CoW and live write capabilities require dump_size_bytes at runtime.
+    let err_cow = CapabilityGate::authorize_runtime(
+        &eh55,
+        Capability::NvramSanitizeOfflineCow,
+        &RuntimeFingerprint::default(),
+        None,
+    )
+    .unwrap_err();
+    assert!(err_cow.lab_override_eligible);
+    assert!(
+        CapabilityGate::authorize_runtime(
+            &eh55,
+            Capability::UpperNorPatchOfflineCow,
+            &RuntimeFingerprint::default(),
+            None,
+        )
+        .unwrap_err()
+        .lab_override_eligible
+    );
+    assert!(
+        CapabilityGate::authorize_runtime(
+            &eh55,
+            Capability::NvramSanitizeOfflineCow,
+            &RuntimeFingerprint {
+                dump_size_bytes: Some(0x0080_0000),
+                has_eemul_f1_marker: true,
+                ..Default::default()
+            },
+            None,
+        )
+        .is_ok()
+    );
+    assert!(
+        CapabilityGate::authorize_runtime(
+            &eh55,
+            Capability::UpperNorPatchOfflineCow,
+            &RuntimeFingerprint {
+                dump_size_bytes: Some(0x0080_0000),
+                ..Default::default()
+            },
+            None,
+        )
+        .is_ok()
+    );
+
+    let live_no_sz = RuntimeFingerprint {
+        jedec_mfg_id: Some(0x0001),
+        jedec_device_cycles: vec![0x227E, 0x2202, 0x2201],
+        wp_pin_deasserted: Some(true),
+        ..Default::default()
+    };
+    let err_live =
+        CapabilityGate::authorize_runtime(&eh55, Capability::NvramWriteLive, &live_no_sz, None)
+            .unwrap_err();
+    assert!(!err_live.lab_override_eligible);
+    assert!(
+        CapabilityGate::authorize_runtime(&eh55, Capability::UpperNorWriteLive, &live_no_sz, None,)
+            .is_err()
+    );
+    assert!(
+        CapabilityGate::authorize_runtime(
+            &eh55,
+            Capability::NvramWriteLive,
+            &RuntimeFingerprint {
+                dump_size_bytes: Some(0x0080_0000),
+                ..live_no_sz.clone()
+            },
+            None,
+        )
+        .is_ok()
+    );
+    assert!(
+        CapabilityGate::authorize_runtime(
+            &eh55,
+            Capability::UpperNorWriteLive,
+            &RuntimeFingerprint {
+                dump_size_bytes: Some(0x0080_0000),
+                ..live_no_sz
+            },
+            None,
+        )
+        .is_ok()
+    );
 }

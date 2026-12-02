@@ -149,11 +149,59 @@ impl CapabilityGate {
         }
     }
 
+    /// Runtime-hardened capability gate rejecting missing live `.FRM` / flash dump sizes
+    /// while preserving `CapabilityGate::authorize` + `summarize` with empty fingerprints.
+    pub fn authorize_runtime(
+        resolved: &ResolvedModelProfile,
+        cap: Capability,
+        fp: &RuntimeFingerprint,
+        lab_override: Option<&LabOverride>,
+    ) -> Result<Authorization, Denial> {
+        if cap == Capability::OfficialFrmPassThrough
+            && resolved
+                .firmware_train
+                .as_ref()
+                .and_then(|t| t.frm.as_ref())
+                .and_then(|f| f.official_frm_sha256.as_ref())
+                .is_some()
+            && fp.frm_sha256.is_none()
+        {
+            return Err(deny(
+                resolved,
+                cap,
+                "Runtime `.FRM` SHA-256 fingerprint required for OfficialFrmPassThrough authorization",
+                false,
+            ));
+        }
+        if matches!(
+            cap,
+            Capability::NvramWriteLive
+                | Capability::UpperNorWriteLive
+                | Capability::NvramSanitizeOfflineCow
+                | Capability::UpperNorPatchOfflineCow
+        ) && fp.dump_size_bytes.is_none()
+        {
+            return Err(deny(
+                resolved,
+                cap,
+                "Runtime flash/dump byte size required before write/CoW capability authorization",
+                matches!(
+                    cap,
+                    Capability::NvramSanitizeOfflineCow | Capability::UpperNorPatchOfflineCow
+                ),
+            ));
+        }
+        Self::authorize(resolved, cap, fp, lab_override)
+    }
+
     /// Computes static UI/API capability matrix for a resolved profile.
     #[must_use]
     pub fn summarize(resolved: &ResolvedModelProfile) -> CapabilitySummary {
         let empty_fp = RuntimeFingerprint::default();
+        let jedec = resolved.flash_chip.as_ref().and_then(|c| c.jedec.as_ref());
         let wp_blocked_fp = RuntimeFingerprint {
+            jedec_mfg_id: jedec.map(|j| j.mfg),
+            jedec_device_cycles: jedec.map(|j| j.device_cycles.clone()).unwrap_or_default(),
             wp_pin_deasserted: Some(false),
             ..Default::default()
         };

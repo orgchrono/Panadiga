@@ -4,6 +4,8 @@
 
 pub(super) const PY_PROFILES_TYPES_BODY: &str = r#"from __future__ import annotations
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Final, Literal, TypedDict
 
 EvidenceTier = Literal[

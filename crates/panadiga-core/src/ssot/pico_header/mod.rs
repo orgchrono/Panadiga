@@ -1,5 +1,6 @@
 //! Deterministic C11 SSOT header & `.rodata` table generator for `PicoFW` (`generated/picofw_ssot.h`).
 
+mod header_defs;
 mod header_gen;
 mod header_sections;
 mod spec_tables;

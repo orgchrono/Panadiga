@@ -92,6 +92,15 @@
       "additionalProperties": false,
       "description": "Contiguous sector-aligned region inside a [`NorLayoutProfile`].",
       "properties": {
+        "bgo_max_pid": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "end_offset": {
           "type": "string"
         },

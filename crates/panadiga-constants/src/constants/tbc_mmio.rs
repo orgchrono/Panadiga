@@ -82,10 +82,14 @@ pub const AVDD_CGMS0_OFF: u32 = 0x03C4;
 pub const AVDD_MVMODEA_OFF: u32 = 0x03CC;
 /// `AVDD` Analog copy-protection mode B offset (`+0x03FC`).
 pub const AVDD_MVMODEB_OFF: u32 = 0x03FC;
-/// `AVDD` Video DAC output control 1 offset (`+0x0404`).
-pub const AVDD_DACOUT1_OFF: u32 = 0x0404;
-/// `AVDD` Video output mode register 0 offset (`+0x0484`).
-pub const AVDD_VOUTMODE0_OFF: u32 = 0x0484;
+/// `AVDD` Interrupt Mask register 0 offset (`+0x0402`, verified in `AVDD` core — never DAC control).
+pub const AVDD_INTMASK0_OFF: u32 = 0x0402;
+/// `AVDD` Interrupt Mask register 1 offset (`+0x0404`, verified in `AVDD` core — never DAC control).
+pub const AVDD_INTMASK1_OFF: u32 = 0x0404;
+/// `AVDD` Video DAC output control 1 offset (`+0x0558`, verified `MV3BASE` + `DACOUT1`).
+pub const AVDD_DACOUT1_OFF: u32 = 0x0558;
+/// `AVDD` Video output mode register 0 offset (`+0x0598`, verified `MV3BASE` + `VOUTMODE0`).
+pub const AVDD_VOUTMODE0_OFF: u32 = 0x0598;
 /// `AVDD` BT.656 input configuration offset (`+0x050C`).
 pub const AVDD_REC656IN_OFF: u32 = 0x050C;
 /// `AVDD` NTSC/PAL encoder control 0 offset (`+0x0624`).
@@ -114,8 +118,8 @@ pub const AM34_IC7501_TBUS_BASE: u32 = 0xDC01_0000;
 pub const AM34_IC7501_TBUS_TX_OFF: u32 = 0x10;
 /// `IC7501` TBUS RX 16-byte mailbox base offset (`+0x20`, `0xDC01_0020`).
 pub const AM34_IC7501_TBUS_RX_OFF: u32 = 0x20;
-/// `IC7501` TBUS frame checksum byte offset (`+0x10`, 15-byte packet).
-pub const AM34_IC7501_TBUS_CHECKSUM_OFF: u32 = 0x10;
+/// `IC7501` TBUS frame checksum byte offset (`+0x0F`, byte `[15]` of 16-byte packet).
+pub const AM34_IC7501_TBUS_CHECKSUM_OFF: u32 = 0x0F;
 /// `IC7501` TBUS RX/TX acknowledge strobe bit on `0xDC01_0000` (`bit 4 = 0x10`).
 pub const IC7501_TBUS_ACK_STROBE_BIT: u8 = 0x10;
 /// `IC7501` TBUS checksum bias subtracted from sum (`sum - 0x5B`).

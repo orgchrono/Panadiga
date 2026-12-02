@@ -101,27 +101,38 @@ pub(super) fn verify_jedec_and_wp(
             false,
         ));
     };
-    if let Some(mfg) = fp.jedec_mfg_id
-        && mfg != jedec.mfg
-    {
+    if fp.jedec_mfg_id != Some(jedec.mfg) {
         return Err(deny(
             resolved,
             cap,
-            format!(
-                "Live JEDEC mfg 0x{mfg:02X} mismatches profile expected 0x{:02X}",
-                jedec.mfg
-            ),
+            match fp.jedec_mfg_id {
+                Some(mfg) => format!(
+                    "Live JEDEC mfg 0x{mfg:02X} mismatches profile expected 0x{:02X}",
+                    jedec.mfg
+                ),
+                None => format!(
+                    "Live JEDEC manufacturer ID probe required (expected 0x{:02X} for '{}')",
+                    jedec.mfg, chip.part_number
+                ),
+            },
             false,
         ));
     }
-    if !fp.jedec_device_cycles.is_empty() && fp.jedec_device_cycles != jedec.device_cycles {
+    if fp.jedec_device_cycles != jedec.device_cycles {
         return Err(deny(
             resolved,
             cap,
-            format!(
-                "Live JEDEC device ID {:04X?} mismatches profile {:04X?}",
-                fp.jedec_device_cycles, jedec.device_cycles
-            ),
+            if fp.jedec_device_cycles.is_empty() {
+                format!(
+                    "Live JEDEC device ID probe cycles required (expected {:04X?} for '{}')",
+                    jedec.device_cycles, chip.part_number
+                )
+            } else {
+                format!(
+                    "Live JEDEC device ID {:04X?} mismatches profile {:04X?}",
+                    fp.jedec_device_cycles, jedec.device_cycles
+                )
+            },
             false,
         ));
     }

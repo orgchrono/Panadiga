@@ -14,11 +14,22 @@ Cargo.lock.orig
 *.snap.new
 
 # ------------------------------------------------------------------------------
-# 2. Desktop Application (Tauri v2 + Vite + React + TypeScript)
+# 2. Desktop & Android Application (Tauri v2 + Vite + React + TypeScript)
 # ------------------------------------------------------------------------------
 **/node_modules/
 **/dist/
 **/dist-android/
+/dist/
+/dist-release/
+release-apk/
+*.apk
+*.aab
+apps/desktop/src-tauri/gen/android/.gradle/
+apps/desktop/src-tauri/gen/android/build/
+apps/desktop/src-tauri/gen/android/app/build/
+apps/desktop/src-tauri/gen/android/local.properties
+apps/desktop/src-tauri/gen/android/app/src/main/jniLibs/
+apps/desktop/src-tauri/gen/android/app/src/main/assets/
 .vite/
 *.tsbuildinfo
 *.timestamp-*.mjs
@@ -47,7 +58,8 @@ AUDIT_DOSSIER_*.md
 # ------------------------------------------------------------------------------
 pico-sdk/
 firmware/picofw/build*/
-firmware/picofw/*.uf2
+*.uf2
+!crates/panadiga-core/src/pico/firmware_bins/picofw_unified.uf2
 firmware/picofw/*.elf
 firmware/picofw/*.bin
 firmware/picofw/*.hex
@@ -89,6 +101,9 @@ apps/desktop/src-tauri/gen/android/keystore/
 *.jks
 *.p12
 *.pfx
+*.jsonl.lock
+*.orig
+*.rej
 tools/HxD/app/
 
 # ------------------------------------------------------------------------------
@@ -100,10 +115,6 @@ firmware_and_images/**/*.7z
 firmware_and_images/**/*.FRM
 firmware_and_images/**/*.frm
 firmware_and_images/**/*.jp2
-firmware_and_images/*.bin
-firmware_and_images/*.zip
-firmware_and_images/*.FRM
-firmware_and_images/*.frm
 firmware_and_images/extracted_partitions/
 firmware_and_images/sd_unbrick_kit_*/
 keys.local.ukf
@@ -121,13 +132,13 @@ keys.local.ukf
 !firmware_and_images/eh55_nor_8mb_ic5001_repaired.bin
 !firmware_and_images/**/README.md
 !firmware_and_images/*.bin.gz
+manuals_and_schematics/dmr-eh55/dmr_eh55jpn.pdf
 
-# Runtime & Bench Backups
+# Runtime, Bench Backups & Recovery Scratch Outputs
 /backups/
 /logs/
 /sessions/
-/logs/
-/sessions/
+/unbrick_out/
 firmware_and_images/dmr-eh55/
 
 # ------------------------------------------------------------------------------

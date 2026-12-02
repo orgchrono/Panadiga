@@ -101,7 +101,7 @@ pub const PICOFW_RES_CODES: &[(&str, &str)] = &[
 
 /// Legacy `@P7501_*` tag constant preserved strictly for backward-compatible log replay & parser fallback.
 pub const LEGACY_P7501_WIRE_TAG_RES: &str = "@P7501_RES";
-/// Transitional alias for legacy code sites pending Wave 3/4 migration.
+/// Legacy `@P7501_*` compatibility alias preserved strictly for replay parsers.
 pub const P7501_WIRE_TAG_RES: &str = LEGACY_P7501_WIRE_TAG_RES;
 pub const P7501_WIRE_TAGS: &[(&str, &str)] = PICOFW_WIRE_TAGS;
 pub const P7501_RES_CODES: &[(&str, &str)] = PICOFW_RES_CODES;

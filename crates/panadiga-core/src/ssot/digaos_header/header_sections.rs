@@ -125,6 +125,7 @@ pub(super) fn append_peripherals_storage_and_tables(out: &mut String, cfg: &Diga
         true,
     );
     push_def_u32(out, "DIGAOS_SSOT_AVDD_CLK_OFF", DIGAOS_AVDD_CLK_OFF, true);
+    let _ = writeln!(out, "#define DIGAOS_SSOT_AVDD_CLK_READ_ONLY 1U");
     push_def_u16(out, "DIGAOS_SSOT_AVDD_CLK_480I", DIGAOS_AVDD_CLK_480I);
     push_def_u32(
         out,

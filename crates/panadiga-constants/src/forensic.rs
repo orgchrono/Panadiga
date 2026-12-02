@@ -17,6 +17,7 @@ const PARALLEL_HASH_THRESHOLD_BYTES: usize = 64 * 1024;
 const ENTROPY_PARALLEL_CHUNK_BYTES: usize = 256 * 1024;
 const MAX_BLOCK_DEVICE_INSPECT_BYTES: usize = 128 * 1024 * 1024;
 const BLOCK_READ_CHUNK_BYTES: usize = 64 * 1024;
+const MAX_FORENSIC_GZIP_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 
 /// Smart abstraction encapsulating a zero-copy `Mmap` image or in-memory/decompressed GZIP buffer.
 pub enum ImageBuffer {
@@ -242,11 +243,19 @@ pub fn open_image_buffer_resolved(resolved: &Path) -> Result<ImageBuffer> {
     let mut magic = [0u8; 2];
     if file.read_exact(&mut magic).is_ok() && magic == [0x1f, 0x8b] {
         file.seek(SeekFrom::Start(0))?;
-        let mut decoder = flate2::read::GzDecoder::new(file);
+        let decoder = flate2::read::GzDecoder::new(file);
         let mut buffer = Vec::new();
         decoder
+            .take((MAX_FORENSIC_GZIP_IMAGE_BYTES + 1) as u64)
             .read_to_end(&mut buffer)
             .with_context(|| format!("Failed decompressing GZIP image: {}", resolved.display()))?;
+        if buffer.len() > MAX_FORENSIC_GZIP_IMAGE_BYTES {
+            bail!(
+                "GZIP forensic image exceeds maximum allowed size ({} B): {}",
+                MAX_FORENSIC_GZIP_IMAGE_BYTES,
+                resolved.display()
+            );
+        }
         return Ok(ImageBuffer::Ram(buffer));
     }
 

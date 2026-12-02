@@ -53,16 +53,18 @@ pub fn generate_python_profiles_types() -> String {
     }
     let _ = writeln!(
         out,
-        ")\n\nSSOT_CONTRACT_HASH_STR: Final[str] = \"{ssot_hash:08X}\"\n\nPICOFW_WIRE_TAGS: Final[dict[str, str]] = {{"
+        ")\n\nSSOT_CONTRACT_HASH_STR: Final[str] = \"{ssot_hash:08X}\"\n\nPICOFW_WIRE_TAGS: Final[Mapping[str, str]] = MappingProxyType(\n    {{"
     );
     for &(sym, tag) in crate::constants::events::PICOFW_WIRE_TAGS {
-        let _ = writeln!(out, "    \"{sym}\": \"{tag}\",");
+        let _ = writeln!(out, "        \"{sym}\": \"{tag}\",");
     }
-    out.push_str("}\n\nPICOFW_RES_CODES: Final[dict[str, str]] = {\n");
+    out.push_str(
+        "    }\n)\n\nPICOFW_RES_CODES: Final[Mapping[str, str]] = MappingProxyType(\n    {\n",
+    );
     for &(sym, code) in crate::constants::events::PICOFW_RES_CODES {
-        let _ = writeln!(out, "    \"{sym}\": \"{code}\",");
+        let _ = writeln!(out, "        \"{sym}\": \"{code}\",");
     }
-    out.push_str("}\n");
+    out.push_str("    }\n)\n");
     out
 }
 

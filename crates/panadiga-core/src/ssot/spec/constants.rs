@@ -168,3 +168,80 @@ pub(super) fn resolve_catalog_tokens(raw: &str, tokens: &[(&str, String)]) -> St
     }
     resolved
 }
+
+// ============================================================================
+// 5. Canonical Wire Frame Tags & DigaOS Shell Commands (Shared with MCP / Docs)
+// ============================================================================
+
+/// Canonical `PicoFW` structured telemetry frame tags (SSOT `PICOFW_WIRE_TAGS` + legacy `@P7501_*` aliases).
+pub const PICO_WIRE_FRAMES_SSOT: &[&str] = &[
+    crate::constants::events::PICOFW_WIRE_TAG_IDENT,
+    crate::constants::events::PICOFW_WIRE_TAG_PROG,
+    crate::constants::events::PICOFW_WIRE_TAG_EVT,
+    crate::constants::events::PICOFW_WIRE_TAG_RES,
+    crate::constants::events::PICOFW_WIRE_TAG_FRAME,
+    crate::constants::events::PICOFW_WIRE_TAG_SURG,
+    crate::constants::events::PICOFW_WIRE_TAG_BOOT_CLASS,
+    crate::constants::events::PICOFW_WIRE_TAG_DIAG_DEEP,
+    crate::constants::events::PICOFW_WIRE_TAG_TBUS_AUDIT,
+    crate::constants::events::PICOFW_WIRE_TAG_HOTPLUG,
+    crate::constants::events::PICOFW_WIRE_TAG_LIVE_MAP,
+    crate::constants::events::PICOFW_WIRE_TAG_GPS_ENV,
+    crate::constants::events::PICOFW_WIRE_TAG_ROUTE,
+    crate::constants::events::PICOFW_WIRE_TAG_XRAY,
+    crate::constants::events::PICOFW_WIRE_TAG_CHUNK,
+    crate::constants::events::PICOFW_WIRE_TAG_BGO_SEC,
+    "@PROG",
+    "@EVT",
+    "@P7501_IDENT",
+    "@P7501_RES",
+    "@P7501_BOOT_CLASS",
+    "@P7501_TBUS_AUDIT",
+];
+
+/// Canonical `DigaOS` bare-metal shell command catalog synchronized with `firmware/digaos/kernel/digaos_main.c`.
+pub const DIGAOS_SHELL_COMMANDS_SSOT: &[&str] = &[
+    "help",
+    "root",
+    "tui",
+    "vhs",
+    "status",
+    "bootmap",
+    "fpc",
+    "ntsc",
+    "palm",
+    "pal",
+    "secam",
+    "tbc on",
+    "tbc off",
+    "video br",
+    "video ec",
+    "video gpio",
+    "video probe",
+    "video status",
+    "dac on",
+    "dac off",
+    "colorbar on",
+    "colorbar off",
+    "provision",
+    "sd",
+    "bgo",
+    "ssot",
+    "menus",
+    "themes",
+    "power",
+    "targets",
+    "models <series>",
+    "models",
+    "profile <model>",
+    "board",
+    "adapt <model>",
+    "adapt",
+    "wdt",
+    "sata",
+    "odd",
+    "peek <addr>",
+    "poke16 <addr> <u16>",
+    "poke32 <addr> <u32>",
+    "vfd <7ch>",
+];

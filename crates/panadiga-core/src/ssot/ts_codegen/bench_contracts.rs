@@ -43,7 +43,9 @@ pub(super) fn append_bench_stream_contracts(out: &mut String) {
          \x20 | 'nor_write'\n\
          \x20 | 'sd_kit_build'\n\
          \x20 | 'boottrace'\n\
-         \x20 | 'ram_probe';\n\n\
+         \x20 | 'ram_probe'\n\
+         \x20 | 'vault_ingest'\n\
+         \x20 | 'profile_promote';\n\n\
          export interface OperationNonceChallenge {\n\
          \x20 readonly nonce_id: string;\n\
          \x20 readonly op_kind: BenchOpKind;\n\

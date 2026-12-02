@@ -10,6 +10,7 @@ mod hardware;
 mod tests;
 
 pub use commands::is_known_pico_command_id as check_known_pico_command_id;
+pub use constants::{DIGAOS_SHELL_COMMANDS_SSOT, PICO_WIRE_FRAMES_SSOT};
 pub use dto::{
     BreakInModeSpecDto, FlashGeometrySpecDto, HardwareSsotSpecDto, HardwareThresholdsDto,
     MemoryRegionDto, P7501PinMappingDto, PicoCommandArgOptionDto, PicoCommandSpecDto,

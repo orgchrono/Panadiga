@@ -726,7 +726,9 @@
     { "name": "FLASH_NOR_UPPER_APP", "start": "0x80040000", "end": "0x807EFFFF", "size_kb": 7872, "perms": "r-x" },
     { "name": "NVRAM_U99", "start": "0x807F0000", "end": "0x807FFFFF", "size_kb": 64, "perms": "rw-" },
     { "name": "DAVIS_IDE_MMIO", "start": "0x89000400", "end": "0x89000FFF", "size_kb": 3, "perms": "rw-" },
-    { "name": "SYSTEM_MMIO", "start": "0xC0000000", "end": "0xC0003FFF", "size_kb": 16, "perms": "rw-" },
+    { "name": "SYSTEM_MMIO_LO", "start": "0xC0000000", "end": "0xC000100B", "size_kb": 4, "perms": "rw-" },
+    { "name": "LETHAL_MMIO_FORBIDDEN", "start": "0xC000100C", "end": "0xC000100F", "size_kb": 1, "perms": "---" },
+    { "name": "SYSTEM_MMIO_HI", "start": "0xC0001010", "end": "0xC0003FFF", "size_kb": 12, "perms": "rw-" },
     { "name": "AM34_OCD_MMIO", "start": "0xC0004000", "end": "0xC00040FF", "size_kb": 1, "perms": "rw-" },
     { "name": "SC0_UART0_MMIO", "start": "0xD4002000", "end": "0xD400201F", "size_kb": 1, "perms": "rw-" }
   ]

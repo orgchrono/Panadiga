@@ -32,6 +32,15 @@ fn generated_digaos_ssot_matches_checked_in_c_and_ts_artifacts() {
     assert!(expected_h.contains("NOT LEGALLY CLEAN-ROOM"));
     assert!(expected_h.contains("DIGAOS_PROMPT \"DIGAOS>\""));
     assert!(expected_h.contains(&format!("0x{DIGAOS_SSOT_CONTRACT_HASH:08X}UL")));
+    assert!(expected_h.contains(&format!(
+        "#define {:<38} 0x{DIGAOS_SSOT_CONTRACT_HASH:08X}UL",
+        "DIGAOS_SSOT_CONTRACT_HASH_U32"
+    )));
+    assert!(expected_h.contains(&format!(
+        "#define {:<38} 0x{:08X}UL",
+        "DIGAOS_PICO_SSOT_CONTRACT_HASH_U32",
+        crate::ssot::pico_header::compute_pico_ssot_hash()
+    )));
     assert!(expected_h.contains("DIGAOS_SSOT_MODEL_COUNT"));
     assert!(expected_h.contains("k_digaos_ssot_models[DIGAOS_SSOT_MODEL_COUNT]"));
     assert!(expected_ts.contains(&format!("0x{DIGAOS_SSOT_CONTRACT_HASH:08X}")));

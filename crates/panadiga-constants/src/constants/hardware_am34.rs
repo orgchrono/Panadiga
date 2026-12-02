@@ -71,9 +71,9 @@ pub const AM34_BOOT_BIN_SIZE: u32 = 0x0004_0000;
 
 /// Spansion NOR Flash Uncached Hardware Aperture (CS1, 0x8400_0000..0x8480_0000).
 pub const AM34_FLASH_UNCACHED_BASE: u32 = 0x8400_0000;
-/// `PROG061` / `Loader ver0.63` BGO Partition Base inside Uncached Aperture (`0x8420_0000..0x843F_FFFF`, 32x64 KiB; `nfrom_format` / DMR-EH58 `BOOT.BIN` target).
+/// `PROG061` / `Loader ver0.63` BGO Partition Base inside Uncached Aperture (`0x8420_0000..0x843E_FFFF`, 31x64 KiB, non-overlapping 4 MiB NVRAM at `0x843F_0000`).
 pub const AM34_FLASH_BGO_BASE: u32 = 0x8420_0000;
-pub const AM34_FLASH_BGO_SIZE: u32 = 0x0020_0000;
+pub const AM34_FLASH_BGO_SIZE: u32 = 0x001F_0000;
 /// Real DMR-EH55 (`Loader ver0.61 [06/03/06]`, `IC5001` 8 MiB) BGO geometry table VA (`0x0337A4` file offset).
 pub const AM34_EH55_BGO_TABLE_VA: u32 = 0x4403_37A4;
 /// Real DMR-EH55 (`IC5001`) `EXTRHEAD "DRV "` container start inside Uncached Aperture (`SA15..SA25`, payload `0x8408_0040`).
@@ -204,10 +204,24 @@ pub const AM34_SYSTEM_MEMORY_REGIONS: &[MemoryRegionDefinition] = &[
         perms: "rw-",
     },
     MemoryRegionDefinition {
-        name: "SYSTEM_MMIO",
+        name: "SYSTEM_MMIO_LO",
         start: 0xC000_0000,
+        end: 0xC000_100B,
+        size_kb: 4,
+        perms: "rw-",
+    },
+    MemoryRegionDefinition {
+        name: "LETHAL_MMIO_FORBIDDEN",
+        start: 0xC000_100C,
+        end: 0xC000_100F,
+        size_kb: 1,
+        perms: "---",
+    },
+    MemoryRegionDefinition {
+        name: "SYSTEM_MMIO_HI",
+        start: 0xC000_1010,
         end: 0xC000_3FFF,
-        size_kb: 16,
+        size_kb: 12,
         perms: "rw-",
     },
     MemoryRegionDefinition {

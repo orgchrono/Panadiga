@@ -243,11 +243,11 @@ pub fn generate_ts_ssot_module() -> String {
     );
 
     let eh55_lethal = reg
-        .resolve_model("DMR-EH55")
+        .resolve_model(crate::constants::DEFAULT_MODEL_ID)
         .ok()
         .and_then(|m| m.soc)
         .and_then(|s| s.lethal_mmio.first().copied())
-        .expect("DMR-EH55 SoC lethal_mmio required");
+        .unwrap_or(crate::constants::AM34_FORBIDDEN_LETHAL_REG);
 
     out.push_str(
         "export interface SsotAm34BusConstants {\n\
@@ -309,9 +309,13 @@ pub fn generate_ts_ssot_module() -> String {
         .and_then(|t| t.main_builds.iter().find(|b| b.build_id == "3410PQ"))
         .expect("DMR-EH55 MAIN3410PQ SSOT entry required for TS presets");
 
+    let _ = write!(
+        out,
+        "export const SSOT_DEFAULT_MODEL_ID: DigaModelId = '{}';\n\n",
+        crate::constants::DEFAULT_MODEL_ID
+    );
     out.push_str(
-        "export const SSOT_DEFAULT_MODEL_ID: DigaModelId = 'DMR-EH55';\n\n\
-         export interface SsotMainBypassSiteSpec {\n\
+        "export interface SsotMainBypassSiteSpec {\n\
          \x20 readonly id: 'fpc_status_ctrl' | 'odd_state_branch' | 'odd_init_status' | 'hdd_cmd' | 'fmu_devinfo';\n\
          \x20 readonly vaHex: string;\n\
          \x20 readonly offsetHex: string;\n\

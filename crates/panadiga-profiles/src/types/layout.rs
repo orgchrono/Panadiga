@@ -56,6 +56,8 @@ pub struct NorRegion {
     pub tag: Option<String>,
     #[serde(default)]
     pub signature: Option<RegionSignature>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bgo_max_pid: Option<u16>,
 }
 
 /// Explicit Flash NOR partitioning tying a [`crate::FirmwareTrainProfile`] to a [`crate::FlashChipProfile`].

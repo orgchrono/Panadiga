@@ -19,9 +19,9 @@ pub use catalog::{
 pub use digaos_header::{
     DEFAULT_DIGAOS_CONFIG_JSON, DIGAOS_SSOT_CONTRACT_HASH, DigaOsConfigSpec, DigaOsMmioRangeSpec,
     compute_digaos_contract_hash_for_raw, export_digaos_ssot_files, export_ts_digaos_module,
-    generate_digaos_ssot_header, generate_digaos_ssot_header_for, generate_digaos_ssot_tables,
-    generate_digaos_ssot_tables_for, generate_ts_digaos_module, generate_ts_digaos_module_for,
-    load_digaos_config_from_root, validate_digaos_config,
+    export_ts_digaos_module_for_root, generate_digaos_ssot_header, generate_digaos_ssot_header_for,
+    generate_digaos_ssot_tables, generate_digaos_ssot_tables_for, generate_ts_digaos_module,
+    generate_ts_digaos_module_for, load_digaos_config_from_root, validate_digaos_config,
 };
 pub use events::*;
 pub use fingerprint::{
@@ -45,7 +45,10 @@ pub fn export_all_ssot_projections(root: &std::path::Path) -> anyhow::Result<()>
     export_digaos_ssot_files(&root.join("firmware/digaos"), Some(root))?;
     export_ts_ssot_module(&root.join("apps/desktop/src/models/generated/ssot.ts"))?;
     export_ts_profiles_module(&root.join("apps/desktop/src/models/generated/profiles.ts"))?;
-    export_ts_digaos_module(&root.join("apps/desktop/src/models/generated/digaos.ts"))?;
+    export_ts_digaos_module_for_root(
+        &root.join("apps/desktop/src/models/generated/digaos.ts"),
+        Some(root),
+    )?;
     export_python_profiles_types(&root.join("scripts/profiles_types.py"))?;
     export_schemas_to_dir(&root.join("profiles/schema"))?;
     crate::ghidra::export_all_ghidra_scripts(&root.join("tools/ghidra"))?;
@@ -68,7 +71,7 @@ pub use registry::{
     sector_of_offset, sector_range_for_aligned_span, verify_schemas_match_dir,
 };
 pub use spec::{
-    BreakInModeSpecDto, FlashGeometrySpecDto, HardwareSsotSpecDto, HardwareThresholdsDto,
-    MemoryRegionDto, P7501PinMappingDto, PicoCommandArgOptionDto, PicoCommandSpecDto,
-    PicoUsbIdentityDto, build_hardware_ssot_spec,
+    BreakInModeSpecDto, DIGAOS_SHELL_COMMANDS_SSOT, FlashGeometrySpecDto, HardwareSsotSpecDto,
+    HardwareThresholdsDto, MemoryRegionDto, P7501PinMappingDto, PICO_WIRE_FRAMES_SSOT,
+    PicoCommandArgOptionDto, PicoCommandSpecDto, PicoUsbIdentityDto, build_hardware_ssot_spec,
 };

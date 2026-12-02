@@ -298,3 +298,58 @@ fn core_catalogs_and_decoupled_labels_stay_valid_and_synced() {
         );
     }
 }
+
+#[test]
+fn digaos_shell_and_wire_frames_ssot_match_firmware_sources() {
+    use crate::constants::events::PICOFW_WIRE_TAGS;
+    use crate::ssot::{DIGAOS_SHELL_COMMANDS_SSOT, PICO_WIRE_FRAMES_SSOT};
+
+    for &(_, tag) in PICOFW_WIRE_TAGS {
+        assert!(
+            PICO_WIRE_FRAMES_SSOT.contains(&tag),
+            "Missing PICOFW_WIRE_TAGS entry {tag} in PICO_WIRE_FRAMES_SSOT"
+        );
+    }
+
+    let digaos_main = repo_file("firmware/digaos/kernel/digaos_main.c");
+    let start = digaos_main
+        .find("k_shell_cmds[] = {")
+        .expect("k_shell_cmds[] in digaos_main.c");
+    let end = digaos_main[start..]
+        .find("};")
+        .map(|off| start + off)
+        .expect("closing }; in k_shell_cmds[]");
+    let table = &digaos_main[start..end];
+
+    let mut c_cmds: Vec<String> = Vec::new();
+    for line in table.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with('{') {
+            continue;
+        }
+        let first_q = trimmed.find('"').expect("cmd quote");
+        let after_first = &trimmed[first_q + 1..];
+        let second_q = after_first.find('"').expect("cmd end quote");
+        let cmd_name = &after_first[..second_q];
+        let rest_after_name = after_first[second_q + 1..].trim_start_matches([',', ' ']);
+        let full = if let Some(arg_inner) = rest_after_name.strip_prefix('"') {
+            let arg_end = arg_inner.find('"').expect("arg_hint end quote");
+            let arg_hint = &arg_inner[..arg_end];
+            if arg_hint.starts_with(cmd_name.trim()) {
+                arg_hint.to_string()
+            } else {
+                format!("{}{}", cmd_name, arg_hint)
+            }
+        } else {
+            cmd_name.trim().to_string()
+        };
+        c_cmds.push(full);
+    }
+
+    let ssot_cmds: Vec<String> = DIGAOS_SHELL_COMMANDS_SSOT
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    assert_eq!(ssot_cmds, c_cmds);
+    assert!(DIGAOS_SHELL_COMMANDS_SSOT.contains(&"secam"));
+}

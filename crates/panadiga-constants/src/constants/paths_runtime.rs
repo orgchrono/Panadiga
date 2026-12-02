@@ -1,5 +1,8 @@
 //! Default system paths, workspace root discovery, serial, and GDB network constants.
 
+/// Default target Panasonic DIGA model identifier for fallback selection and CLI defaults.
+pub const DEFAULT_MODEL_ID: &str = "DMR-EH55";
+
 /// Default relative path to the sample Panasonic HDD 100MB dump.
 pub const DEFAULT_HDD_IMAGE_PATH: &str =
     "firmware_and_images/panasonic DMR EH-55 Firmware hdd_100.bin";

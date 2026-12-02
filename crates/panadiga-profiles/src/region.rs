@@ -54,11 +54,11 @@ fn derive_line_system(tv_standard: &str) -> &'static str {
 
 fn derive_vmodesel_hex(tv_standard: &str) -> &'static str {
     if tv_standard == "PAL-M" {
-        "0x0002"
+        "0x8021"
     } else if tv_standard.starts_with("NTSC") {
-        "0x0000"
+        "0x8020"
     } else {
-        "0x0001"
+        "0x8027"
     }
 }
 
