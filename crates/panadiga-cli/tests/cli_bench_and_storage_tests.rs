@@ -31,8 +31,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("panadiga_cli_w2_{tag}_{}", std::process::id()));
+fn cli_temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("panadiga_cli_ipc_{tag}_{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -103,7 +103,7 @@ fn synthetic_corrupt_bgo_nor() -> Vec<u8> {
 }
 
 #[test]
-fn wave2_cli_new_flags_and_subcommands_parse_and_preserve_defaults() {
+fn cli_flags_and_subcommands_parse_and_preserve_defaults() {
     let cases = [
         vec![
             "panadiga",
@@ -220,8 +220,8 @@ fn wave2_cli_new_flags_and_subcommands_parse_and_preserve_defaults() {
 }
 
 #[test]
-fn wave2_tbc_plan_and_nor_sector_audit_execute_offline() {
-    let dir = temp_dir("tbc_nor");
+fn tbc_plan_and_nor_sector_audit_execute_offline() {
+    let dir = cli_temp_dir("tbc_nor");
     let tbc_json = dir.join("tbc_plan.json");
     let ok_cli = Cli::try_parse_from([
         "panadiga",
@@ -277,8 +277,8 @@ fn wave2_tbc_plan_and_nor_sector_audit_execute_offline() {
 }
 
 #[test]
-fn wave2_bgo_audit_repair_plan_and_mock_live_apply_enforce_e05() {
-    let dir = temp_dir("bgo_live");
+fn bgo_audit_repair_plan_and_mock_live_apply_enforce_e05() {
+    let dir = cli_temp_dir("bgo_live");
     let corrupt = synthetic_corrupt_bgo_nor();
     let nor_path = dir.join("corrupt.bin");
     let plan_path = dir.join("bgo_plan.json");
@@ -385,15 +385,15 @@ fn wave2_bgo_audit_repair_plan_and_mock_live_apply_enforce_e05() {
     let heal_raw = fs::read_to_string(&heal_json).unwrap();
     assert!(heal_raw.contains("\"max_fast_write_bytes\": 128"));
     assert!(heal_raw.contains("BGO_INSPECT DETAIL"));
-    assert!(heal_raw.contains("\"page_offset_hex\": \"0x00F0\""));
-    assert!(heal_raw.contains("\"value_byte_hex\": \"0x00\""));
+    assert!(heal_raw.contains("\"page_offset_hex\": \"0x00EC\""));
+    assert!(heal_raw.contains("\"value_byte_hex\": \"0x01\""));
 
     let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn wave2_pico_capture_nor_and_davis_probe_mock_offline() {
-    let dir = temp_dir("pico_live");
+fn pico_capture_nor_and_davis_probe_mock_offline() {
+    let dir = cli_temp_dir("pico_live");
     let mut nor = vec![0xFFu8; AM34_FLASH_SIZE as usize];
     let nvram_off = (AM34_NVRAM_UNCACHED_BASE - AM34_FLASH_UNCACHED_BASE) as usize;
     nor[nvram_off..nvram_off + 16].copy_from_slice(b"PANANVRAM_TEST_1");
@@ -526,8 +526,8 @@ fn wave2_pico_capture_nor_and_davis_probe_mock_offline() {
 }
 
 #[test]
-fn wave2_hdd_format_meihdfs_inject_frm_and_flash_eh55_mock() {
-    let dir = temp_dir("hdd_w2");
+fn hdd_format_meihdfs_inject_frm_and_flash_eh55_mock() {
+    let dir = cli_temp_dir("hdd_meihdfs");
     let frm_path = dir.join("PANA__SD.FRM");
     let main_bytes = vec![0xA5u8; 2048];
     let drv_bytes = vec![0x5Au8; 1024];

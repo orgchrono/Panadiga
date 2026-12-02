@@ -208,7 +208,7 @@ pub fn handle_traps_inspect(
                     };
                     emit_json_output(&fp, json.as_deref())
                 }
-                _ => unreachable!(),
+                other => bail!("Unknown traps inspect kind '{other}'"),
             }
         }
         other => bail!(

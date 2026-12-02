@@ -172,7 +172,7 @@ pub struct PrepareSdArgs {
 #[derive(Args, Debug)]
 pub struct RebuildFromDumpArgs {
     /// Target DIGA model ID or alias resolved via `panadiga-profiles` (e.g. DMR-EH55)
-    #[arg(long, default_value = "DMR-EH55", value_name = "MODEL")]
+    #[arg(long, default_value = panadiga_core::constants::DEFAULT_MODEL_ID, value_name = "MODEL")]
     pub model: String,
 
     /// Immutable physical NOR flash dump binary (`*.bin`) used to locate embedded EXTRHEAD/DRV modules

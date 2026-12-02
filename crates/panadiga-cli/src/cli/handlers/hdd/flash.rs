@@ -13,8 +13,8 @@ use panadiga_core::crypto::frm_pack::unpack_dvd_frm_to_modules;
 use panadiga_core::crypto::toc::parse_sd_frm_toc_with_layout;
 use panadiga_core::hdd::capacity_patch::specs::blocks_2kb_for_gb_bounded;
 use panadiga_core::hdd::writer::{
-    BlockFlashDevice, Eh55HddFlashReport, Eh55HddFlashRequest, WindowsPhysicalFlashDevice,
-    execute_eh55_hdd_flash, open_verified_block_device, verify_safety_lockout,
+    BlockFlashDevice, Eh55HddFlashReport, Eh55HddFlashRequest, execute_eh55_hdd_flash,
+    open_verified_block_device, preflight_and_open_writable_hdd, verify_safety_lockout,
     write_meihdfs_procedural_to_drive,
 };
 use panadiga_core::hdd::{generate_meihdfs_layout, open_image_buffer};
@@ -228,6 +228,7 @@ pub(crate) fn build_eh55_flash_request(args: &FlashEh55Args) -> Result<Eh55HddFl
         extract_p1_mirror_from_image: args.mirror_p1.is_none(),
         backup_dir: args.backup_dir.clone(),
         expected_gb_range,
+        allow_extended_4tb: args.range.allow_extended_4tb,
         detected_os_disks: None,
     })
 }
@@ -259,8 +260,14 @@ pub fn run_flash_eh55_on_device<D: BlockFlashDevice>(
 }
 
 pub(crate) fn handle_flash_eh55(args: FlashEh55Args) -> Result<()> {
-    let _ = build_eh55_flash_request(&args)?;
-    let mut device = WindowsPhysicalFlashDevice::open(&args.drive, true)?;
+    let req = build_eh55_flash_request(&args)?;
+    let mut device = preflight_and_open_writable_hdd(
+        &req.device_path,
+        &req.confirmation_token,
+        req.expected_gb_range,
+        req.allow_extended_4tb,
+        None,
+    )?;
     let _ = run_flash_eh55_on_device(&mut device, &args)?;
     Ok(())
 }

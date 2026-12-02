@@ -6,9 +6,10 @@
 use anyhow::{Result, bail};
 use panadiga_core::nvram::calculate_hashes;
 use serde_json::{Value, json};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Maximum serialized tool payload size emitted over JSON-RPC stdio (64 KiB).
@@ -143,12 +144,12 @@ impl McpSecurityPolicy {
 /// Pure constant-time byte-slice comparison folding across maximum length without early return.
 fn constant_time_eq_bytes(a: &[u8], b: &[u8]) -> bool {
     let max_len = a.len().max(b.len());
-    let diff = (0..max_len).fold(a.len() ^ b.len(), |acc, i| {
-        let lhs = a.get(i).copied().unwrap_or(0);
-        let rhs = b.get(i).copied().unwrap_or(0);
-        acc | usize::from(lhs ^ rhs)
+    let diff = (0..max_len).fold(std::hint::black_box(a.len() ^ b.len()), |acc, i| {
+        let lhs = std::hint::black_box(a.get(i).copied().unwrap_or(0));
+        let rhs = std::hint::black_box(b.get(i).copied().unwrap_or(0));
+        std::hint::black_box(acc | usize::from(lhs ^ rhs))
     });
-    diff == 0
+    std::hint::black_box(diff) == 0
 }
 
 /// Truncates UTF-8 JSON tool responses cleanly at or below `max_bytes`.
@@ -174,36 +175,120 @@ fn floor_utf8_boundary(text: &str, limit: usize) -> usize {
         .unwrap_or(0)
 }
 
-/// Appends one tamper-evident JSONL audit line per `tools/call` without exposing plaintext secrets.
+const MAX_AUDIT_TAIL_BYTES: u64 = 16 * 1024;
+static AUDIT_CHAIN_LOCK: Mutex<()> = Mutex::new(());
+
+fn is_valid_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn acquire_audit_lock_file(audit_path: &Path) -> Result<File> {
+    if let Some(parent) = audit_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    let file_name = audit_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "audit.jsonl".to_string());
+    let lock_path = audit_path.with_file_name(format!("{file_name}.lock"));
+    let lock_file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)?;
+    lock_file.lock()?;
+    Ok(lock_file)
+}
+
+fn read_last_audit_entry_hash_checked(path: &Path) -> Result<String> {
+    let genesis = "0".repeat(64);
+    if !path.exists() {
+        return Ok(genesis);
+    }
+    let mut file = File::open(path)?;
+    let file_len = file.metadata()?.len();
+    if file_len == 0 {
+        return Ok(genesis);
+    }
+    let start_pos = file_len.saturating_sub(MAX_AUDIT_TAIL_BYTES);
+    file.seek(SeekFrom::Start(start_pos))?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail)?;
+    let tail_str = std::str::from_utf8(&tail).map_err(|e| {
+        anyhow::anyhow!(
+            "MCP audit log corruption in '{}' (invalid UTF-8 tail): {e}",
+            path.display()
+        )
+    })?;
+    let Some(last_line) = tail_str.lines().rev().find(|l| !l.trim().is_empty()) else {
+        return Ok(genesis);
+    };
+    let parsed: Value = serde_json::from_str(last_line.trim()).map_err(|e| {
+        anyhow::anyhow!(
+            "MCP audit log corruption in '{}' (invalid trailing JSONL record): {e}",
+            path.display()
+        )
+    })?;
+    let hash = parsed
+        .get("entry_hash")
+        .and_then(Value::as_str)
+        .filter(|h| is_valid_sha256_hex(h))
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "MCP audit log corruption in '{}': missing or malformed 64-hex entry_hash",
+                path.display()
+            )
+        })?;
+    Ok(hash.to_string())
+}
+
+/// Appends one tamper-evident hash-chained JSONL audit line per `tools/call` without exposing plaintext secrets.
 pub fn append_audit_entry(
     log_path: Option<&Path>,
     tool_name: &str,
     args: &Value,
     status: &str,
     detail: Option<&str>,
-) {
+) -> Result<()> {
     let Some(path) = log_path else {
-        return;
+        return Ok(());
     };
-    let canonical_args = serde_json::to_vec(args).unwrap_or_default();
-    let (_, args_sha256) = calculate_hashes(&canonical_args);
-    let ts_unix_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let record = json!({
-        "ts_unix_ms": ts_unix_ms,
-        "tool": tool_name,
-        "args_sha256": args_sha256,
-        "status": status,
-        "detail": detail,
-    });
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(file, "{record}");
-    }
+    let _guard = AUDIT_CHAIN_LOCK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("MCP audit chain mutex poisoned"))?;
+    let lock_file = acquire_audit_lock_file(path)?;
+    let result = (|| -> Result<()> {
+        let canonical_args = serde_json::to_vec(args)?;
+        let (_, args_sha256) = calculate_hashes(&canonical_args);
+        let ts_unix_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let prev_hash = read_last_audit_entry_hash_checked(path)?;
+        let chain_input = format!(
+            "{prev_hash}|{ts_unix_ms}|{tool_name}|{args_sha256}|{status}|{}",
+            detail.unwrap_or("")
+        );
+        let (_, entry_hash) = calculate_hashes(chain_input.as_bytes());
+        let record = json!({
+            "ts_unix_ms": ts_unix_ms,
+            "tool": tool_name,
+            "args_sha256": args_sha256,
+            "status": status,
+            "detail": detail,
+            "prev_hash": prev_hash,
+            "entry_hash": entry_hash,
+        });
+        let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+        writeln!(file, "{record}")?;
+        file.sync_data()?;
+        Ok(())
+    })();
+    let unlock_res = lock_file.unlock();
+    result?;
+    unlock_res?;
+    Ok(())
 }

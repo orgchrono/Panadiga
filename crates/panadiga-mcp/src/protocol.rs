@@ -74,32 +74,52 @@ pub fn handle_jsonrpc_line_with_policy(
 
             match execute_tool_with_policy(tool_name, &tool_args, workspace_root, policy) {
                 Ok(out) => {
-                    append_audit_entry(
+                    let tool_error = out.get("error").and_then(Value::as_str);
+                    let audit_status = if tool_error.is_some() { "error" } else { "ok" };
+                    if let Err(audit_err) = append_audit_entry(
                         policy.audit_log_path.as_deref(),
                         tool_name,
                         &tool_args,
-                        "ok",
-                        None,
-                    );
+                        audit_status,
+                        tool_error,
+                    ) {
+                        return Some(rpc_error(
+                            id,
+                            -32000,
+                            format!("MCP audit log failure: {audit_err}"),
+                        ));
+                    }
                     let pretty = serde_json::to_string_pretty(&out).unwrap_or_default();
                     let bounded = truncate_tool_output(&pretty, policy.max_output_bytes);
+                    let mut result_obj = json!({
+                        "content": [{ "type": "text", "text": bounded }]
+                    });
+                    if tool_error.is_some()
+                        && let Some(obj) = result_obj.as_object_mut()
+                    {
+                        obj.insert("isError".to_string(), Value::Bool(true));
+                    }
                     json!({
                         "jsonrpc": "2.0",
                         "id": id,
-                        "result": {
-                            "content": [{ "type": "text", "text": bounded }]
-                        }
+                        "result": result_obj
                     })
                 }
                 Err(e) => {
                     let msg = e.to_string();
-                    append_audit_entry(
+                    if let Err(audit_err) = append_audit_entry(
                         policy.audit_log_path.as_deref(),
                         tool_name,
                         &tool_args,
                         "error",
                         Some(&msg),
-                    );
+                    ) {
+                        return Some(rpc_error(
+                            id,
+                            -32000,
+                            format!("MCP audit log failure: {audit_err} (tool error: {msg})"),
+                        ));
+                    }
                     rpc_error(id, -32000, msg)
                 }
             }

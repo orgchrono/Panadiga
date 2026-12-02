@@ -32,7 +32,41 @@ pub use system::{
 };
 pub use unbrick::{UnbrickActions, UnbrickArgs};
 
-use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand};
+
+/// Shared recovery media creator arguments flattened across `panadiga sd create` and `panadiga dvd create`.
+#[derive(Args, Debug)]
+pub struct RecoveryMediaCommonArgs {
+    /// Safety confirmation token required for physical media flashing (`CONFIRM-<target_id>`)
+    #[arg(long, value_name = "TOKEN")]
+    pub confirm_token: Option<String>,
+
+    /// Target Panasonic DIGA recorder model string
+    #[arg(long, default_value = panadiga_core::constants::DEFAULT_MODEL_ID)]
+    pub model: String,
+
+    /// Bootloader profile (`ver061` raw+sd48 or `ver063` extrhead+sd64)
+    #[arg(long, default_value = "ver061")]
+    pub loader_profile: String,
+
+    /// Optional explicit `DIGADIAG.FRM` file
+    #[arg(long, value_name = "DIGADIAG_FRM")]
+    pub digadiag: Option<PathBuf>,
+
+    /// Optional `PANA_DVD.FRM` update container to include/unpack
+    #[arg(long, value_name = "PANA_DVD_FRM")]
+    pub pana_dvd: Option<PathBuf>,
+
+    /// Force 100% clean-room bare-metal PANAMON1 payload without proprietary Panasonic binaries
+    #[arg(long)]
+    pub cleanroom: bool,
+
+    /// Exports structured JSON report (`-` emits stdout JSON)
+    #[arg(short, long, value_name = "JSON_FILE")]
+    pub json: Option<PathBuf>,
+}
 
 #[derive(Parser, Debug)]
 #[command(

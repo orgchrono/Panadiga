@@ -52,6 +52,10 @@ pub(super) fn core_tool_definitions() -> Vec<Value> {
                         "type": "string",
                         "description": format!("Hexadecimal memory bus address (e.g. '0x{:08X}' or '0x84000000') to test for write permission.", AM34_NVRAM_BASE)
                     },
+                    "length": {
+                        "type": ["integer", "string"],
+                        "description": "Optional access span length in bytes (default 1; checks [address..address+length) for lethal MMIO/IPL boundary overlap)."
+                    },
                     "confirm_upper_nor": {
                         "type": "boolean",
                         "description": "Explicit opt-in authorizing Layer 2 Upper NOR/BGO (0x80040000..nvram_start-1); Layer 1 Critical Boot IPL (SA0..SA10) stays permanently E05."

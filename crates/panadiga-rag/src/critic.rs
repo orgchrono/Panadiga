@@ -10,9 +10,11 @@ use super::indexer::technical_tokenize;
 use super::models::{Chunk, CriticReport, EntityType, Query, RetrievalResult};
 use super::safety::extract_voltages_volts;
 
-static HEX_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_static_regex(r"\b0x[0-9A-Fa-f]+\b"));
+static HEX_REGEX: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| compile_static_regex(r"\b0x[0-9A-Fa-f]+\b"));
 
-static WORD_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_static_regex(r"\b[A-Za-z0-9_#/]+"));
+static WORD_REGEX: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| compile_static_regex(r"\b[A-Za-z0-9_#/]+"));
 
 pub struct RetrievalCritic {
     pub threshold: f64,
@@ -129,7 +131,7 @@ impl FactCritic {
 
     fn extract_hex_integers(text: &str) -> HashSet<u64> {
         let mut set = HashSet::new();
-        for m in HEX_REGEX.find_iter(text) {
+        for m in HEX_REGEX.iter().flat_map(|re| re.find_iter(text)) {
             let raw = m.as_str().trim_start_matches("0x").trim_start_matches("0X");
             if let Ok(val) = u64::from_str_radix(raw, 16) {
                 set.insert(val);
@@ -149,6 +151,19 @@ impl FactCritic {
     }
 
     pub fn audit(&self, generated_text: &str, source_chunks: &[Chunk]) -> CriticReport {
+        if HEX_REGEX.is_err() || WORD_REGEX.is_err() {
+            return CriticReport {
+                is_faithful: false,
+                groundedness_score: 0.0,
+                verified_entities: Vec::new(),
+                ungrounded_entities: Vec::new(),
+                contradicted_facts: Vec::new(),
+                confidence: 0.0,
+                notes: vec![
+                    "Fact critic regex compilation failed; audit blocked fail-closed.".to_string(),
+                ],
+            };
+        }
         // Generator cites `[doc_title, section_title]` verbatim in claims_body, so
         // include those provenance headers alongside chunk text during grounding checks.
         let combined_source_text = source_chunks
@@ -195,7 +210,8 @@ impl FactCritic {
         let upper_gen = generated_text.to_uppercase();
         let upper_src = combined_source_text.to_uppercase();
         let gen_words: HashSet<&str> = WORD_REGEX
-            .find_iter(&upper_gen)
+            .iter()
+            .flat_map(|re| re.find_iter(&upper_gen))
             .map(|m| m.as_str())
             .collect();
 

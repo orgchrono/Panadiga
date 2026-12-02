@@ -137,6 +137,51 @@ fn test_safety_check_invariants() {
     )
     .unwrap();
     assert_eq!(upper_unlocked["safe"], true);
+
+    // 16 MiB raw offset >= 8 MiB must still be mapped to AM34_FLASH_BASE and blocked by default E05
+    let raw_16mb_upper = execute_tool(
+        "panadiga_safety_check",
+        &json!({ "address": "0x00800000", "flash_size_bytes": 16_777_216 }),
+        Path::new("."),
+    )
+    .unwrap();
+    assert_eq!(raw_16mb_upper["safe"], false);
+    assert!(
+        raw_16mb_upper["violations"][0]
+            .as_str()
+            .unwrap()
+            .contains("FLASH_WRITE_VIOLATION")
+    );
+
+    // Multi-byte span straddling 0xC000100C..+4 must fail with LETHAL_REGISTER_VIOLATION
+    let span_lethal = execute_tool(
+        "panadiga_safety_check",
+        &json!({ "address": "0xC0001008", "length": 8 }),
+        Path::new("."),
+    )
+    .unwrap();
+    assert_eq!(span_lethal["safe"], false);
+    assert!(
+        span_lethal["violations"][0]
+            .as_str()
+            .unwrap()
+            .contains("LETHAL_REGISTER_VIOLATION")
+    );
+
+    // 64-bit out-of-bus addresses (> u32::MAX) MUST fail closed with ADDRESS_OUT_OF_32BIT_BUS_RANGE
+    let high_addr = execute_tool(
+        "panadiga_safety_check",
+        &json!({ "address": "0x1C000100C" }),
+        Path::new("."),
+    )
+    .unwrap();
+    assert_eq!(high_addr["safe"], false);
+    assert!(
+        high_addr["violations"][0]
+            .as_str()
+            .unwrap()
+            .contains("ADDRESS_OUT_OF_32BIT_BUS_RANGE")
+    );
 }
 
 #[test]
@@ -160,7 +205,7 @@ fn test_clean_nvram_rejects_in_place_and_sanitizes_copy() {
         ..McpSecurityPolicy::read_only()
     };
 
-    let same_res = execute_tool_with_policy(
+    let same_err = execute_tool_with_policy(
         "panadiga_clean_nvram",
         &json!({
             "input_file": "flash_in.bin",
@@ -169,11 +214,10 @@ fn test_clean_nvram_rejects_in_place_and_sanitizes_copy() {
         &tmp,
         &rw_policy,
     )
-    .unwrap();
+    .unwrap_err();
     assert!(
-        same_res["error"]
-            .as_str()
-            .unwrap()
+        same_err
+            .to_string()
             .contains("Forensic Invariant Violation")
     );
 
@@ -213,6 +257,53 @@ fn test_new_dev_tools_and_resources_prompts() {
     let catalog = execute_tool("panadiga_pico_catalog", &json!({}), Path::new(".")).unwrap();
     assert!(!catalog["pico_commands"].as_array().unwrap().is_empty());
     assert_eq!(catalog["pins"].as_array().unwrap().len(), 6);
+    assert!(
+        catalog["digaos_shell_commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str() == Some("secam"))
+    );
+    assert!(
+        catalog["wire_frames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str() == Some("@PICO_LIVE_MAP"))
+    );
+
+    let flash16_raw_upper = execute_tool(
+        "panadiga_safety_check",
+        &json!({ "address": "0x00800000", "flash_size_bytes": 16_777_216 }),
+        Path::new("."),
+    )
+    .unwrap();
+    assert_eq!(flash16_raw_upper["safe"], false);
+    assert!(
+        flash16_raw_upper["violations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str().unwrap_or("").contains("FLASH_WRITE_VIOLATION"))
+    );
+
+    let lethal_span = execute_tool(
+        "panadiga_safety_check",
+        &json!({ "address": "0xC0001008", "length": 8 }),
+        Path::new("."),
+    )
+    .unwrap();
+    assert_eq!(lethal_span["safe"], false);
+    assert!(
+        lethal_span["violations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v
+                .as_str()
+                .unwrap_or("")
+                .contains("LETHAL_REGISTER_VIOLATION"))
+    );
 
     let ghidra = execute_tool(
         "panadiga_ghidra_symbols",
@@ -308,4 +399,149 @@ fn test_jsonrpc_stdio_protocol_and_capabilities() {
 
     let r6: Value = serde_json::from_str(lines[5]).unwrap();
     assert_eq!(r6["id"], 6);
+
+    let nested_crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let sym_res = resources::read_resource(
+        "panadiga://symbols/eh50_ecb64_frm/MAIN3360NA",
+        nested_crate_dir,
+    )
+    .expect("panadiga://symbols must resolve profiles from nested crates/panadiga-mcp dir");
+    let sym_text = sym_res["contents"][0]["text"].as_str().unwrap();
+    let sym_json: Value = serde_json::from_str(sym_text).unwrap();
+    assert_eq!(sym_json["module"], "MAIN3360NA");
+    assert!(!sym_json["functions"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn test_mcp_containment_bounded_jsonrpc_docs_and_audit_chain() {
+    use panadiga_mcp::{McpSecurityPolicy, policy, resources, run_stdio_with_io, workspace};
+
+    let tmp = std::env::temp_dir().join(format!(
+        "panadiga_mcp_containment_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(tmp.join("docs")).unwrap();
+    std::fs::write(tmp.join("docs/safe.md"), "# Safe\n").unwrap();
+    std::fs::write(tmp.join("docs/secret.json"), "{\"k\":1}").unwrap();
+
+    // DOS reserved device names, UNC (including mixed '/\'), and NTFS ADS rejected BEFORE exists()
+    for bad in [
+        "CON",
+        "CON .txt",
+        "CON.txt",
+        "NUL",
+        "COM1",
+        r"\\server\share\x",
+        "//server/share/x",
+        "/\\attacker\\share\\x",
+        "\\/attacker/share/x",
+        "docs/safe.md:ads",
+    ] {
+        assert!(
+            workspace::resolve_workspace_path(&tmp, bad).is_err(),
+            "must block '{bad}'"
+        );
+    }
+    assert!(workspace::paths_refer_to_same_file(
+        &tmp.join("docs/safe.md"),
+        &tmp.join("docs/safe.md")
+    ));
+
+    // resolve_effective_workspace_for must NOT climb ancestors when workspace_root != "."
+    let isolated_sub = tmp.join("sub_without_marker");
+    std::fs::create_dir_all(&isolated_sub).unwrap();
+    assert_eq!(
+        workspace::resolve_effective_workspace_for(&isolated_sub, "docs"),
+        isolated_sub
+    );
+
+    // panadiga://docs/ accepts .md and rejects non-.md/.txt
+    assert!(resources::read_resource("panadiga://docs/safe.md", &tmp).is_ok());
+    assert!(resources::read_resource("panadiga://docs/secret.json", &tmp).is_err());
+
+    // Bounded JSON-RPC line rejects > 4 MiB line fail-closed
+    let huge = vec![b' '; panadiga_mcp::MAX_MCP_JSONRPC_LINE_BYTES + 16];
+    let mut out = Vec::new();
+    assert!(run_stdio_with_io(Cursor::new(huge), &mut out, &tmp).is_err());
+
+    // Hash-chained audit log produces linked prev_hash -> entry_hash records
+    let audit = tmp.join("audit.jsonl");
+    policy::append_audit_entry(
+        Some(&audit),
+        "panadiga_safety_check",
+        &json!({"a": 1}),
+        "ok",
+        None,
+    )
+    .unwrap();
+    policy::append_audit_entry(
+        Some(&audit),
+        "panadiga_safety_check",
+        &json!({"a": 2}),
+        "ok",
+        Some("2"),
+    )
+    .unwrap();
+    let log_text = std::fs::read_to_string(&audit).unwrap();
+    let lines: Vec<Value> = log_text
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["prev_hash"].as_str().unwrap(), "0".repeat(64));
+    assert_eq!(lines[1]["prev_hash"], lines[0]["entry_hash"]);
+
+    // Tool result containing {"error": ...} sets isError: true and audits status = "error"
+    let err_policy = McpSecurityPolicy {
+        audit_log_path: Some(audit.clone()),
+        ..McpSecurityPolicy::read_only()
+    };
+    let inspect_missing_req = json!({
+        "jsonrpc": "2.0",
+        "id": 99,
+        "method": "tools/call",
+        "params": {
+            "name": "panadiga_inspect_hdd",
+            "arguments": { "image_path": "docs/nonexistent.bin" }
+        }
+    });
+    let err_resp = panadiga_mcp::handle_jsonrpc_line_with_policy(
+        &inspect_missing_req.to_string(),
+        &tmp,
+        &err_policy,
+    )
+    .unwrap();
+    assert_eq!(err_resp["result"]["isError"], true);
+    let updated_log: Vec<Value> = std::fs::read_to_string(&audit)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .collect();
+    assert_eq!(updated_log.len(), 3);
+    assert_eq!(updated_log[2]["status"], "error");
+
+    // Corrupted trailing JSONL line MUST fail closed on subsequent audited tools/call
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&audit)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, b"{corrupt_json\n"))
+        .unwrap();
+    let corrupt_req = json!({
+        "jsonrpc": "2.0",
+        "id": 100,
+        "method": "tools/call",
+        "params": { "name": "panadiga_safety_check", "arguments": {} }
+    });
+    let corrupt_resp =
+        panadiga_mcp::handle_jsonrpc_line_with_policy(&corrupt_req.to_string(), &tmp, &err_policy)
+            .unwrap();
+    assert!(
+        corrupt_resp["error"]["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("MCP audit log failure")
+    );
+
+    let _ = fs::remove_dir_all(&tmp);
 }

@@ -1,6 +1,6 @@
 //! MCP handler for unified SD Unbrick Kit generation, FRM extraction, and media verification.
 
-use std::{fs, path::Path};
+use std::path::Path;
 
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
@@ -18,7 +18,10 @@ use panadiga_core::re::{
 };
 
 use crate::policy::McpSecurityPolicy;
-use crate::workspace::{optional_non_empty_str, require_non_empty_str, resolve_workspace_path};
+use crate::workspace::{
+    MAX_MCP_TOOL_FILE_BYTES, optional_non_empty_str, read_bounded_file, require_non_empty_str,
+    resolve_workspace_path,
+};
 
 fn handle_matshita_emu_action(
     args: &Value,
@@ -35,7 +38,8 @@ fn handle_matshita_emu_action(
                 .parse()?;
             let mut emu = MatshitaOddEmulator::new(scenario);
             if let Some(rel) = optional_non_empty_str(args, "frm_path") {
-                let bytes = fs::read(resolve_workspace_path(workspace_root, rel)?)?;
+                let p = resolve_workspace_path(workspace_root, rel)?;
+                let bytes = read_bounded_file(&p, MAX_MCP_TOOL_FILE_BYTES)?;
                 let _ = emu.mount_unlock_frm("dvd", &bytes)?;
             }
             Ok(serde_json::to_value(emu.run_boot_sequence()?)?)
@@ -72,7 +76,8 @@ fn handle_matshita_emu_action(
         "verify_frm" => {
             let kind = optional_non_empty_str(args, "container_kind").unwrap_or("digadiag");
             let rel = require_non_empty_str(args, "frm_path")?;
-            let bytes = fs::read(resolve_workspace_path(workspace_root, rel)?)?;
+            let p = resolve_workspace_path(workspace_root, rel)?;
+            let bytes = read_bounded_file(&p, MAX_MCP_TOOL_FILE_BYTES)?;
             Ok(serde_json::to_value(verify_unlock_frm_container(
                 kind, &bytes,
             )?)?)

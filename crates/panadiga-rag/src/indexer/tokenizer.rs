@@ -20,7 +20,7 @@ pub const STOPWORDS: &[&str] = &[
     "das", "dos", "em", "no", "na", "nos", "nas", "para", "por", "com", "um", "uma",
 ];
 
-static TOKEN_REGEX: LazyLock<Regex> =
+static TOKEN_REGEX: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| compile_static_regex(r"\b0x[0-9A-Fa-f]+\b|[A-Za-z0-9_#/]+"));
 
 static STOPWORDS_SET: LazyLock<HashSet<&'static str>> =
@@ -49,7 +49,7 @@ fn fold_latin_accents(input: &str) -> String {
 pub fn technical_tokenize(text: &str, filter_stopwords: bool) -> Vec<String> {
     let normalized = fold_latin_accents(text);
     let mut tokens = Vec::new();
-    for m in TOKEN_REGEX.find_iter(&normalized) {
+    for m in TOKEN_REGEX.iter().flat_map(|re| re.find_iter(&normalized)) {
         let tok = m.as_str().trim_matches(|c: char| {
             matches!(
                 c,

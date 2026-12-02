@@ -3,16 +3,17 @@
 use anyhow::Context as _;
 use panadiga_core::constants::{
     AM34_FLASH_BASE, AM34_FLASH_SIZE, AM34_FORBIDDEN_LETHAL_REG, AM34_SYSTEM_MEMORY_REGIONS,
-    DEFAULT_MANUALS_DIR, SPANSION_FLASH_SIZE_BYTES,
+    DEFAULT_MANUALS_DIR,
 };
 use panadiga_core::manuals::count_pdf_files;
 use panadiga_core::pico::rsp_codec::policy::{
     NorWritePolicy, is_critical_ipl_boot_address, is_nor_write_blocked_for_flash,
-    is_nvram_address_for_flash,
+    is_nvram_address_for_flash, normalize_flash_bytes, span_wraps_u32,
 };
 use panadiga_core::ssot::{
-    Capability, HardwareProfileRegistry, LAB_OVERRIDE_DISCLAIMER_ACK, LabOverride,
-    RuntimeFingerprint, build_hardware_ssot_spec, get_diga_model_catalog_dto,
+    Capability, DIGAOS_SHELL_COMMANDS_SSOT, HardwareProfileRegistry, LAB_OVERRIDE_DISCLAIMER_ACK,
+    LabOverride, PICO_WIRE_FRAMES_SSOT, RuntimeFingerprint, build_hardware_ssot_spec,
+    get_diga_model_catalog_dto,
 };
 use panadiga_rag::config::MAX_SAFE_VOLTAGE_VOLTS;
 use serde_json::{Map, Value, json};
@@ -169,6 +170,23 @@ pub fn handle_safety_check(args: &Value) -> Value {
                 .as_u64()
                 .ok_or_else(|| format!("Invalid address type: {}", addr_val)),
         };
+        let length_res: Result<usize, String> = match args.get("length").filter(|v| !v.is_null()) {
+            None => Ok(1),
+            Some(v) => {
+                let raw_len_res = match v.as_str() {
+                    Some(s) => parse_u64_hex_or_dec(s),
+                    None => v
+                        .as_u64()
+                        .ok_or_else(|| format!("Invalid length type: {}", v)),
+                };
+                match raw_len_res {
+                    Ok(0) => Err("Access length must be >= 1 byte.".to_string()),
+                    Ok(raw_len) => usize::try_from(raw_len)
+                        .map_err(|_| format!("Access length {raw_len} exceeds platform usize.")),
+                    Err(err_msg) => Err(err_msg),
+                }
+            }
+        };
 
         let confirm_upper_nor = args
             .get("confirm_upper_nor")
@@ -178,23 +196,35 @@ pub fn handle_safety_check(args: &Value) -> Value {
             .get("flash_size_bytes")
             .and_then(|v| v.as_u64())
             .unwrap_or(AM34_FLASH_SIZE as u64);
+        let norm_flash_bytes = normalize_flash_bytes(flash_size_bytes);
 
-        match parsed {
-            Ok(addr) => {
+        match (parsed, length_res) {
+            (Ok(addr), Ok(access_len)) => {
                 let u32_addr = u32::try_from(addr).ok();
-                if u32_addr.is_some_and(|a32| {
-                    panadiga_core::pico::rsp_codec::policy::is_am34_lethal_mmio_address(a32, 1)
+                let u32_wraps = u32_addr.is_some_and(|a32| span_wraps_u32(a32, access_len));
+                if u32_wraps || addr.checked_add(access_len as u64).is_none() {
+                    safe = false;
+                    violations.push(format!(
+                        "ADDRESS_OVERFLOW_VIOLATION: Span [0x{addr:08X}..+0x{access_len:X}) wraps or overflows 32-bit AM34 address space!"
+                    ));
+                } else if u32_addr.is_some_and(|a32| {
+                    panadiga_core::pico::rsp_codec::policy::is_am34_lethal_mmio_address(
+                        a32, access_len,
+                    )
                 }) {
                     safe = false;
                     violations.push(format!(
-                        "LETHAL_REGISTER_VIOLATION: Address 0x{:08X} targets forbidden AM34 lethal MMIO range (0x{:08X}..+4 or 0x{:08X}..+0x10); reading or writing halts the SoC bus/WDT!",
+                        "LETHAL_REGISTER_VIOLATION: Address 0x{:08X} (+0x{:X}) targets forbidden AM34 lethal MMIO range (0x{:08X}..+4 or 0x{:08X}..+0x10); reading or writing halts the SoC bus/WDT!",
                         addr,
+                        access_len,
                         AM34_FORBIDDEN_LETHAL_REG,
                         panadiga_core::ssot::pico_header::P7501_AM34_LETHAL_REG2_ADDR_SSOT
                     ));
                 } else {
-                    let bus_addr = if addr < SPANSION_FLASH_SIZE_BYTES as u64 {
-                        Some(AM34_FLASH_BASE + addr as u32)
+                    let bus_addr = if addr < norm_flash_bytes {
+                        u32::try_from(addr)
+                            .ok()
+                            .and_then(|off| AM34_FLASH_BASE.checked_add(off))
                     } else {
                         u32_addr
                     };
@@ -204,44 +234,48 @@ pub fn handle_safety_check(args: &Value) -> Value {
                         } else {
                             NorWritePolicy::NvramOnly
                         };
-                        if is_critical_ipl_boot_address(check_addr, 1) {
+                        if is_critical_ipl_boot_address(check_addr, access_len) {
                             safe = false;
                             violations.push(format!(
-                                "FLASH_WRITE_VIOLATION: Address 0x{:08X} resides in permanently locked Layer 1 Critical Boot IPL (SA0..SA10, 256 KiB)! Write forbidden (E05).",
-                                addr
+                                "FLASH_WRITE_VIOLATION: Address 0x{:08X} (+0x{:X}) resides in permanently locked Layer 1 Critical Boot IPL (SA0..SA10, 256 KiB)! Write forbidden (E05).",
+                                addr, access_len
                             ));
                         } else if is_nor_write_blocked_for_flash(
                             check_addr,
-                            1,
-                            flash_size_bytes,
+                            access_len,
+                            norm_flash_bytes,
                             policy,
                         ) {
                             safe = false;
                             violations.push(format!(
-                                "FLASH_WRITE_VIOLATION: Address 0x{:08X} resides in Layer 2 Upper NOR/BGO area (blocked by default E05 unless confirm_upper_nor=true with verified CoW backup)!",
-                                addr
+                                "FLASH_WRITE_VIOLATION: Address 0x{:08X} (+0x{:X}) resides in Layer 2 Upper NOR/BGO area (blocked by default E05 unless confirm_upper_nor=true with verified CoW backup)!",
+                                addr, access_len
                             ));
-                        } else if is_nvram_address_for_flash(check_addr, 1, flash_size_bytes) {
+                        } else if is_nvram_address_for_flash(
+                            check_addr,
+                            access_len,
+                            norm_flash_bytes,
+                        ) {
                             result.insert(
                                 "address_status".to_string(),
                                 Value::String(format!(
-                                    "Address 0x{:08X} is inside mutable NVRAM (U99 unbrick area).",
-                                    addr
+                                    "Address 0x{:08X} (+0x{:X}) is inside mutable NVRAM (U99 unbrick area).",
+                                    addr, access_len
                                 )),
                             );
                         } else if confirm_upper_nor
-                            && !is_critical_ipl_boot_address(check_addr, 1)
+                            && !is_critical_ipl_boot_address(check_addr, access_len)
                             && panadiga_core::pico::rsp_codec::policy::is_flash_address_in_range(
                                 check_addr,
-                                1,
-                                flash_size_bytes,
+                                access_len,
+                                norm_flash_bytes,
                             )
                         {
                             result.insert(
                                 "address_status".to_string(),
                                 Value::String(format!(
-                                    "Address 0x{:08X} is inside Layer 2 Upper NOR/BGO (authorized via confirm_upper_nor; Layer 1 SA0..SA10 remains E05-locked).",
-                                    addr
+                                    "Address 0x{:08X} (+0x{:X}) is inside Layer 2 Upper NOR/BGO (authorized via confirm_upper_nor; Layer 1 SA0..SA10 remains E05-locked).",
+                                    addr, access_len
                                 )),
                             );
                         } else {
@@ -254,17 +288,14 @@ pub fn handle_safety_check(args: &Value) -> Value {
                             );
                         }
                     } else {
-                        result.insert(
-                            "address_status".to_string(),
-                            Value::String(format!(
-                                "Address 0x{:08X} is outside 32-bit AM34 bus range.",
-                                addr
-                            )),
-                        );
+                        safe = false;
+                        violations.push(format!(
+                            "ADDRESS_OUT_OF_32BIT_BUS_RANGE: Address 0x{addr:X} exceeds 32-bit AM34 bus range (fail-closed)."
+                        ));
                     }
                 }
             }
-            Err(err_msg) => {
+            (Err(err_msg), _) | (_, Err(err_msg)) => {
                 safe = false;
                 violations.push(err_msg);
             }
@@ -306,38 +337,8 @@ pub fn handle_pico_catalog(args: &Value) -> Value {
         "flash_geometries": spec.flash_geometries,
         "memory_regions": spec.memory_regions,
         "pico_commands": commands,
-        "wire_frames": [
-            "@PICO_IDENT",
-            "@PROG",
-            "@EVT",
-            "@PICO_RES",
-            "@PICO_BOOT_CLASS",
-            "@PICO_TBUS_AUDIT",
-            "@P7501_IDENT",
-            "@P7501_RES",
-            "@P7501_BOOT_CLASS",
-            "@P7501_TBUS_AUDIT"
-        ],
-        "digaos_shell_commands": [
-            "help",
-            "status",
-            "ntsc",
-            "palm",
-            "pal",
-            "tbc on",
-            "tbc off",
-            "video br",
-            "video ec",
-            "video probe",
-            "dac on",
-            "dac off",
-            "colorbar on",
-            "colorbar off",
-            "provision",
-            "wdt",
-            "sata",
-            "vfd <7ch>"
-        ],
+        "wire_frames": PICO_WIRE_FRAMES_SSOT,
+        "digaos_shell_commands": DIGAOS_SHELL_COMMANDS_SSOT,
     })
 }
 

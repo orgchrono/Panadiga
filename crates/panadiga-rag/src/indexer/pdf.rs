@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -13,6 +14,9 @@ use super::markdown::{ChunkFlushTarget, flush_lines_chunk_with_page};
 const PDF_CACHE_SUBDIR: &str = "panadiga";
 const PDF_CACHE_FILENAME: &str = "rag_pdf_cache_v2.json";
 const MAX_PDF_LINES_PER_CHUNK: usize = 45;
+const MAX_RAG_PDF_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_RAG_PDF_PAGES: usize = 2000;
+const MAX_RAG_PDF_CACHE_BYTES: u64 = 32 * 1024 * 1024;
 #[cfg(unix)]
 const PRIVATE_DIR_MODE: u32 = 0o700;
 #[cfg(unix)]
@@ -81,10 +85,18 @@ pub(crate) fn cache_file_path() -> PathBuf {
 
 fn load_disk_cache() -> HashMap<String, CachedPdfEntry> {
     let path = cache_file_path();
-    let Ok(bytes) = fs::read(path) else {
+    let Ok(file) = File::open(path) else {
         return HashMap::new();
     };
-    serde_json::from_slice(&bytes).unwrap_or_default()
+    let mut buf = Vec::new();
+    if std::io::Read::take(file, MAX_RAG_PDF_CACHE_BYTES.saturating_add(1))
+        .read_to_end(&mut buf)
+        .is_err()
+        || (buf.len() as u64) > MAX_RAG_PDF_CACHE_BYTES
+    {
+        return HashMap::new();
+    }
+    serde_json::from_slice(&buf).unwrap_or_default()
 }
 
 fn persist_disk_cache(cache: &HashMap<String, CachedPdfEntry>) {
@@ -159,6 +171,13 @@ pub fn chunk_pdf_file(
 ) -> ParsedPdfResult {
     let (key, len, mtime) = file_signature(file_path);
 
+    if len == 0 || len > MAX_RAG_PDF_BYTES {
+        return ParsedPdfResult {
+            chunks: Vec::new(),
+            cache_update: None,
+        };
+    }
+
     if let Some(chunks) = cache.lookup(&key, len, mtime) {
         return ParsedPdfResult {
             chunks,
@@ -182,6 +201,7 @@ pub fn chunk_pdf_file(
     let pages = doc.get_pages();
     let mut page_nums: Vec<u32> = pages.keys().copied().collect();
     page_nums.sort_unstable();
+    page_nums.truncate(MAX_RAG_PDF_PAGES);
 
     let mut chunks = Vec::new();
     for page_num in page_nums {

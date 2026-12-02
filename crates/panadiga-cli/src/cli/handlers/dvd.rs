@@ -13,20 +13,21 @@ use super::json_io::emit_json_output;
 use crate::cli::args::{DvdActions, DvdArgs, DvdCreateArgs};
 
 fn run_dvd_create(args: DvdCreateArgs) -> Result<()> {
-    let has_prop = args.digadiag.is_some();
+    let has_prop = args.common.digadiag.is_some();
     let req = DvdCreatorRequest {
         burner_id: args.burner.clone(),
         confirm_token: args
+            .common
             .confirm_token
             .as_deref()
             .map(normalize_flash_confirm_token),
         output_iso_path: args.out.clone(),
-        model: args.model,
+        model: args.common.model,
         volume_label: args.volume_label,
-        loader_profile: args.loader_profile.parse()?,
-        digadiag_path: args.digadiag,
-        pana_dvd_path: args.pana_dvd,
-        cleanroom_only: args.cleanroom || !has_prop,
+        loader_profile: args.common.loader_profile.parse()?,
+        digadiag_path: args.common.digadiag,
+        pana_dvd_path: args.common.pana_dvd,
+        cleanroom_only: args.common.cleanroom || !has_prop,
         dry_run: args.dry_run,
     };
 
@@ -50,7 +51,7 @@ fn run_dvd_create(args: DvdCreateArgs) -> Result<()> {
         report.emu_gate.passed,
         report.inspection.overall_status
     );
-    emit_json_output(&report, args.json.as_deref())?;
+    emit_json_output(&report, args.common.json.as_deref())?;
     Ok(())
 }
 

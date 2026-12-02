@@ -106,8 +106,8 @@ pub(in super::super) fn discover_nor_dump(
         .collect();
 
     let mut bgo_sectors = Vec::new();
-    let mut eemul_1284 = Vec::new();
-    let mut eemul_f1 = Vec::new();
+    let mut eemul_1284_offs = Vec::new();
+    let mut eemul_f1_offs = Vec::new();
     for off in (0..nor.len()).step_by(0x1_0000) {
         if off + 8 > nor.len() {
             break;
@@ -117,12 +117,39 @@ pub(in super::super) fn discover_nor_dump(
             bgo_sectors.push(off);
         }
         if nor[off + 4..off + 8] == *b"1284" || nor[off..off + 4] == [0x00, 0x00, 0xF0, 0x0F] {
-            eemul_1284.push(format!("0x{off:06X}"));
+            eemul_1284_offs.push(off);
         }
         if nor[off + 5] == 0xF1 && off >= ipl_len {
-            eemul_f1.push(format!("0x{off:06X}"));
+            eemul_f1_offs.push(off);
         }
     }
+    let top64k_start = nor.len().saturating_sub(0x1_0000).max(ipl_len);
+    for off in (top64k_start..nor.len()).step_by(0x2000) {
+        if off + 8 > nor.len() {
+            break;
+        }
+        if (nor[off + 4..off + 8] == *b"1284" || nor[off..off + 4] == [0x00, 0x00, 0xF0, 0x0F])
+            && !eemul_1284_offs.contains(&off)
+        {
+            eemul_1284_offs.push(off);
+        }
+        if nor[off + 5] == 0xF1
+            && (off % 0x1_0000 == 0 || nor[off..off + 5] != [0xFF; 5])
+            && !eemul_f1_offs.contains(&off)
+        {
+            eemul_f1_offs.push(off);
+        }
+    }
+    eemul_1284_offs.sort_unstable();
+    eemul_f1_offs.sort_unstable();
+    let eemul_1284: Vec<String> = eemul_1284_offs
+        .into_iter()
+        .map(|o| format!("0x{o:06X}"))
+        .collect();
+    let eemul_f1: Vec<String> = eemul_f1_offs
+        .into_iter()
+        .map(|o| format!("0x{o:06X}"))
+        .collect();
 
     let bgo_audit = audit_bgo_nor_auto(&nor).ok();
     let spansion_blank = if nor.len() == 8 * 1024 * 1024 {
@@ -150,6 +177,7 @@ pub(in super::super) fn discover_nor_dump(
                     .unwrap_or_else(|| "Bootloader IPL".to_string()),
             ),
             signature: None,
+            bgo_max_pid: None,
         });
     }
     for m in &extr_matches {
@@ -161,6 +189,7 @@ pub(in super::super) fn discover_nor_dump(
                 policy: NorRegionPolicy::GatedUpperNor,
                 tag: Some("EXTRHEAD".to_string()),
                 signature: None,
+                bgo_max_pid: None,
             });
         }
     }
@@ -175,6 +204,7 @@ pub(in super::super) fn discover_nor_dump(
                 marker_byte_offset: 0,
                 marker_value: 0x01,
             }),
+            bgo_max_pid: None,
         });
     }
     if nor.len() >= 0x1_0000 {
@@ -189,6 +219,7 @@ pub(in super::super) fn discover_nor_dump(
                 marker_byte_offset: 5,
                 marker_value: 0xF1,
             }),
+            bgo_max_pid: None,
         });
     }
 

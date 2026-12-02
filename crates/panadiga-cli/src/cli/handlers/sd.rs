@@ -14,25 +14,26 @@ use super::json_io::emit_json_output;
 use crate::cli::args::{SdActions, SdArgs, SdCreateArgs};
 
 fn run_sd_create(args: SdCreateArgs) -> Result<()> {
-    let has_proprietary_source = args.digadiag.is_some()
-        || args.pana_dvd.is_some()
+    let has_proprietary_source = args.common.digadiag.is_some()
+        || args.common.pana_dvd.is_some()
         || args.include_pana_sd
         || args.pana_sd.is_some();
     let request = SdCardCreatorRequest {
         device_path: args.device.clone(),
         confirm_token: args
+            .common
             .confirm_token
             .as_deref()
             .map(normalize_flash_confirm_token),
         output_image_path: args.out.clone(),
-        model: args.model,
+        model: args.common.model,
         volume_mb: args.volume_mb,
-        loader_profile: args.loader_profile.parse()?,
-        digadiag_path: args.digadiag,
+        loader_profile: args.common.loader_profile.parse()?,
+        digadiag_path: args.common.digadiag,
         pana_sd_path: args.pana_sd.clone(),
-        pana_dvd_path: args.pana_dvd,
+        pana_dvd_path: args.common.pana_dvd,
         include_pana_sd: args.include_pana_sd || args.pana_sd.is_some(),
-        cleanroom_only: args.cleanroom || !has_proprietary_source,
+        cleanroom_only: args.common.cleanroom || !has_proprietary_source,
     };
 
     let report = match (args.out.as_ref(), args.device.as_ref()) {
@@ -71,7 +72,7 @@ fn run_sd_create(args: SdCreateArgs) -> Result<()> {
     for step in &report.next_steps {
         log_println!("  {step}");
     }
-    emit_json_output(&report, args.json.as_deref())?;
+    emit_json_output(&report, args.common.json.as_deref())?;
     Ok(())
 }
 

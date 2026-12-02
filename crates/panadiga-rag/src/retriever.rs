@@ -12,11 +12,7 @@ pub struct HybridRetriever<'a> {
 
 fn dense_ranks(scores: &[f64]) -> Vec<usize> {
     let mut ranked: Vec<usize> = (0..scores.len()).collect();
-    ranked.sort_unstable_by(|&a, &b| {
-        scores[b]
-            .partial_cmp(&scores[a])
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    ranked.sort_unstable_by(|&a, &b| scores[b].total_cmp(&scores[a]));
     let mut ranks = vec![usize::MAX; scores.len()];
     for (rank, &doc_idx) in ranked.iter().enumerate() {
         ranks[doc_idx] = rank;
@@ -118,11 +114,7 @@ impl<'a> HybridRetriever<'a> {
             });
         }
 
-        results.sort_by(|a, b| {
-            b.score
-                .partial_cmp(&a.score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        results.sort_by(|a, b| b.score.total_cmp(&a.score));
 
         let effective_k = if top_k == 0 { DEFAULT_TOP_K } else { top_k };
         results.truncate(effective_k);

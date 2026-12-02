@@ -13,13 +13,13 @@ use panadiga_core::re::{
     resolve_nor_stub_load_addr,
 };
 use serde_json::{Value, json};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::policy::McpSecurityPolicy;
 use crate::workspace::{
-    optional_non_empty_str, parse_u64_hex_or_dec, paths_refer_to_same_file, require_non_empty_str,
-    resolve_workspace_path,
+    MAX_MCP_TOOL_FILE_BYTES, optional_non_empty_str, parse_u64_hex_or_dec,
+    paths_refer_to_same_file, read_bounded_file, require_non_empty_str, resolve_workspace_path,
+    write_cow_artifact,
 };
 pub(super) fn parse_u32_arg(args: &Value, key: &str, default: u32) -> Result<u32> {
     let val = match args.get(key) {
@@ -72,7 +72,10 @@ where
 
     let out_path = match optional_non_empty_str(args, "output_path") {
         Some(out_raw) => resolve_workspace_path(ctx.workspace_root, out_raw)?,
-        None => default_out_fn(&in_path)?,
+        None => {
+            let def = default_out_fn(&in_path)?;
+            resolve_workspace_path(ctx.workspace_root, &def.to_string_lossy())?
+        }
     };
     ctx.policy
         .require_file_write(ctx.tool_name, Some(&out_path))?;
@@ -82,9 +85,9 @@ where
         }));
     }
     if paths_refer_to_same_file(&in_path, &out_path) {
-        return Ok(json!({
-            "error": "NON-DESTRUCTIVE SAFETY RULE: output_path must be a separate copy and cannot overwrite input_path."
-        }));
+        anyhow::bail!(
+            "NON-DESTRUCTIVE SAFETY RULE: output_path must be a separate copy and cannot overwrite input_path."
+        );
     }
     patch_fn(&in_path, &out_path)
 }
@@ -162,8 +165,7 @@ pub fn handle_nor_dumper_stub_with_policy(
 
     let mut saved_path: Option<String> = None;
     if let Some(out_path) = out_path_opt.as_deref() {
-        panadiga_core::re::bgo_unbrick::ensure_parent_dir(out_path)?;
-        fs::write(out_path, &payload)?;
+        write_cow_artifact(out_path, &payload)?;
         saved_path = Some(out_path.to_string_lossy().into_owned());
     }
 
@@ -210,7 +212,7 @@ pub fn handle_bgo_unbrick_with_policy(
         },
         args,
         |in_path| {
-            let raw = fs::read(in_path)?;
+            let raw = read_bounded_file(in_path, MAX_MCP_TOOL_FILE_BYTES)?;
             let payload = if raw.starts_with(b"EXTRHEAD") || raw.len() != PROG061_EXPECTED_SIZE {
                 unpack_extrhead(&raw, ExtrheadCryptMode::Auto)?.decompressed
             } else {
@@ -271,7 +273,7 @@ pub fn handle_main_passthrough_with_policy(
         },
         args,
         |in_path| {
-            let data = fs::read(in_path)?;
+            let data = read_bounded_file(in_path, MAX_MCP_TOOL_FILE_BYTES)?;
             Ok(serde_json::to_value(inspect_main_passthrough_sites(
                 &data,
             )?)?)

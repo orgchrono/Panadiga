@@ -4,7 +4,7 @@ use anyhow::Result;
 use panadiga_core::constants::{
     DEFAULT_FRM_CONTAINER_PATH, DEFAULT_HDD_IMAGE_PATH, LBA_JOURNAL_CATALOG_OFFSET,
     LBA_MIRROR_MBR_SECTOR, LBA_PARTITION_1_OFFSET, LBA_PARTITION_2_OFFSET, LBA_SECTOR_SIZE_BYTES,
-    PANASONIC_HDD_PARTITION_MAGIC, SPANSION_BOOTLOADER_SIZE_BYTES,
+    PANASONIC_HDD_PARTITION_MAGIC,
 };
 use panadiga_core::crypto::entropy::analyze_frm_slices;
 use panadiga_core::crypto::toc::analyze_toc;
@@ -18,15 +18,15 @@ use panadiga_core::nvram::{
 use panadiga_core::re::matshita_emu::parse_hex_payload;
 use panadiga_core::ssot::is_valid_nor_flash_size;
 use serde_json::{Value, json};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use super::forensics_re::parse_u32_arg;
 use crate::policy::McpSecurityPolicy;
 use crate::workspace::{
-    optional_non_empty_str, parse_u64_hex_or_dec, paths_refer_to_same_file, require_non_empty_str,
-    resolve_workspace_path,
+    MAX_MCP_TOOL_FILE_BYTES, optional_non_empty_str, parse_u64_hex_or_dec,
+    paths_refer_to_same_file, read_bounded_file, require_non_empty_str, resolve_workspace_path,
 };
 
 pub fn handle_inspect_hdd(args: &Value, workspace_root: &Path) -> Value {
@@ -100,9 +100,9 @@ pub fn handle_clean_nvram_with_policy(
     if let Some(out_path) = out_path_opt.as_deref() {
         policy.require_file_write("panadiga_clean_nvram", Some(out_path))?;
         if paths_refer_to_same_file(&input_path, out_path) {
-            return Ok(json!({
-                "error": "Forensic Invariant Violation: Cannot overwrite original flash dump in-place."
-            }));
+            anyhow::bail!(
+                "Forensic Invariant Violation: Cannot overwrite original flash dump in-place."
+            );
         }
     }
 
@@ -112,7 +112,7 @@ pub fn handle_clean_nvram_with_policy(
         }));
     }
 
-    let data = fs::read(&input_path)?;
+    let data = read_bounded_file(&input_path, MAX_MCP_TOOL_FILE_BYTES)?;
     if !is_valid_nor_flash_size(data.len() as u64) {
         return Ok(json!({
             "error": format!(
@@ -160,7 +160,7 @@ pub fn handle_clean_nvram_with_policy(
     Ok(json!({
         "status": "success",
         "action": if patch_hex.is_some() || action.eq_ignore_ascii_case("patch") { "patch" } else { "clean" },
-        "ipl_bytes_checked": SPANSION_BOOTLOADER_SIZE_BYTES,
+        "ipl_bytes_checked": nvram_start,
         "ipl_sha256": ipl_sha256,
         "nvram_original_sha256": nvram_orig_sha256,
         "clean_sha256": cleaned.report.clean_sha256,
@@ -177,7 +177,7 @@ pub fn handle_inspect_frm(args: &Value, workspace_root: &Path) -> Result<Value> 
         return Ok(json!({ "error": format!("FRM file not found: {}", frm_path.display()) }));
     }
 
-    let data = fs::read(&frm_path)?;
+    let data = read_bounded_file(&frm_path, MAX_MCP_TOOL_FILE_BYTES)?;
     let toc = analyze_toc(&data);
     let label = frm_path.to_string_lossy().to_string();
     let crypto_report = analyze_frm_slices(&data, None, &label, None, 25);

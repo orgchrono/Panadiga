@@ -401,5 +401,14 @@ fn ghidra_atlas_tool_and_resources_respect_32kb_cap_and_query_all_82_maps() {
             parsed.is_object() || parsed.is_array(),
             "{uri} valid JSON value"
         );
+        if uri == "panadiga://forensic-atlas" {
+            let total_funcs = parsed["total_functions"].as_u64().unwrap_or(0);
+            assert!(
+                total_funcs >= 189,
+                "forensic-atlas resource must declare total_functions >= 189, got {total_funcs}"
+            );
+            assert_eq!(parsed["shown_functions"], json!(0));
+            assert_eq!(parsed["truncated"], json!(true));
+        }
     }
 }

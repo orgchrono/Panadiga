@@ -94,16 +94,33 @@ pub fn flush_lines_chunk(
     flush_lines_chunk_with_page(chunks, guard, &target, lines_buf, end_line);
 }
 
+pub(crate) const MAX_MARKDOWN_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+pub(crate) fn read_bounded_markdown(file_path: &Path) -> Option<String> {
+    let meta = fs::symlink_metadata(file_path).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > MAX_MARKDOWN_FILE_BYTES {
+        return None;
+    }
+    fs::read_to_string(file_path).ok()
+}
+
 pub fn chunk_markdown_file(
     guard: &QueryGuard,
     subsystem: SubsystemType,
     file_path: &Path,
 ) -> Vec<Chunk> {
-    let content = match fs::read_to_string(file_path) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
+    let Some(content) = read_bounded_markdown(file_path) else {
+        return Vec::new();
     };
+    chunk_markdown_content(guard, subsystem, file_path, &content)
+}
 
+pub(crate) fn chunk_markdown_content(
+    guard: &QueryGuard,
+    subsystem: SubsystemType,
+    file_path: &Path,
+    content: &str,
+) -> Vec<Chunk> {
     let lines: Vec<&str> = content.lines().collect();
     let mut chunks = Vec::new();
     let doc_title = file_path

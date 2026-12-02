@@ -2,14 +2,13 @@
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use std::{fs, path::Path, time::Duration};
+use std::{path::Path, time::Duration};
 
 use panadiga_core::constants::{
     AM34_DAVIS_SEC_MMIO_BASE, AM34_FORBIDDEN_LETHAL_REG, DEFAULT_BAUD_RATE,
 };
 use panadiga_core::nvram::calculate_hashes;
 use panadiga_core::pico::panamon1::{Panamon1Client, Panamon1Transport, SerialPanamon1Transport};
-use panadiga_core::re::bgo_unbrick::ensure_parent_dir;
 use panadiga_core::re::davis_probe::{
     CompiledProbeStub, DAVIS_IDENTIFY_BUF_DEFAULT_VA, DAVIS_STUB_DEFAULT_VA, DavisProbeConfig,
     DavisProbeEngine, build_ata_identify_ec_stub, build_ch0_probe_stub, build_ch1_probe_stub,
@@ -23,7 +22,8 @@ use panadiga_core::re::eh55_bgo::{
 use super::forensics_re::parse_u32_arg;
 use crate::policy::McpSecurityPolicy;
 use crate::workspace::{
-    optional_non_empty_str, paths_refer_to_same_file, require_non_empty_str, resolve_workspace_path,
+    MAX_MCP_TOOL_FILE_BYTES, optional_non_empty_str, paths_refer_to_same_file, read_bounded_file,
+    require_non_empty_str, resolve_workspace_path, write_cow_artifact,
 };
 
 fn run_with_panamon1_client<T: Panamon1Transport, R>(
@@ -74,6 +74,25 @@ fn parse_drive_sel_opt(args: &Value) -> Result<u8> {
     }
 }
 
+fn validate_distinct_cow_dst(
+    policy: &McpSecurityPolicy,
+    tool_name: &str,
+    field_name: &str,
+    dst: Option<&Path>,
+    nor_path: &Path,
+    ref_nor_path: Option<&Path>,
+) -> Result<()> {
+    if let Some(target) = dst {
+        policy.require_file_write(tool_name, Some(target))?;
+        if paths_refer_to_same_file(nor_path, target)
+            || ref_nor_path.is_some_and(|rp| paths_refer_to_same_file(rp, target))
+        {
+            bail!("CoW safety violation: {field_name} must differ from input NOR paths");
+        }
+    }
+    Ok(())
+}
+
 pub fn handle_eh55_bgo_with_policy<T: Panamon1Transport>(
     args: &Value,
     workspace_root: &Path,
@@ -87,7 +106,7 @@ pub fn handle_eh55_bgo_with_policy<T: Panamon1Transport>(
                 .or_else(|| optional_non_empty_str(args, "input_path"))
                 .context("Missing 'nor_path' for eh55_bgo audit")?;
             let nor_path = resolve_workspace_path(workspace_root, nor_raw)?;
-            let nor = fs::read(&nor_path)?;
+            let nor = read_bounded_file(&nor_path, MAX_MCP_TOOL_FILE_BYTES)?;
             Ok(serde_json::to_value(audit_eh55_bgo_nor_8mb(&nor)?)?)
         }
         "plan" => {
@@ -95,34 +114,47 @@ pub fn handle_eh55_bgo_with_policy<T: Panamon1Transport>(
                 .or_else(|| optional_non_empty_str(args, "input_path"))
                 .context("Missing 'nor_path' for eh55_bgo plan")?;
             let nor_path = resolve_workspace_path(workspace_root, nor_raw)?;
+            let ref_nor_path = optional_non_empty_str(args, "reference_nor_path")
+                .map(|p| resolve_workspace_path(workspace_root, p))
+                .transpose()?;
             let out_plan_dst = optional_non_empty_str(args, "out_plan_path")
                 .map(|p| resolve_workspace_path(workspace_root, p))
                 .transpose()?;
             let cow_dst = optional_non_empty_str(args, "cow_out_path")
                 .map(|p| resolve_workspace_path(workspace_root, p))
                 .transpose()?;
-            if let Some(dst) = out_plan_dst.as_deref() {
-                policy.require_file_write("panadiga_eh55_bgo", Some(dst))?;
-            }
-            if let Some(dst) = cow_dst.as_deref() {
-                policy.require_file_write("panadiga_eh55_bgo", Some(dst))?;
-                if paths_refer_to_same_file(&nor_path, dst) {
-                    bail!("CoW safety violation: cow_out_path must differ from nor_path");
-                }
+            validate_distinct_cow_dst(
+                policy,
+                "panadiga_eh55_bgo",
+                "out_plan_path",
+                out_plan_dst.as_deref(),
+                &nor_path,
+                ref_nor_path.as_deref(),
+            )?;
+            validate_distinct_cow_dst(
+                policy,
+                "panadiga_eh55_bgo",
+                "cow_out_path",
+                cow_dst.as_deref(),
+                &nor_path,
+                ref_nor_path.as_deref(),
+            )?;
+            if let (Some(p_dst), Some(c_dst)) = (out_plan_dst.as_deref(), cow_dst.as_deref())
+                && paths_refer_to_same_file(p_dst, c_dst)
+            {
+                bail!("CoW safety violation: out_plan_path and cow_out_path must be distinct");
             }
 
-            let nor = fs::read(&nor_path)?;
-            let ref_bytes = optional_non_empty_str(args, "reference_nor_path")
-                .map(|p| {
-                    resolve_workspace_path(workspace_root, p).and_then(|abs| Ok(fs::read(abs)?))
-                })
+            let nor = read_bounded_file(&nor_path, MAX_MCP_TOOL_FILE_BYTES)?;
+            let ref_bytes = ref_nor_path
+                .as_deref()
+                .map(|abs| read_bounded_file(abs, MAX_MCP_TOOL_FILE_BYTES))
                 .transpose()?;
             let plan = build_bgo_repair_plan(&nor, ref_bytes.as_deref())?;
 
             let mut out_plan_saved = None;
             if let Some(dst) = out_plan_dst.as_deref() {
-                ensure_parent_dir(dst)?;
-                fs::write(dst, serde_json::to_vec_pretty(&plan)?)?;
+                write_cow_artifact(dst, &serde_json::to_vec_pretty(&plan)?)?;
                 out_plan_saved = Some(dst.display().to_string());
             }
             let mut cow_saved = None;
@@ -131,8 +163,7 @@ pub fn handle_eh55_bgo_with_policy<T: Panamon1Transport>(
                     .repaired_nor_image
                     .as_deref()
                     .context("Missing CoW repaired_nor_image")?;
-                ensure_parent_dir(dst)?;
-                fs::write(dst, img)?;
+                write_cow_artifact(dst, img)?;
                 cow_saved = Some(dst.display().to_string());
             }
             Ok(json!({
@@ -161,7 +192,8 @@ pub fn handle_eh55_bgo_with_policy<T: Panamon1Transport>(
             let backup_dir =
                 resolve_workspace_path(workspace_root, require_non_empty_str(args, "backup_dir")?)?;
             policy.require_file_write("panadiga_eh55_bgo", Some(&backup_dir))?;
-            let plan: BgoRepairPlan = serde_json::from_slice(&fs::read(&plan_path)?)
+            let plan_bytes = read_bounded_file(&plan_path, MAX_MCP_TOOL_FILE_BYTES)?;
+            let plan: BgoRepairPlan = serde_json::from_slice(&plan_bytes)
                 .with_context(|| format!("Parsing BgoRepairPlan {}", plan_path.display()))?;
             let no_trace = args
                 .get("no_boottrace")
@@ -273,7 +305,7 @@ pub fn handle_davis_probe_with_policy<T: Panamon1Transport>(
                     workspace_root,
                     require_non_empty_str(args, "input_path")?,
                 )?;
-                fs::read(&p)?
+                read_bounded_file(&p, MAX_MCP_TOOL_FILE_BYTES)?
             };
             let info = if raw.len() == 1024 {
                 parse_ata_identify_pio_buffer(&raw)?

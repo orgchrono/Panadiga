@@ -1,7 +1,6 @@
 //! Handlers for `panadiga_region_compat`, `panadiga_hdd_flash_inspect`,
 //! `panadiga_tbc_appliance_plan`, and `panadiga_nor_sector_audit`.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -10,7 +9,6 @@ use panadiga_core::hdd::writer::{
     PhysicalDriveInfo, compute_eh55_mirror_main_lba, enrich_safe_target_disks,
     inspect_safe_target_disks,
 };
-use panadiga_core::re::bgo_unbrick::ensure_parent_dir;
 use panadiga_core::re::nor_dumper::analyze_spansion_nor_sectors;
 use panadiga_core::re::region_compat::{
     LbsRegionPresetId, TvStandardKind, inspect_tv_calibration_bundle,
@@ -24,7 +22,8 @@ use serde_json::{Value, json};
 
 use crate::policy::McpSecurityPolicy;
 use crate::workspace::{
-    optional_non_empty_str, paths_refer_to_same_file, require_non_empty_str, resolve_workspace_path,
+    MAX_MCP_TOOL_FILE_BYTES, optional_non_empty_str, paths_refer_to_same_file, read_bounded_file,
+    require_non_empty_str, resolve_workspace_path, write_cow_artifact,
 };
 
 fn parse_lbs_preset(raw: &str) -> Result<LbsRegionPresetId> {
@@ -92,7 +91,8 @@ fn read_opt_file(args: &Value, key: &str, ws: &Path) -> Result<Option<Vec<u8>>> 
     optional_non_empty_str(args, key)
         .map(|p| {
             let abs = resolve_workspace_path(ws, p)?;
-            fs::read(&abs).with_context(|| format!("Reading {key}: {}", abs.display()))
+            read_bounded_file(&abs, MAX_MCP_TOOL_FILE_BYTES)
+                .with_context(|| format!("Reading {key}: {}", abs.display()))
         })
         .transpose()
 }
@@ -113,34 +113,32 @@ pub fn handle_region_compat_with_policy(
         "inspect_main" => {
             let in_path =
                 resolve_workspace_path(workspace_root, require_non_empty_str(args, "input_path")?)?;
-            let bytes = fs::read(&in_path)?;
+            let bytes = read_bounded_file(&in_path, MAX_MCP_TOOL_FILE_BYTES)?;
             Ok(serde_json::to_value(inspect_main_region_compat(&bytes)?)?)
         }
         "patch_main" => {
             let (in_path, out_path) = resolve_cow_paths(args, workspace_root, policy)?;
-            let mut bytes = fs::read(&in_path)?;
+            let mut bytes = read_bounded_file(&in_path, MAX_MCP_TOOL_FILE_BYTES)?;
             let mode: RegionCompatMode = optional_non_empty_str(args, "mode")
                 .unwrap_or("bypass")
                 .parse()?;
             let rep = patch_main_region_compat_in_place(&mut bytes, mode)?;
-            ensure_parent_dir(&out_path)?;
-            fs::write(&out_path, &bytes)?;
+            write_cow_artifact(&out_path, &bytes)?;
             Ok(json!({ "cow_output": out_path.display().to_string(), "report": rep }))
         }
         "inspect_dev" => {
             let in_path =
                 resolve_workspace_path(workspace_root, require_non_empty_str(args, "input_path")?)?;
-            let bytes = fs::read(&in_path)?;
+            let bytes = read_bounded_file(&in_path, MAX_MCP_TOOL_FILE_BYTES)?;
             Ok(serde_json::to_value(inspect_dev_bin_bytes(&bytes)?)?)
         }
         "patch_dev" => {
             let (in_path, out_path) = resolve_cow_paths(args, workspace_root, policy)?;
             let model = require_non_empty_str(args, "model")?;
             let oem = optional_single_char(args, "oem")?;
-            let bytes = fs::read(&in_path)?;
+            let bytes = read_bounded_file(&in_path, MAX_MCP_TOOL_FILE_BYTES)?;
             let (out, rep) = patch_dev_bin_bytes(&bytes, model, oem)?;
-            ensure_parent_dir(&out_path)?;
-            fs::write(&out_path, &out)?;
+            write_cow_artifact(&out_path, &out)?;
             Ok(json!({
                 "cow_output": out_path.display().to_string(),
                 "metadata_and_dev_oem_only": true,
@@ -156,7 +154,7 @@ pub fn handle_region_compat_with_policy(
                 .map(u8::try_from)
                 .transpose()
                 .map_err(|_| anyhow::anyhow!("target_flag exceeds u8"))?;
-            let bytes = fs::read(&in_path)?;
+            let bytes = read_bounded_file(&in_path, MAX_MCP_TOOL_FILE_BYTES)?;
             let (out, rep) = retarget_frm_toc_bytes(
                 &bytes,
                 optional_non_empty_str(args, "hw"),
@@ -164,8 +162,7 @@ pub fn handle_region_compat_with_policy(
                 oem,
                 flag,
             )?;
-            ensure_parent_dir(&out_path)?;
-            fs::write(&out_path, &out)?;
+            write_cow_artifact(&out_path, &out)?;
             Ok(json!({ "cow_output": out_path.display().to_string(), "report": rep }))
         }
         "inspect_tv_bundle" => {
@@ -257,7 +254,8 @@ pub fn handle_nor_sector_audit(args: &Value, workspace_root: &Path) -> Result<Va
         .or_else(|| optional_non_empty_str(args, "input_path"))
         .context("Missing required 'nor_path' argument")?;
     let nor_path = resolve_workspace_path(workspace_root, raw_path)?;
-    let nor = fs::read(&nor_path).with_context(|| format!("Reading {}", nor_path.display()))?;
+    let nor = read_bounded_file(&nor_path, MAX_MCP_TOOL_FILE_BYTES)
+        .with_context(|| format!("Reading {}", nor_path.display()))?;
     let rep = analyze_spansion_nor_sectors(&nor)?;
     Ok(serde_json::to_value(rep)?)
 }

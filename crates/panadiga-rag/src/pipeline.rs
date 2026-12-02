@@ -20,6 +20,19 @@ pub enum ChunkSourceFilter {
     Ghidra,
 }
 
+fn strip_citation_prefixes(claims_body: &str) -> String {
+    const PREFIX: &str = "• According to verified documentation [";
+    claims_body
+        .lines()
+        .map(|line| {
+            line.strip_prefix(PREFIX)
+                .and_then(|rest| rest.split_once("]: "))
+                .map_or(line, |(_, claim)| claim)
+        })
+        .collect::<Vec<&str>>()
+        .join("\n")
+}
+
 pub struct ZeroErrorRagEngine {
     pub guard: QueryGuard,
     pub indexer: HierarchicalIndexer,
@@ -203,7 +216,7 @@ impl ZeroErrorRagEngine {
         // ----------------------------------------------------------------------
         // Layer 4: Grounded Synthesis
         // ----------------------------------------------------------------------
-        let (claims_body, citations) = self.generator.synthesize_claims(&valid_results);
+        let (claims_body, mut citations) = self.generator.synthesize_claims(&valid_results);
         let mut answer_text = self.generator.wrap_grounded_answer(&q, &claims_body);
 
         // ----------------------------------------------------------------------
@@ -215,14 +228,18 @@ impl ZeroErrorRagEngine {
 
         // ----------------------------------------------------------------------
         // Layer 6: Hardware Safety Shield (Deterministic Post-Generation Veto)
+        // Strip synthetic [DocTitle, SectionTitle] prefixes before safety scanning
+        // so warning keywords in titles/headings cannot neutralize claim hazards.
         // ----------------------------------------------------------------------
-        let post_safety = self.safety_validator.validate(&claims_body, false);
+        let claims_for_safety = strip_citation_prefixes(&claims_body);
+        let post_safety = self.safety_validator.validate(&claims_for_safety, false);
 
         let mut is_abstained = false;
         let mut abstention_reason = None;
 
         if !critic_report.is_faithful {
             is_abstained = true;
+            citations.clear();
             abstention_reason = Some(format!(
                 "Self-RAG FactCritic detected ungrounded technical entities: {}",
                 critic_report.ungrounded_entities.join(", ")
@@ -246,6 +263,7 @@ impl ZeroErrorRagEngine {
 
         if !post_safety.is_safe {
             is_abstained = true;
+            citations.clear();
             abstention_reason = Some(
                 "Generated recommendations violated physical hardware safety invariants."
                     .to_string(),

@@ -87,9 +87,11 @@ impl HierarchicalIndexer {
     }
 
     pub fn chunk_markdown_file(&self, file_path: &Path) -> Vec<Chunk> {
-        let preview = fs::read_to_string(file_path).unwrap_or_default();
-        let subsystem = self.determine_subsystem(file_path, &preview);
-        markdown::chunk_markdown_file(&self.guard, subsystem, file_path)
+        let Some(content) = markdown::read_bounded_markdown(file_path) else {
+            return Vec::new();
+        };
+        let subsystem = self.determine_subsystem(file_path, &content);
+        markdown::chunk_markdown_content(&self.guard, subsystem, file_path, &content)
     }
 
     pub fn build_index_from_directories(&mut self, directories: Option<&[PathBuf]>) -> usize {
@@ -139,10 +141,14 @@ impl HierarchicalIndexer {
             }
         }
 
+        let manuals_root = root.join("manuals_and_schematics");
+        let curated_manuals = panadiga_core::manuals::load_curated_manual_set(&manuals_root);
         let mut pdf_cache = pdf::PdfDiskCache::load();
         let per_file: Vec<IndexedBucket> = candidate_files
             .par_iter()
-            .map(|path| self.index_single_file(path, &pdf_cache))
+            .map(|path| {
+                self.index_single_file(path, &pdf_cache, &manuals_root, curated_manuals.as_ref())
+            })
             .collect();
 
         let mut all_chunks = Vec::new();
@@ -192,7 +198,10 @@ impl HierarchicalIndexer {
         seen_canonical: &mut HashSet<PathBuf>,
         files: &mut Vec<PathBuf>,
     ) {
-        if !entry.exists() {
+        let Ok(meta) = fs::symlink_metadata(entry) else {
+            return;
+        };
+        if meta.file_type().is_symlink() {
             return;
         }
         if let Ok(canon) = fs::canonicalize(entry)
@@ -200,14 +209,41 @@ impl HierarchicalIndexer {
         {
             return;
         }
-        if entry.is_file() {
+        if meta.is_file() {
             files.push(entry.to_path_buf());
-        } else if entry.is_dir() {
-            Self::collect_recursive(entry, files);
+        } else if meta.is_dir() {
+            Self::collect_recursive(entry, seen_canonical, files, 0);
         }
     }
 
-    fn index_single_file(&self, path: &Path, pdf_cache: &pdf::PdfDiskCache) -> IndexedBucket {
+    fn should_index_pdf(
+        path: &Path,
+        default_manuals_root: &Path,
+        default_curated: Option<&HashSet<String>>,
+    ) -> bool {
+        if let Some(curated) = default_curated
+            && let Some(in_catalog) =
+                panadiga_core::manuals::check_curated_if_under(default_manuals_root, path, curated)
+        {
+            return in_catalog;
+        }
+        for anc in path.ancestors().skip(1) {
+            if anc.file_name().and_then(|s| s.to_str()) == Some("manuals_and_schematics")
+                && let Some(curated) = panadiga_core::manuals::load_curated_manual_set(anc)
+            {
+                return panadiga_core::manuals::is_curated_manual_pdf(anc, path, Some(&curated));
+            }
+        }
+        true
+    }
+
+    fn index_single_file(
+        &self,
+        path: &Path,
+        pdf_cache: &pdf::PdfDiskCache,
+        default_manuals_root: &Path,
+        default_curated: Option<&HashSet<String>>,
+    ) -> IndexedBucket {
         let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
         let path_lower = path.to_string_lossy().to_lowercase();
 
@@ -247,6 +283,9 @@ impl HierarchicalIndexer {
         {
             IndexedBucket::Symbols(ssot_atlas::chunk_profile_json(&self.guard, path))
         } else if fname.to_lowercase().ends_with(".pdf") {
+            if !Self::should_index_pdf(path, default_manuals_root, default_curated) {
+                return IndexedBucket::Skipped;
+            }
             let subsystem = self.determine_subsystem(path, "");
             let parsed = pdf::chunk_pdf_file(&self.guard, subsystem, path, pdf_cache);
             IndexedBucket::Pdf {
@@ -278,7 +317,16 @@ impl HierarchicalIndexer {
         self.stats.vocab_size = self.vector.vocab.len();
     }
 
-    fn collect_recursive(dir: &Path, files: &mut Vec<PathBuf>) {
+    fn collect_recursive(
+        dir: &Path,
+        seen_canonical: &mut HashSet<PathBuf>,
+        files: &mut Vec<PathBuf>,
+        depth: usize,
+    ) {
+        const MAX_INDEXER_DEPTH: usize = 32;
+        if depth > MAX_INDEXER_DEPTH {
+            return;
+        }
         let dir_name = dir.file_name().and_then(|s| s.to_str()).unwrap_or("");
         if matches!(
             dir_name,
@@ -297,13 +345,24 @@ impl HierarchicalIndexer {
         }
 
         if let Ok(entries) = fs::read_dir(dir) {
-            let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-            paths.sort();
+            let mut entries_vec: Vec<(PathBuf, fs::FileType)> = entries
+                .flatten()
+                .filter_map(|e| e.file_type().ok().map(|ft| (e.path(), ft)))
+                .collect();
+            entries_vec.sort_by(|a, b| a.0.cmp(&b.0));
 
-            for path in paths {
-                if path.is_dir() {
-                    Self::collect_recursive(&path, files);
-                } else if path.is_file() {
+            for (path, ft) in entries_vec {
+                if ft.is_symlink() {
+                    continue;
+                }
+                if ft.is_dir() {
+                    if let Ok(canon) = fs::canonicalize(&path)
+                        && !seen_canonical.insert(canon)
+                    {
+                        continue;
+                    }
+                    Self::collect_recursive(&path, seen_canonical, files, depth + 1);
+                } else if ft.is_file() {
                     files.push(path);
                 }
             }

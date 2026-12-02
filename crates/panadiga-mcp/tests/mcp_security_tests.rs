@@ -361,6 +361,7 @@ fn test_rag_query_preserves_file_path_and_search_manuals_blocks_injection() {
         Path::new("."),
     )
     .unwrap();
+    assert!(!rag["is_abstained"].as_bool().unwrap_or(true));
     let citations = rag["citations"].as_array().unwrap();
     assert!(!citations.is_empty());
     assert!(

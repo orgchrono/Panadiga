@@ -1,9 +1,38 @@
 //! Grounded synthesis generator enforcing zero-extrapolation and mandatory citations.
 
+use regex::Regex;
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 use super::config::MAX_CHUNKS_PER_PROMPT;
+use super::guardrails::{QueryGuard, compile_static_regex};
 use super::models::{ChunkMetadata, Citation, Query, RetrievalResult};
+
+static UNTRUSTED_DOCUMENT_TAG_RE: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| compile_static_regex(r"(?i)<(/?)untrusted_document\b"));
+
+fn escape_untrusted_delimiters(text: &str) -> String {
+    match &*UNTRUSTED_DOCUMENT_TAG_RE {
+        Ok(re) => re
+            .replace_all(text, "&lt;${1}UNTRUSTED_DOCUMENT")
+            .into_owned(),
+        Err(_) => text.replace('<', "&lt;"),
+    }
+}
+
+fn sanitize_chunk_for_prompt(guard: &QueryGuard, text: &str) -> String {
+    let scrubbed_lines: Vec<&str> = text
+        .lines()
+        .map(|line| {
+            if guard.process(line).is_injection {
+                "[REDACTED: prompt injection pattern detected]"
+            } else {
+                line
+            }
+        })
+        .collect();
+    escape_untrusted_delimiters(&scrubbed_lines.join("\n"))
+}
 
 fn format_chunk_location(meta: &ChunkMetadata) -> String {
     match meta.page {
@@ -26,25 +55,29 @@ impl GroundedGenerator {
     }
 
     pub fn build_grounded_prompt(&self, query: &Query, results: &[RetrievalResult]) -> String {
+        let guard = QueryGuard::new();
         let mut context_blocks = Vec::new();
         for (idx, res) in results.iter().take(MAX_CHUNKS_PER_PROMPT).enumerate() {
             let c = &res.chunk;
             let m = &c.metadata;
             let loc = format_chunk_location(m);
+            let safe_title = escape_untrusted_delimiters(&m.doc_title);
+            let safe_section = escape_untrusted_delimiters(&m.section_title);
+            let safe_text = sanitize_chunk_for_prompt(&guard, &c.text);
             let label = format!(
                 "[Doc {}: {} > {} ({})]",
                 idx + 1,
-                m.doc_title,
-                m.section_title,
+                safe_title,
+                safe_section,
                 loc,
             );
             if let Some(page_num) = m.page {
+                let safe_path = escape_untrusted_delimiters(&m.file_path).replace('"', "&quot;");
                 context_blocks.push(format!(
-                    "{label}\n<UNTRUSTED_DOCUMENT source=\"{}\" page=\"{}\">\n{}\n</UNTRUSTED_DOCUMENT>\n",
-                    m.file_path, page_num, c.text
+                    "{label}\n<UNTRUSTED_DOCUMENT source=\"{safe_path}\" page=\"{page_num}\">\n{safe_text}\n</UNTRUSTED_DOCUMENT>\n",
                 ));
             } else {
-                context_blocks.push(format!("{label}\n{}\n", c.text));
+                context_blocks.push(format!("{label}\n{safe_text}\n"));
             }
         }
 
@@ -73,6 +106,7 @@ impl GroundedGenerator {
             );
         }
 
+        let guard = QueryGuard::new();
         let mut citations = Vec::new();
         let mut extracted_facts = Vec::new();
         let mut seen_sections = HashSet::new();
@@ -90,19 +124,21 @@ impl GroundedGenerator {
                 .text
                 .lines()
                 .map(|l| l.trim())
-                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .filter(|l| !l.is_empty() && !l.starts_with('#') && !guard.process(l).is_injection)
                 .collect();
 
             if lines.is_empty() {
                 continue;
             }
 
-            let excerpt = lines
-                .iter()
-                .take(3)
-                .copied()
-                .collect::<Vec<&str>>()
-                .join(" ");
+            let excerpt = escape_untrusted_delimiters(
+                &lines
+                    .iter()
+                    .take(3)
+                    .copied()
+                    .collect::<Vec<&str>>()
+                    .join(" "),
+            );
             let citation_label = format!("[{}, {}]", meta.doc_title, meta.section_title);
 
             extracted_facts.push(format!(

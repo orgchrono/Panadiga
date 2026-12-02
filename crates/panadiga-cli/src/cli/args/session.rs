@@ -17,7 +17,7 @@ pub enum SessionActions {
     /// Initializes a segregated forensic session vault (`raw/`, `frm/`, `recompiled/`)
     Init {
         /// Panasonic DIGA target model ID (e.g. `DMR-EH55`)
-        #[arg(long, default_value = "DMR-EH55")]
+        #[arg(long, default_value = panadiga_core::constants::DEFAULT_MODEL_ID)]
         model: String,
 
         /// Bootloader loader profile (`ver061` or `ver063`)

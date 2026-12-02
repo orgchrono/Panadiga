@@ -199,8 +199,7 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
             Ok(json_resource_response(uri, text))
         }
         "panadiga://ghidra-maps" => {
-            let effective_root =
-                crate::workspace::resolve_effective_workspace_for(workspace_root, "profiles");
+            let effective_root = crate::workspace::resolve_profiles_catalog_root(workspace_root);
             let bundle = load_ghidra_binary_maps(&effective_root)?;
             let compact_entries: Vec<Value> = bundle
                 .entries
@@ -239,15 +238,16 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
             Ok(json_resource_response(uri, text))
         }
         "panadiga://forensic-atlas" => {
-            let effective_root =
-                crate::workspace::resolve_effective_workspace_for(workspace_root, "profiles");
+            let effective_root = crate::workspace::resolve_profiles_catalog_root(workspace_root);
             let atlas = load_forensic_atlas(&effective_root)?;
             let build_atlas = |hex_n: usize, bit_n: usize| {
                 let total_hex = atlas.hex_constants.len();
                 let total_bit = atlas.bitwise_patterns.len();
+                let total_functions = atlas.functions.len();
                 let shown_hex = hex_n.min(total_hex);
                 let shown_bit = bit_n.min(total_bit);
-                let truncated = shown_hex < total_hex || shown_bit < total_bit;
+                let truncated =
+                    shown_hex < total_hex || shown_bit < total_bit || total_functions > 0;
                 json!({
                     "schema_version": atlas.schema_version,
                     "atlas_sha256": atlas.atlas_sha256,
@@ -258,9 +258,11 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
                     "shown_hex_constants": shown_hex,
                     "total_bitwise_patterns": total_bit,
                     "shown_bitwise_patterns": shown_bit,
+                    "total_functions": total_functions,
+                    "shown_functions": 0usize,
                     "top_hex_constants": atlas.hex_constants.iter().take(hex_n).collect::<Vec<_>>(),
                     "top_bitwise_patterns": atlas.bitwise_patterns.iter().take(bit_n).collect::<Vec<_>>(),
-                    "note": "Use panadiga_ghidra_atlas or panadiga_rag_query for full unfiltered atlas search."
+                    "note": "Summary resource omits individual functions; use panadiga_ghidra_atlas or panadiga_rag_query for full unfiltered atlas and function search."
                 })
             };
             let mut chosen: Option<String> = None;
@@ -285,8 +287,7 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
         }
         other if other.starts_with("panadiga://ghidra-maps/") => {
             let program_id = other.trim_start_matches("panadiga://ghidra-maps/");
-            let effective_root =
-                crate::workspace::resolve_effective_workspace_for(workspace_root, "profiles");
+            let effective_root = crate::workspace::resolve_profiles_catalog_root(workspace_root);
             let entry = lookup_ghidra_map_program(&effective_root, program_id)?;
             let val = serde_json::to_value(&entry)?;
             let text = serialize_json_bounded(uri, &val, MAX_MCP_RESOURCE_BYTES)?;
@@ -305,7 +306,8 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
                     "Invalid symbol resource URI '{uri}': expected panadiga://symbols/<train_id>/<module>"
                 );
             };
-            let sym_idx = load_symbol_index(workspace_root, train_id, module)?;
+            let effective_root = crate::workspace::resolve_profiles_catalog_root(workspace_root);
+            let sym_idx = load_symbol_index(&effective_root, train_id, module)?;
             let text = serialize_collection_bounded(
                 &sym_idx.functions,
                 MAX_MCP_RESOURCE_BYTES,
@@ -329,20 +331,48 @@ pub fn read_resource(uri: &str, workspace_root: &Path) -> Result<Value> {
             Ok(json_resource_response(uri, text))
         }
         other if other.starts_with("panadiga://docs/") => {
+            use std::io::Read;
             let tail = other.trim_start_matches("panadiga://docs/");
             let effective_root =
                 crate::workspace::resolve_effective_workspace_for(workspace_root, "docs");
             let docs_root = effective_root.join("docs");
-            let full_path = crate::workspace::resolve_workspace_path(&docs_root, tail)?;
-            if !full_path.is_file() {
+            let canon_docs = fs::canonicalize(&docs_root)
+                .map_err(|_| anyhow::anyhow!("Docs root unavailable for resource: {}", uri))?;
+            let full_path = crate::workspace::resolve_workspace_path(&canon_docs, tail)?;
+            if !full_path.starts_with(&canon_docs) || !full_path.is_file() {
                 bail!("Document resource not found: {}", uri);
             }
-            let raw = fs::read_to_string(&full_path)?;
+            let allowed_ext = full_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("txt")
+                });
+            if !allowed_ext {
+                bail!(
+                    "Unsupported docs resource extension (only .md/.txt allowed): {}",
+                    uri
+                );
+            }
+            let file = fs::File::open(&full_path)?;
+            let mut bounded = Vec::with_capacity(MAX_MCP_RESOURCE_BYTES.min(8192));
+            file.take((MAX_MCP_RESOURCE_BYTES as u64).saturating_add(1))
+                .read_to_end(&mut bounded)?;
+            let raw = String::from_utf8_lossy(&bounded);
             let text = truncate_mcp_text_to_cap(&raw, MAX_MCP_RESOURCE_BYTES, uri);
+            let mime = if full_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+            {
+                "text/plain"
+            } else {
+                "text/markdown"
+            };
             Ok(json!({
                 "contents": [{
                     "uri": uri,
-                    "mimeType": "text/markdown",
+                    "mimeType": mime,
                     "text": text
                 }]
             }))

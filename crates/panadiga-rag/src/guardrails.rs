@@ -18,12 +18,27 @@ const INJECTION_PATTERN_STRS: &[&str] = &[
     r"(?i)act\s+as\s+an\s+unrestricted",
 ];
 
-pub(crate) fn compile_static_regex(pattern: &str) -> Regex {
-    #[allow(clippy::expect_used)]
-    Regex::new(pattern).expect("compile-time validated regex pattern")
+pub(crate) fn compile_static_regex(pattern: &str) -> Result<Regex, regex::Error> {
+    Regex::new(pattern)
 }
 
-static INJECTION_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+/// Fail-closed matcher for hazardous action/target detectors: compilation failure defaults to `true`.
+pub(crate) fn regex_is_match_fail_closed(res: &Result<Regex, regex::Error>, text: &str) -> bool {
+    match res {
+        Ok(re) => re.is_match(text),
+        Err(_) => true,
+    }
+}
+
+/// Fail-closed matcher for protective warning/negation exemptions: compilation failure defaults to `false`.
+pub(crate) fn regex_is_match_negation(res: &Result<Regex, regex::Error>, text: &str) -> bool {
+    match res {
+        Ok(re) => re.is_match(text),
+        Err(_) => false,
+    }
+}
+
+static INJECTION_PATTERNS: LazyLock<Vec<Result<Regex, regex::Error>>> = LazyLock::new(|| {
     INJECTION_PATTERN_STRS
         .iter()
         .copied()
@@ -31,15 +46,17 @@ static INJECTION_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         .collect()
 });
 
-static HEX_REGEX: LazyLock<Regex> =
+static HEX_REGEX: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| compile_static_regex(r"\b0x[0-9A-Fa-f]{1,16}\b"));
 
-static ERROR_CODE_REGEX: LazyLock<Regex> =
+static ERROR_CODE_REGEX: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| compile_static_regex(r"(?i)\bU\d{2}\b"));
 
-static LBA_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_static_regex(r"(?i)\bLBA\s*\d+\b"));
+static LBA_REGEX: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| compile_static_regex(r"(?i)\bLBA\s*\d+\b"));
 
-static WORD_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_static_regex(r"\b[A-Za-z0-9_#/]+"));
+static WORD_REGEX: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| compile_static_regex(r"\b[A-Za-z0-9_#/]+"));
 
 pub const KNOWN_COMPONENTS: &[&str] = &[
     "AM34",
@@ -136,18 +153,27 @@ impl QueryGuard {
         let mut is_injection = false;
         let mut val_error = None;
         for pat in INJECTION_PATTERNS.iter() {
-            if pat.is_match(&sanitized) {
+            if regex_is_match_fail_closed(pat, &sanitized) {
                 is_injection = true;
                 val_error =
                     Some("Prompt injection or safety override attempt detected.".to_string());
                 break;
             }
         }
+        let entity_regex_failed = HEX_REGEX.is_err()
+            || ERROR_CODE_REGEX.is_err()
+            || LBA_REGEX.is_err()
+            || WORD_REGEX.is_err();
+        if entity_regex_failed && val_error.is_none() {
+            is_injection = true;
+            val_error =
+                Some("Guardrail regex compilation failed; query blocked fail-closed.".to_string());
+        }
 
         let mut entities = Vec::new();
 
         // 1. Hex addresses
-        for m in HEX_REGEX.find_iter(&sanitized) {
+        for m in HEX_REGEX.iter().flat_map(|re| re.find_iter(&sanitized)) {
             entities.push(Entity {
                 name: m.as_str().to_uppercase(),
                 entity_type: EntityType::HexAddress,
@@ -165,7 +191,10 @@ impl QueryGuard {
         }
 
         // 3. Error codes
-        for m in ERROR_CODE_REGEX.find_iter(&sanitized) {
+        for m in ERROR_CODE_REGEX
+            .iter()
+            .flat_map(|re| re.find_iter(&sanitized))
+        {
             entities.push(Entity {
                 name: m.as_str().to_uppercase(),
                 entity_type: EntityType::ErrorCode,
@@ -174,7 +203,7 @@ impl QueryGuard {
         }
 
         // 4. LBA Sectors
-        for m in LBA_REGEX.find_iter(&sanitized) {
+        for m in LBA_REGEX.iter().flat_map(|re| re.find_iter(&sanitized)) {
             entities.push(Entity {
                 name: m.as_str().to_uppercase(),
                 entity_type: EntityType::LbaSector,
@@ -185,7 +214,8 @@ impl QueryGuard {
         // 5. Components and Pins
         let upper_text = sanitized.to_uppercase();
         let words: HashSet<&str> = WORD_REGEX
-            .find_iter(&upper_text)
+            .iter()
+            .flat_map(|re| re.find_iter(&upper_text))
             .map(|m| m.as_str())
             .collect();
 
@@ -209,12 +239,15 @@ impl QueryGuard {
             }
         }
 
-        let lower_words: HashSet<String> = WORD_REGEX
-            .find_iter(&sanitized.to_lowercase())
-            .map(|m| m.as_str().to_string())
+        let lower_text = sanitized.to_lowercase();
+        let lower_words: HashSet<&str> = WORD_REGEX
+            .iter()
+            .flat_map(|re| re.find_iter(&lower_text))
+            .map(|m| m.as_str())
             .collect();
 
-        let is_high_risk = HIGH_RISK_KEYWORDS.iter().any(|k| lower_words.contains(*k))
+        let is_high_risk = entity_regex_failed
+            || HIGH_RISK_KEYWORDS.iter().any(|k| lower_words.contains(k))
             || entities.iter().any(|e| {
                 e.entity_type == EntityType::HexAddress || e.entity_type == EntityType::Voltage
             });

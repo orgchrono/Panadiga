@@ -19,9 +19,30 @@ pub use protocol::{handle_jsonrpc_line, handle_jsonrpc_line_with_policy};
 pub use tools::{execute_tool, execute_tool_with_policy, tool_definitions};
 pub use workspace::resolve_workspace_root;
 
-use anyhow::Result;
-use std::io::{self, BufRead, Write};
+use anyhow::{Result, bail};
+use std::io::{self, BufRead, Read, Write};
 use std::path::Path;
+
+/// Hard ceiling (`4 MiB`) on a single JSON-RPC 2.0 request line over stdio.
+pub const MAX_MCP_JSONRPC_LINE_BYTES: usize = 4 * 1024 * 1024;
+
+fn read_bounded_jsonrpc_line<R: BufRead>(reader: &mut R) -> Result<Option<String>> {
+    let mut raw = Vec::new();
+    let n = reader
+        .by_ref()
+        .take((MAX_MCP_JSONRPC_LINE_BYTES as u64).saturating_add(1))
+        .read_until(b'\n', &mut raw)?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if raw.len() > MAX_MCP_JSONRPC_LINE_BYTES {
+        bail!(
+            "MCP JSON-RPC request line exceeded {} byte limit",
+            MAX_MCP_JSONRPC_LINE_BYTES
+        );
+    }
+    Ok(Some(String::from_utf8(raw)?))
+}
 
 /// Runs the JSON-RPC 2.0 MCP loop under an explicit [`McpSecurityPolicy`].
 pub fn run_stdio_with_policy<R: BufRead, W: Write>(
@@ -30,13 +51,7 @@ pub fn run_stdio_with_policy<R: BufRead, W: Write>(
     workspace_root: &Path,
     policy: &McpSecurityPolicy,
 ) -> Result<()> {
-    let mut line = String::new();
-    loop {
-        line.clear();
-        let bytes = reader.read_line(&mut line)?;
-        if bytes == 0 {
-            break;
-        }
+    while let Some(line) = read_bounded_jsonrpc_line(&mut reader)? {
         if let Some(resp) = handle_jsonrpc_line_with_policy(&line, workspace_root, policy) {
             writeln!(writer, "{}", serde_json::to_string(&resp)?)?;
             writer.flush()?;

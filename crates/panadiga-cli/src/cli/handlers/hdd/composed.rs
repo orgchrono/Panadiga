@@ -4,8 +4,8 @@
 
 use anyhow::Result;
 use panadiga_core::hdd::writer::{
-    BlockFlashDevice, ComposedHddFlashReport, ComposedHddFlashRequest, WindowsPhysicalFlashDevice,
-    execute_composed_meihfs_hdd_flash,
+    BlockFlashDevice, ComposedHddFlashReport, ComposedHddFlashRequest,
+    execute_composed_meihfs_hdd_flash, preflight_and_open_writable_hdd,
 };
 use panadiga_core::log_println;
 
@@ -27,6 +27,7 @@ pub(crate) fn build_composed_flash_request(
         confirmation_token: normalize_flash_confirm_token(&args.confirm_physical_drive),
         backup_dir: args.backup_dir.clone(),
         expected_gb_range,
+        allow_extended_4tb: args.range.allow_extended_4tb,
         detected_os_disks: None,
         main_source_path: args.main_source.clone(),
         drv_source_path: args.drv_source.clone(),
@@ -67,8 +68,14 @@ pub fn run_flash_composed_on_device<D: BlockFlashDevice>(
 }
 
 pub(crate) fn handle_flash_composed(args: FlashComposedArgs) -> Result<()> {
-    let _ = build_composed_flash_request(&args)?;
-    let mut device = WindowsPhysicalFlashDevice::open(&args.drive, true)?;
+    let req = build_composed_flash_request(&args)?;
+    let mut device = preflight_and_open_writable_hdd(
+        &req.device_path,
+        &req.confirmation_token,
+        req.expected_gb_range,
+        req.allow_extended_4tb,
+        None,
+    )?;
     let _ = run_flash_composed_on_device(&mut device, &args)?;
     Ok(())
 }
