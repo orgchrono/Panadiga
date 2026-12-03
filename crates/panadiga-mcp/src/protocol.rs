@@ -3,7 +3,9 @@
 use serde_json::{Value, json};
 use std::path::Path;
 
-use crate::policy::{McpSecurityPolicy, append_audit_entry, truncate_tool_output};
+use crate::policy::{
+    McpSecurityPolicy, append_audit_entry, truncate_tool_output, verify_audit_log_ready,
+};
 use crate::prompts::{get_prompt, list_prompts};
 use crate::resources::{list_resources, read_resource};
 use crate::tools::{execute_tool_with_policy, tool_definitions};
@@ -71,6 +73,14 @@ pub fn handle_jsonrpc_line_with_policy(
                 .filter(|v| v.is_object())
                 .cloned()
                 .unwrap_or_else(|| json!({}));
+
+            if let Err(audit_err) = verify_audit_log_ready(policy.audit_log_path.as_deref()) {
+                return Some(rpc_error(
+                    id,
+                    -32000,
+                    format!("MCP audit log failure: {audit_err}"),
+                ));
+            }
 
             match execute_tool_with_policy(tool_name, &tool_args, workspace_root, policy) {
                 Ok(out) => {

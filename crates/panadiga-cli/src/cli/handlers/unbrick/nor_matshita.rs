@@ -11,7 +11,8 @@ use panadiga_core::re::matshita_emu::{
     parse_unlock_container_mode, verify_unlock_frm_container,
 };
 use panadiga_core::re::{
-    build_nor_dumper_artifact, decode_nor_dump_stream, resolve_nor_stub_load_addr,
+    SdLoaderProfile, build_nor_dumper_artifact_for_profile, decode_nor_dump_stream,
+    resolve_nor_stub_load_addr,
 };
 use serde::Serialize;
 
@@ -52,14 +53,22 @@ pub(super) fn handle_nor_stub(
     load_addr: Option<&str>,
     out: Option<PathBuf>,
     wrap_digadiag: bool,
+    loader_profile: &str,
     json: Option<&std::path::Path>,
 ) -> Result<()> {
     let start_u32 = parse_u32_radix(start)?;
     let len_u32 = parse_u32_radix(len)?;
     let explicit_load = load_addr.map(parse_u32_radix).transpose()?;
     let load_u32 = resolve_nor_stub_load_addr(explicit_load, wrap_digadiag);
-    let (raw_stub_len, payload) =
-        build_nor_dumper_artifact(start_u32, len_u32, block_size, load_u32, wrap_digadiag)?;
+    let profile: SdLoaderProfile = loader_profile.parse()?;
+    let (raw_stub_len, payload) = build_nor_dumper_artifact_for_profile(
+        start_u32,
+        len_u32,
+        block_size,
+        load_u32,
+        wrap_digadiag,
+        profile,
+    )?;
     if let Some(p) = out {
         write_cli_output_bytes(&p, &payload)?;
         panadiga_core::log_println!(

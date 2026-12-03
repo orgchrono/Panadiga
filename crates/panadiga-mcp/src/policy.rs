@@ -213,11 +213,27 @@ fn read_last_audit_entry_hash_checked(path: &Path) -> Result<String> {
     if file_len == 0 {
         return Ok(genesis);
     }
-    let start_pos = file_len.saturating_sub(MAX_AUDIT_TAIL_BYTES);
-    file.seek(SeekFrom::Start(start_pos))?;
+    let seek_pos = if file_len > MAX_AUDIT_TAIL_BYTES {
+        file_len.saturating_sub(MAX_AUDIT_TAIL_BYTES + 1)
+    } else {
+        0
+    };
+    file.seek(SeekFrom::Start(seek_pos))?;
     let mut tail = Vec::new();
     file.read_to_end(&mut tail)?;
-    let tail_str = std::str::from_utf8(&tail).map_err(|e| {
+    let slice = if seek_pos > 0 {
+        let Some(nl_idx) = tail.iter().position(|&b| b == b'\n') else {
+            anyhow::bail!(
+                "MCP audit log corruption in '{}': trailing line exceeds {} byte window",
+                path.display(),
+                MAX_AUDIT_TAIL_BYTES
+            );
+        };
+        &tail[nl_idx + 1..]
+    } else {
+        tail.as_slice()
+    };
+    let tail_str = std::str::from_utf8(slice).map_err(|e| {
         anyhow::anyhow!(
             "MCP audit log corruption in '{}' (invalid UTF-8 tail): {e}",
             path.display()
@@ -245,6 +261,30 @@ fn read_last_audit_entry_hash_checked(path: &Path) -> Result<String> {
     Ok(hash.to_string())
 }
 
+fn with_audit_lock<T>(path: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    let _guard = AUDIT_CHAIN_LOCK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("MCP audit chain mutex poisoned"))?;
+    let lock_file = acquire_audit_lock_file(path)?;
+    let result = f();
+    let unlock_res = lock_file.unlock();
+    let val = result?;
+    unlock_res?;
+    Ok(val)
+}
+
+/// Pre-flight verification that the hash-chained MCP audit log is intact and writable before tool execution.
+pub fn verify_audit_log_ready(log_path: Option<&Path>) -> Result<()> {
+    let Some(path) = log_path else {
+        return Ok(());
+    };
+    with_audit_lock(path, || {
+        let _ = read_last_audit_entry_hash_checked(path)?;
+        let _file = OpenOptions::new().create(true).append(true).open(path)?;
+        Ok(())
+    })
+}
+
 /// Appends one tamper-evident hash-chained JSONL audit line per `tools/call` without exposing plaintext secrets.
 pub fn append_audit_entry(
     log_path: Option<&Path>,
@@ -256,11 +296,7 @@ pub fn append_audit_entry(
     let Some(path) = log_path else {
         return Ok(());
     };
-    let _guard = AUDIT_CHAIN_LOCK
-        .lock()
-        .map_err(|_| anyhow::anyhow!("MCP audit chain mutex poisoned"))?;
-    let lock_file = acquire_audit_lock_file(path)?;
-    let result = (|| -> Result<()> {
+    with_audit_lock(path, || {
         let canonical_args = serde_json::to_vec(args)?;
         let (_, args_sha256) = calculate_hashes(&canonical_args);
         let ts_unix_ms = SystemTime::now()
@@ -286,9 +322,5 @@ pub fn append_audit_entry(
         writeln!(file, "{record}")?;
         file.sync_data()?;
         Ok(())
-    })();
-    let unlock_res = lock_file.unlock();
-    result?;
-    unlock_res?;
-    Ok(())
+    })
 }

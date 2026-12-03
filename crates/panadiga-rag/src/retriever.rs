@@ -76,7 +76,10 @@ impl<'a> HybridRetriever<'a> {
                 0.0
             };
 
-            let rrf_score = (bm_comp + vec_comp) / max_rrf_normalizer;
+            let lex_strength = (lex / (lex + 1.5)).clamp(0.0, 1.0);
+            let sem_strength = sem.clamp(0.0, 1.0);
+            let signal_gate = lex_strength.max(sem_strength);
+            let rrf_score = ((bm_comp + vec_comp) / max_rrf_normalizer) * signal_gate;
 
             // Exact entity boost (+0.10 for direct hardware entity match)
             let mut boost = 0.0;

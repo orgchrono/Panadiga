@@ -10,10 +10,10 @@ pub mod render;
 use anyhow::{Context, Result, bail};
 use panadiga_core::crypto::parse_u32_radix;
 use panadiga_core::re::{
-    MainPassthroughMode, Prog061BgoPatchMode, build_passthrough_rsp_plan, extract_modules_from_frm,
-    inspect_main_passthrough_sites, inspect_prog061_container_bytes, inspect_sd_target,
-    inspect_unbrick_workspace, patch_main_passthrough_file,
-    patch_prog061_or_build_digadiag_with_policy,
+    MainPassthroughMode, Prog061BgoPatchMode, SdLoaderProfile, build_passthrough_rsp_plan,
+    extract_modules_from_frm, inspect_main_passthrough_sites, inspect_prog061_container_bytes,
+    inspect_sd_target, inspect_unbrick_workspace, patch_main_passthrough_file,
+    patch_prog061_or_build_digadiag_for_profile,
 };
 use std::fs;
 
@@ -39,13 +39,15 @@ pub fn handle_unbrick(args: UnbrickArgs) -> Result<()> {
         }
         UnbrickActions::Bgo(bgo) => {
             let parsed_mode: Prog061BgoPatchMode = bgo.mode.parse()?;
+            let profile: SdLoaderProfile = bgo.loader_profile.parse()?;
             if let Some(out_path) = bgo.output {
-                let rep = patch_prog061_or_build_digadiag_with_policy(
+                let rep = patch_prog061_or_build_digadiag_for_profile(
                     &bgo.input,
                     &out_path,
                     parsed_mode,
                     !bgo.raw_prog061,
                     bgo.allow_unsafe_bgo_format,
+                    profile,
                 )?;
                 println!(
                     "Patched BGO ({}) -> {} ({} B, wrapped={})",
@@ -112,6 +114,7 @@ pub fn handle_unbrick(args: UnbrickArgs) -> Result<()> {
             stub.load_addr.as_deref(),
             stub.out,
             stub.wrap_digadiag,
+            &stub.loader_profile,
             stub.json.as_deref(),
         ),
         UnbrickActions::DecodeNorDump(dec) => {

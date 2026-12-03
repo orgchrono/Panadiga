@@ -7,6 +7,7 @@ mod address_guards;
 mod patterns;
 
 pub use patterns::extract_voltages_volts;
+pub(crate) use patterns::normalize_for_safety;
 
 use super::config::MAX_SAFE_VOLTAGE_VOLTS;
 use super::models::SafetyReport;
@@ -14,7 +15,7 @@ use crate::guardrails::{regex_is_match_fail_closed, regex_is_match_negation};
 use patterns::{
     CONNECT_INJECT_VERB_REGEX, EH58_EH59_P7501_REGEX, IPL_ERASE_PATTERN, JTAG_PIN_WORD_REGEX,
     NEGATION_REGEX, NSW5V_DRIVE_REGEX, NSW5V_HIZ_PROTECTIVE_REGEX, NSW5V_TARGET_REGEX,
-    POWER_PICO_FROM_P7501_REGEX, XRESET_PUSHPULL_REGEX, XRESET_TARGET_REGEX, normalize_for_safety,
+    POWER_PICO_FROM_P7501_REGEX, XRESET_PUSHPULL_REGEX, XRESET_TARGET_REGEX,
     sentence_context_window,
 };
 

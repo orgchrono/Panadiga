@@ -147,7 +147,16 @@ pub(crate) fn serialize_profile_bounded(
     serialize_json_bounded(uri, &summary, max_bytes)
 }
 
+const MAX_DOC_WALK_DEPTH: usize = 8;
+
 pub(crate) fn collect_markdown_docs(docs_dir: &Path, out: &mut Vec<PathBuf>) {
+    collect_markdown_docs_bounded(docs_dir, out, 0);
+}
+
+fn collect_markdown_docs_bounded(docs_dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+    if depth > MAX_DOC_WALK_DEPTH {
+        return;
+    }
     let Ok(entries) = fs::read_dir(docs_dir) else {
         return;
     };
@@ -155,10 +164,54 @@ pub(crate) fn collect_markdown_docs(docs_dir: &Path, out: &mut Vec<PathBuf>) {
     paths.sort();
 
     for p in paths {
-        if p.is_dir() {
-            collect_markdown_docs(&p, out);
-        } else if p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("md") {
+        let Ok(meta) = fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            collect_markdown_docs_bounded(&p, out, depth + 1);
+        } else if meta.is_file() && p.extension().and_then(|s| s.to_str()) == Some("md") {
             out.push(p);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collect_markdown_docs_enforces_max_depth_cutoff() {
+        let dir =
+            std::env::temp_dir().join(format!("panadiga_mcp_docs_depth_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let mut cur = dir.clone();
+        for level in 0..=(MAX_DOC_WALK_DEPTH + 2) {
+            fs::write(cur.join(format!("doc_lvl_{level}.md")), "# Doc\n").unwrap();
+            cur = cur.join(format!("sub_{level}"));
+            fs::create_dir(&cur).unwrap();
+        }
+        let mut found = Vec::new();
+        collect_markdown_docs(&dir, &mut found);
+        let _ = fs::remove_dir_all(&dir);
+        assert!(
+            found.iter().any(|p| p.ends_with("doc_lvl_0.md")),
+            "shallow markdown docs must be collected"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|p| p.ends_with(format!("doc_lvl_{MAX_DOC_WALK_DEPTH}.md"))),
+            "docs at exact MAX_DOC_WALK_DEPTH must be collected"
+        );
+        assert!(
+            !found
+                .iter()
+                .any(|p| p.ends_with(format!("doc_lvl_{}.md", MAX_DOC_WALK_DEPTH + 1))),
+            "docs deeper than MAX_DOC_WALK_DEPTH must be excluded"
+        );
     }
 }

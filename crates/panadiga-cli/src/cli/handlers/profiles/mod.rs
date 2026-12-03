@@ -325,3 +325,42 @@ pub fn handle_profiles(args: ProfilesArgs) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod runtime_auth_tests {
+    use panadiga_core::ssot::{Capability, RuntimeFingerprint};
+
+    use super::open_registry;
+
+    #[test]
+    fn cli_profiles_authorize_requires_dump_size_for_offline_and_live_nvram_ops() {
+        let reg = open_registry(None).expect("builtin registry");
+        let denied = reg
+            .authorize(
+                "DMR-EH55",
+                Capability::NvramSanitizeOfflineCow,
+                &RuntimeFingerprint {
+                    dump_size_bytes: None,
+                    has_eemul_f1_marker: true,
+                    ..Default::default()
+                },
+                None,
+            )
+            .expect("resolve DMR-EH55");
+        assert!(denied.is_err(), "missing dump_size_bytes must fail closed");
+
+        let allowed = reg
+            .authorize(
+                "DMR-EH55",
+                Capability::NvramSanitizeOfflineCow,
+                &RuntimeFingerprint {
+                    dump_size_bytes: Some(8_388_608),
+                    has_eemul_f1_marker: true,
+                    ..Default::default()
+                },
+                None,
+            )
+            .expect("resolve DMR-EH55");
+        assert!(allowed.is_ok(), "8 MiB verified fingerprint must succeed");
+    }
+}

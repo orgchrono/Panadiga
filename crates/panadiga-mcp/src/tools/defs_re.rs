@@ -49,7 +49,7 @@ pub(super) fn re_tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "panadiga_nor_dumper_stub",
-            "description": format!("Assembles a read-only MN103S UART NOR flash dumper stub (`PANADMP1..PANADONE`, guarded strictly to 0x{:08X}/0x{:08X} windows) as a raw RSP RAM stub or 128 KiB DIGADIAG.FRM.", AM34_FLASH_BASE, AM34_FLASH_UNCACHED_BASE),
+            "description": format!("Assembles a read-only MN103S UART NOR flash dumper stub (`PANADMP1..PANADONE`, guarded strictly to 0x{:08X}/0x{:08X} windows) as a raw RSP RAM stub or `DIGADIAG.FRM` (`ver061` 256 KiB raw default or `ver063` 128 KiB EXTRHEAD).", AM34_FLASH_BASE, AM34_FLASH_UNCACHED_BASE),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -67,7 +67,12 @@ pub(super) fn re_tool_definitions() -> Vec<Value> {
                     },
                     "wrap_digadiag": {
                         "type": "boolean",
-                        "description": format!("Wrap stub inside a 131072-byte DIGADIAG.FRM (FVU / NOR_DMP, default load 0x{:08X}) instead of raw stub (default load 0x{:08X}).", DIGADIAG_NOR_STUB_LOAD_ADDR, DEFAULT_NOR_STUB_LOAD_ADDR)
+                        "description": format!("Wrap stub inside DIGADIAG.FRM (ver061 256 KiB raw by default, or 128 KiB EXTRHEAD under loader_profile='ver063', default load 0x{:08X}) instead of raw stub (default load 0x{:08X}).", DIGADIAG_NOR_STUB_LOAD_ADDR, DEFAULT_NOR_STUB_LOAD_ADDR)
+                    },
+                    "loader_profile": {
+                        "type": "string",
+                        "enum": ["ver061", "ver063"],
+                        "description": "Target bootloader profile when wrap_digadiag=true: 'ver061' (default 256 KiB raw DIGADIAG.FRM) or 'ver063' (128 KiB EXTRHEAD)."
                     },
                     "load_addr": {
                         "type": "string",
@@ -107,7 +112,12 @@ pub(super) fn re_tool_definitions() -> Vec<Value> {
                     },
                     "wrap_as_digadiag": {
                         "type": "boolean",
-                        "description": "Wrap patched PROG061 in 128 KiB EXTRHEAD DIGADIAG.FRM for Loader ver0.63 (default true). Pass false for raw 256 KiB DIGADIAG.FRM used by DMR-EH55 Loader ver0.61."
+                        "description": "Wrap patched PROG061 as DIGADIAG.FRM (default true; uses 256 KiB raw under loader_profile='ver061' default, or 128 KiB EXTRHEAD under 'ver063'). Pass false for exact PROG061 binary length."
+                    },
+                    "loader_profile": {
+                        "type": "string",
+                        "enum": ["ver061", "ver063"],
+                        "description": "Target bootloader profile when wrap_as_digadiag=true: 'ver061' (default, DMR-EH55 256 KiB raw) or 'ver063' (128 KiB EXTRHEAD)."
                     },
                     "output_path": {
                         "type": "string",

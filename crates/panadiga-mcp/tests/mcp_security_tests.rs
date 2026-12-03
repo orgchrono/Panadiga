@@ -378,3 +378,125 @@ fn test_rag_query_preserves_file_path_and_search_manuals_blocks_injection() {
     .unwrap();
     assert_eq!(manuals_inj["pdf_page_matches"].as_array().unwrap().len(), 0);
 }
+
+#[test]
+fn corrupted_audit_log_blocks_clean_nvram_before_creating_output() {
+    let ws = std::env::temp_dir().join(format!("panadiga_mcp_a37_corrupt_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&ws);
+    fs::create_dir_all(&ws).unwrap();
+
+    fs::write(ws.join("nor.bin"), vec![0xFFu8; 8 * 1024 * 1024]).unwrap();
+    let out_path = ws.join("clean.bin");
+    let audit_path = ws.join("audit.jsonl");
+    fs::write(&audit_path, "corrupted-non-json\n").unwrap();
+
+    let policy = McpSecurityPolicy {
+        allow_file_write: true,
+        allow_hardware_write: false,
+        hitl_token: None,
+        max_output_bytes: 65_536,
+        audit_log_path: Some(audit_path.clone()),
+    };
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 77,
+        "method": "tools/call",
+        "params": {
+            "name": "panadiga_clean_nvram",
+            "arguments": {
+                "input_file": "nor.bin",
+                "output_file": "clean.bin"
+            }
+        }
+    });
+
+    let resp = handle_jsonrpc_line_with_policy(&req.to_string(), &ws, &policy).unwrap();
+    let err_msg = resp["error"]["message"].as_str().unwrap_or("");
+    let audit_after = fs::read_to_string(&audit_path).unwrap();
+    let out_exists = out_path.exists();
+    let _ = fs::remove_dir_all(&ws);
+
+    assert_eq!(resp["error"]["code"].as_i64(), Some(-32000));
+    assert!(
+        err_msg.contains("audit log"),
+        "expected audit log pre-flight error, got: {err_msg}"
+    );
+    assert!(
+        !out_exists,
+        "mutating tool must NOT create output artifact when audit log pre-flight fails"
+    );
+    assert_eq!(audit_after, "corrupted-non-json\n");
+}
+
+#[test]
+fn audit_log_exceeding_16k_with_multibyte_utf8_appends_cleanly() {
+    let ws = std::env::temp_dir().join(format!("panadiga_mcp_a37_utf8_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&ws);
+    fs::create_dir_all(&ws).unwrap();
+
+    let audit_path = ws.join("audit_utf8.jsonl");
+    let valid_hash = "a".repeat(64);
+    let mut seed = String::new();
+    for idx in 0..160 {
+        let line = json!({
+            "ts_unix_ms": 1700000000000u64 + idx,
+            "tool": "panadiga_health",
+            "args_sha256": valid_hash,
+            "status": "ok",
+            "detail": format!("medição café ação bloco #{idx:03} 🔧"),
+            "prev_hash": valid_hash,
+            "entry_hash": valid_hash,
+        });
+        seed.push_str(&line.to_string());
+        seed.push('\n');
+    }
+    assert!(seed.len() > 24 * 1024, "seed log must exceed 16 KiB window");
+    fs::write(&audit_path, &seed).unwrap();
+
+    let append_res = panadiga_mcp::policy::append_audit_entry(
+        Some(&audit_path),
+        "panadiga_inspect_nor",
+        &json!({"file": "nor.bin"}),
+        "ok",
+        Some("verificação UTF-8 concluída"),
+    );
+    let verify_res = panadiga_mcp::policy::verify_audit_log_ready(Some(&audit_path));
+    let final_lines = fs::read_to_string(&audit_path)
+        .map(|s| s.lines().count())
+        .unwrap_or(0);
+    let _ = fs::remove_dir_all(&ws);
+
+    append_res.expect("appending past 16 KiB multibyte UTF-8 window must succeed");
+    verify_res.expect("pre-flight check must pass after multibyte tail append");
+    assert_eq!(final_lines, 161);
+}
+
+#[test]
+fn workspace_derived_path_accepts_canonical_prefix_while_raw_unc_is_rejected() {
+    let ws = std::env::temp_dir().join(format!("panadiga_mcp_a40_path_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&ws);
+    fs::create_dir_all(&ws).unwrap();
+
+    let canon_ws = fs::canonicalize(&ws).unwrap();
+    let derived = canon_ws.join("dump_cleaned.bin");
+    let derived_res = panadiga_mcp::workspace::resolve_workspace_derived_path(&ws, &derived);
+    let unc_dos_device =
+        panadiga_mcp::workspace::resolve_workspace_path(&ws, r"\\?\C:\Windows\win.ini");
+    let unc_network = panadiga_mcp::workspace::resolve_workspace_path(&ws, r"\\server\share\x.bin");
+
+    let _ = fs::remove_dir_all(&ws);
+
+    assert!(
+        derived_res.is_ok(),
+        "canonicalized workspace derived path must resolve cleanly: {:?}",
+        derived_res.err()
+    );
+    assert!(
+        unc_dos_device.is_err(),
+        "raw Windows extended-length device path must still be rejected"
+    );
+    assert!(
+        unc_network.is_err(),
+        "raw Windows UNC network path must still be rejected"
+    );
+}

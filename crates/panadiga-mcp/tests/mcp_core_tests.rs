@@ -543,5 +543,30 @@ fn test_mcp_containment_bounded_jsonrpc_docs_and_audit_chain() {
             .contains("MCP audit log failure")
     );
 
+    let auth_missing_size = execute_tool(
+        "panadiga_profiles_authorize",
+        &json!({
+            "model_id": "DMR-EH55",
+            "capability": "nvram_sanitize_offline_cow",
+            "has_eemul_f1_marker": true
+        }),
+        &tmp,
+    )
+    .unwrap();
+    assert_eq!(auth_missing_size["allowed"], false);
+
+    let auth_with_size = execute_tool(
+        "panadiga_profiles_authorize",
+        &json!({
+            "model_id": "DMR-EH55",
+            "capability": "nvram_sanitize_offline_cow",
+            "dump_size_bytes": SPANSION_FLASH_SIZE_BYTES,
+            "has_eemul_f1_marker": true
+        }),
+        &tmp,
+    )
+    .unwrap();
+    assert_eq!(auth_with_size["allowed"], true);
+
     let _ = fs::remove_dir_all(&tmp);
 }

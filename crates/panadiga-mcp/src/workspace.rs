@@ -105,6 +105,19 @@ pub fn resolve_workspace_path(root: &Path, raw: &str) -> Result<PathBuf> {
     canonicalize_within(&canon_root, &joined, trimmed)
 }
 
+/// Validates a path already derived inside `root` (stripping canonical `\\?\` prefix safely before jail validation).
+pub fn resolve_workspace_derived_path(root: &Path, derived: &Path) -> Result<PathBuf> {
+    let canon_root = fs::canonicalize(root)
+        .with_context(|| format!("Invalid MCP workspace root '{}'", root.display()))?;
+    if let Ok(rel) = derived.strip_prefix(&canon_root) {
+        let rel_str = rel.to_string_lossy();
+        if !rel_str.trim().is_empty() {
+            return resolve_workspace_path(root, &rel_str);
+        }
+    }
+    resolve_workspace_path(root, &derived.to_string_lossy())
+}
+
 fn canonicalize_within(canon_root: &Path, target: &Path, raw_label: &str) -> Result<PathBuf> {
     let mut cur = target.to_path_buf();
     let mut tail_segments: Vec<OsString> = Vec::new();

@@ -92,31 +92,43 @@ pub(super) fn check_hex_addresses_and_symbols(
 ) {
     for m in HEX_PATTERN.iter().flat_map(|re| re.find_iter(lower_text)) {
         let raw_hex = m.as_str();
-        let Ok(addr) = u64::from_str_radix(
-            raw_hex.trim_start_matches("0x").trim_start_matches("0X"),
-            16,
-        ) else {
+        let hex_digits = raw_hex
+            .trim_start_matches("0x")
+            .trim_start_matches("0X")
+            .replace('_', "");
+        let Ok(addr) = u64::from_str_radix(&hex_digits, 16) else {
             continue;
         };
 
         let context_window = sentence_context_window(lower_text, m.start(), m.end(), 120);
-        if addr != 0 && addr < 0x1000 && raw_hex.len() <= 4 {
+        if addr != 0 && addr < 0x1000 && hex_digits.len() <= 2 {
             continue;
         }
 
         let address_keywords = [
             "address",
+            "endereco",
+            "endereço",
             "offset",
             "flash",
+            "nor",
+            "ipl",
+            "bootloader",
+            "spansion",
             "starting at",
             "from 0x",
             "sector",
+            "setor",
             "sa0",
+            "sa1",
+            "sa2",
+            "sa3",
+            "sa10",
             "sa133",
             "range",
         ];
-        let is_address = raw_hex.len() >= 6
-            || addr >= 0x1000
+        let is_address = addr >= 0x0100_0000
+            || hex_digits.len() >= 6
             || address_keywords.iter().any(|k| context_window.contains(k));
         if !is_address {
             continue;

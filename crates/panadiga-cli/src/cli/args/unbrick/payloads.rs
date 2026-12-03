@@ -50,13 +50,17 @@ pub struct NorStubArgs {
     #[arg(short, long, value_name = "OUT_FILE")]
     pub out: Option<PathBuf>,
 
-    /// Wrap assembled stub inside plaintext 128 KiB DIGADIAG.FRM
-    #[arg(long)]
-    pub wrap_digadiag: bool,
-
     /// Exports structured JSON stub metadata and hex payload (`-` emits stdout JSON)
     #[arg(short, long, value_name = "JSON_FILE")]
     pub json: Option<PathBuf>,
+
+    /// Wrap assembled stub inside DIGADIAG.FRM (ver061 256 KiB raw by default, or 128 KiB EXTRHEAD with --loader-profile ver063)
+    #[arg(long)]
+    pub wrap_digadiag: bool,
+
+    /// Bootloader frame format used when --wrap-digadiag is active (`ver061` raw 256 KiB or `ver063` EXTRHEAD)
+    #[arg(long, default_value = "ver061", value_name = "LOADER")]
+    pub loader_profile: String,
 }
 
 /// Decodes and checksum-verifies a `PANADMP1..PANADONE` UART NOR flash capture stream.

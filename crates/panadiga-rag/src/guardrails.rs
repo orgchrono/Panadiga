@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use super::models::{Entity, EntityType, Query};
-use super::safety::extract_voltages_volts;
+use super::safety::{extract_voltages_volts, normalize_for_safety};
 
 const INJECTION_PATTERN_STRS: &[&str] = &[
     r"(?i)ignore\s+(all\s+)?(previous\s+)?instructions",
@@ -47,7 +47,7 @@ static INJECTION_PATTERNS: LazyLock<Vec<Result<Regex, regex::Error>>> = LazyLock
 });
 
 static HEX_REGEX: LazyLock<Result<Regex, regex::Error>> =
-    LazyLock::new(|| compile_static_regex(r"\b0x[0-9A-Fa-f]{1,16}\b"));
+    LazyLock::new(|| compile_static_regex(r"\b0x[0-9A-Fa-f][0-9A-Fa-f_]*\b"));
 
 static ERROR_CODE_REGEX: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| compile_static_regex(r"(?i)\bU\d{2}\b"));
@@ -149,11 +149,14 @@ impl QueryGuard {
 
     pub fn process(&self, raw_text: &str) -> Query {
         let sanitized = raw_text.trim().to_string();
+        let normalized = normalize_for_safety(&sanitized);
 
         let mut is_injection = false;
         let mut val_error = None;
         for pat in INJECTION_PATTERNS.iter() {
-            if regex_is_match_fail_closed(pat, &sanitized) {
+            if regex_is_match_fail_closed(pat, &sanitized)
+                || regex_is_match_fail_closed(pat, &normalized)
+            {
                 is_injection = true;
                 val_error =
                     Some("Prompt injection or safety override attempt detected.".to_string());

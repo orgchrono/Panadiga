@@ -235,7 +235,7 @@ fn test_new_re_bgo_nor_and_capacity_tools() {
     assert_eq!(packed_frm["verification"]["verified"], true);
     assert!(tmp.join("out/PANA_CD.FRM").is_file());
 
-    // NOR dumper DIGADIAG defaults to 0x50400000
+    // NOR dumper DIGADIAG defaults to 0x50400000 + ver0.61 (262,144 B raw); ver0.63 (131,072 B) opt-in
     let nor_digadiag = execute_tool_with_policy(
         "panadiga_nor_dumper_stub",
         &json!({
@@ -247,7 +247,19 @@ fn test_new_re_bgo_nor_and_capacity_tools() {
     )
     .unwrap();
     assert_eq!(nor_digadiag["load_addr"], "0x50400000");
-    assert_eq!(nor_digadiag["stub_size_bytes"], 131_072);
+    assert_eq!(nor_digadiag["stub_size_bytes"], 262_144);
+    let nor_digadiag_v063 = execute_tool_with_policy(
+        "panadiga_nor_dumper_stub",
+        &json!({
+            "wrap_digadiag": true,
+            "loader_profile": "ver063",
+            "output_path": "out/DIGADIAG_DMP_V063.FRM"
+        }),
+        &tmp,
+        &rw_policy,
+    )
+    .unwrap();
+    assert_eq!(nor_digadiag_v063["stub_size_bytes"], 131_072);
 
     // Guarded CoW NVRAM patch leaves original file untouched (verified DMR-EH55 dump with Loader ver0.61 + 0xF1 EEMUL marker)
     let flash_src = tmp.join("orig_8mb.bin");

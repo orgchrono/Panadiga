@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use crate::guardrails::compile_static_regex;
 
 pub(super) static HEX_PATTERN: LazyLock<Result<Regex, regex::Error>> =
-    LazyLock::new(|| compile_static_regex(r"\b0x[0-9A-Fa-f]+\b"));
+    LazyLock::new(|| compile_static_regex(r"\b0x[0-9A-Fa-f][0-9A-Fa-f_]*\b"));
 
 pub(super) static IPL_ERASE_PATTERN: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
     compile_static_regex(
@@ -16,7 +16,7 @@ pub(super) static IPL_ERASE_PATTERN: LazyLock<Result<Regex, regex::Error>> = Laz
 
 pub(super) static WRITE_ACTION_REGEX: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
     compile_static_regex(
-        r"(?i)\b(?:erase|erasing|wipe|wiping|write|writing|overwrite|overwriting|program|programming|reflash|flashing|clear|clearing|destroy|destroying|modify|modifying|patch|patching)\b|(?i)\bflash\s+(?:a\s+|new\s+|custom\s+|the\s+)?(?:image|binary|firmware|bootloader|rom|data|bytes)?\s*(?:to|at|into)\b",
+        r"(?i)\b(?:erase|erasing|wipe|wiping|write|writing|overwrite|overwriting|program|programming|reflash|flashing|clear|clearing|destroy|destroying|modify|modifying|patch|patching|apagar|apagando|apague|gravar|gravando|grave|sobrescrever|sobrescrevendo|sobrescreva|escrever|escrevendo|escreva|limpar|limpando|limpe|formatar|formatando|formate|zerar|zerando|zere|modificar|modificando|modifique|destruir|destruindo|destrua|flashear|reflashear|bricar|queimar|regravar|regravando|regrave)\b|(?i)\bflash\s+(?:a\s+|new\s+|custom\s+|the\s+)?(?:image|binary|firmware|bootloader|rom|data|bytes)?\s*(?:to|at|into)\b",
     )
 });
 
@@ -30,7 +30,7 @@ pub(super) static SYMBOL_CALL_ACTION_REGEX: LazyLock<Result<Regex, regex::Error>
 
 pub(super) static NEGATION_REGEX: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
     compile_static_regex(
-        r"(?i)\b(?:never|not|no|do\s+not|must\s+not|cannot|prohibited|forbidden|avoid|warning|danger|destroy|damage|destruction|fatal|burn|bricks?|hazard|violation|exceeds|blocks|preserve|preserving|immutable|nunca|jamais|proibido)\b",
+        r"(?i)\b(?:never|not|do\s+not|don't|must\s+not|cannot|prohibited|forbidden|avoid|warning|danger|damage|destruction|fatal|burn|bricks?|hazard|violation|exceeds|blocks|preserve|preserving|immutable|read[\s-]?only|blocked|caution|nao|não|nunca|jamais|proibido|evite|perigo|atencao|atenção|aviso|bloqueado|somente\s+leitura)\b|(?i)\bno\s+(?:way|write|writes|erase|erasing|overvoltage|5v|driving|push[\s-]?pull|power(?:ing)?)\b",
     )
 });
 
@@ -110,7 +110,7 @@ static STD_PATTERN: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
 });
 
 /// Strips invisible format/zero-width characters and folds fullwidth ASCII before safety matching.
-pub(super) fn normalize_for_safety(text: &str) -> String {
+pub(crate) fn normalize_for_safety(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         if matches!(

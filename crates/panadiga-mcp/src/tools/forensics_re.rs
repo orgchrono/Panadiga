@@ -7,10 +7,10 @@ use panadiga_core::hdd::{
 };
 use panadiga_core::nvram::calculate_hashes;
 use panadiga_core::re::{
-    MainPassthroughMode, PROG061_EXPECTED_SIZE, Prog061BgoPatchMode, build_nor_dumper_artifact,
-    build_passthrough_rsp_plan, inspect_main_passthrough_sites, inspect_prog061_bgo_sites,
-    patch_main_passthrough_file, patch_prog061_or_build_digadiag_with_policy,
-    resolve_nor_stub_load_addr,
+    MainPassthroughMode, PROG061_EXPECTED_SIZE, Prog061BgoPatchMode, SdLoaderProfile,
+    build_nor_dumper_artifact_for_profile, build_passthrough_rsp_plan,
+    inspect_main_passthrough_sites, inspect_prog061_bgo_sites, patch_main_passthrough_file,
+    patch_prog061_or_build_digadiag_for_profile, resolve_nor_stub_load_addr,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 use crate::policy::McpSecurityPolicy;
 use crate::workspace::{
     MAX_MCP_TOOL_FILE_BYTES, optional_non_empty_str, parse_u64_hex_or_dec,
-    paths_refer_to_same_file, read_bounded_file, require_non_empty_str, resolve_workspace_path,
-    write_cow_artifact,
+    paths_refer_to_same_file, read_bounded_file, require_non_empty_str,
+    resolve_workspace_derived_path, resolve_workspace_path, write_cow_artifact,
 };
 pub(super) fn parse_u32_arg(args: &Value, key: &str, default: u32) -> Result<u32> {
     let val = match args.get(key) {
@@ -74,7 +74,7 @@ where
         Some(out_raw) => resolve_workspace_path(ctx.workspace_root, out_raw)?,
         None => {
             let def = default_out_fn(&in_path)?;
-            resolve_workspace_path(ctx.workspace_root, &def.to_string_lossy())?
+            resolve_workspace_derived_path(ctx.workspace_root, &def)?
         }
     };
     ctx.policy
@@ -159,8 +159,17 @@ pub fn handle_nor_dumper_stub_with_policy(
         policy.require_file_write("panadiga_nor_dumper_stub", Some(out_path))?;
     }
 
-    let (raw_stub_size_bytes, payload) =
-        build_nor_dumper_artifact(start_addr, total_len, block_size, load_addr, wrap_digadiag)?;
+    let loader_profile: SdLoaderProfile = optional_non_empty_str(args, "loader_profile")
+        .unwrap_or("ver061")
+        .parse()?;
+    let (raw_stub_size_bytes, payload) = build_nor_dumper_artifact_for_profile(
+        start_addr,
+        total_len,
+        block_size,
+        load_addr,
+        wrap_digadiag,
+        loader_profile,
+    )?;
     let (_, stub_sha256) = calculate_hashes(&payload);
 
     let mut saved_path: Option<String> = None;
@@ -202,6 +211,9 @@ pub fn handle_bgo_unbrick_with_policy(
         .get("wrap_as_digadiag")
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
+    let loader_profile: SdLoaderProfile = optional_non_empty_str(args, "loader_profile")
+        .unwrap_or("ver061")
+        .parse()?;
 
     dispatch_inspect_or_patch(
         DispatchContext {
@@ -230,12 +242,13 @@ pub fn handle_bgo_unbrick_with_policy(
         },
         |in_path, out_path| {
             let mode: Prog061BgoPatchMode = mode_str.parse()?;
-            let report = patch_prog061_or_build_digadiag_with_policy(
+            let report = patch_prog061_or_build_digadiag_for_profile(
                 in_path,
                 out_path,
                 mode,
                 wrap,
                 allow_unsafe_bgo_format,
+                loader_profile,
             )?;
             Ok(serde_json::to_value(report)?)
         },

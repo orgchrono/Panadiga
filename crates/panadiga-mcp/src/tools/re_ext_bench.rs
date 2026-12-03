@@ -26,6 +26,19 @@ use crate::workspace::{
     require_non_empty_str, resolve_workspace_path, write_cow_artifact,
 };
 
+fn run_client_guarded<T: Panamon1Transport, R>(
+    mut client: Panamon1Client<T>,
+    f: impl FnOnce(&mut Panamon1Client<T>) -> Result<R>,
+) -> Result<R> {
+    let res = f(&mut client);
+    let close_res = client.close_bridge_and_isolate().map(|_| ());
+    match (res, close_res) {
+        (Ok(out), Ok(())) => Ok(out),
+        (Err(e), _) => Err(e),
+        (Ok(_), Err(ce)) => Err(ce),
+    }
+}
+
 fn run_with_panamon1_client<T: Panamon1Transport, R>(
     args: &Value,
     transport_override: Option<T>,
@@ -33,18 +46,12 @@ fn run_with_panamon1_client<T: Panamon1Transport, R>(
     f_serial: impl FnOnce(&mut Panamon1Client<SerialPanamon1Transport>) -> Result<R>,
 ) -> Result<R> {
     if let Some(t) = transport_override {
-        let mut client = Panamon1Client::new(t);
-        let out = f(&mut client)?;
-        let _ = client.close_bridge_and_isolate()?;
-        Ok(out)
+        run_client_guarded(Panamon1Client::new(t), f)
     } else {
         let port = require_non_empty_str(args, "port")?;
         let t =
             SerialPanamon1Transport::open(port, DEFAULT_BAUD_RATE, Duration::from_millis(1_500))?;
-        let mut client = Panamon1Client::new(t);
-        let out = f_serial(&mut client)?;
-        let _ = client.close_bridge_and_isolate()?;
-        Ok(out)
+        run_client_guarded(Panamon1Client::new(t), f_serial)
     }
 }
 

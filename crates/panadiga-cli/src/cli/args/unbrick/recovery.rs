@@ -26,6 +26,10 @@ pub struct BgoArgs {
     #[arg(long)]
     pub allow_unsafe_bgo_format: bool,
 
+    /// Target bootloader profile: ver061 (DMR-EH55 256 KiB raw DIGADIAG.FRM, default) or ver063 (128 KiB EXTRHEAD)
+    #[arg(long, default_value = "ver061", value_name = "PROFILE")]
+    pub loader_profile: String,
+
     /// Exports structured JSON report
     #[arg(short, long, value_name = "JSON_FILE")]
     pub json: Option<PathBuf>,
