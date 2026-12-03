@@ -202,6 +202,11 @@ pub fn filter_host_rsp_tcp_stream_for_flash(
             acc.drain(..hash + 3);
             continue;
         }
+        if !checksum_ok {
+            out.blocked_host_replies.push(b'-');
+            acc.drain(..hash + 3);
+            continue;
+        }
         match filter_host_rsp_packet_for_flash(&payload, flash_bytes, nor_policy) {
             None => {
                 out.forward_to_serial.extend_from_slice(&acc[..hash + 3]);

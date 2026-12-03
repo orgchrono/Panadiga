@@ -320,6 +320,39 @@ fn digaos_ssot_schema_default_config_and_cross_layer_hash_parity() -> Result<()>
     let export_res = export_all_ssot_projections(&temp_root);
     let _ = std::fs::remove_dir_all(&temp_root);
     export_res?;
+
+    // Drifted relational v2 profiles/ on disk MUST be rejected fail-closed by export_all_ssot_projections.
+    fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dst)?;
+        for entry in std::fs::read_dir(src)? {
+            let entry = entry?;
+            let dst_path = dst.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                copy_dir_recursive(&entry.path(), &dst_path)?;
+            } else {
+                std::fs::copy(entry.path(), dst_path)?;
+            }
+        }
+        Ok(())
+    }
+
+    let drift_root =
+        std::env::temp_dir().join(format!("panadiga_e2e_ssot_drift_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&drift_root);
+    copy_dir_recursive(&root.join("profiles"), &drift_root.join("profiles"))?;
+    let eh55_model_path = drift_root.join("profiles/models/dmr_eh55.json");
+    let mut eh55_val: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&eh55_model_path)?)?;
+    eh55_val["family_label"] = serde_json::Value::String("DMR-EH55 DRIFT".to_string());
+    std::fs::write(&eh55_model_path, serde_json::to_string_pretty(&eh55_val)?)?;
+    let drift_err = export_all_ssot_projections(&drift_root)
+        .expect_err("export_all_ssot_projections must fail closed when disk profiles/ drift");
+    assert!(
+        drift_err
+            .to_string()
+            .contains("Stale compiled profiles bundle")
+    );
+    let _ = std::fs::remove_dir_all(&drift_root);
     Ok(())
 }
 

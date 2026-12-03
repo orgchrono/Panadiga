@@ -69,7 +69,8 @@ if __name__ == "__main__":
 pub fn generate_ghidra_symbols() -> String {
     let symbols_block = render_symbol_specs(&symbol_specs());
     format!(
-        r#"# Ghidra Script: Panasonic DMR-EH55 Symbol & Peripheral Importer
+        r#"# -*- coding: utf-8 -*-
+# Ghidra Script: Panasonic DMR-EH55 Symbol & Peripheral Importer
 # @category Forensics.Panasonic
 # @author Panadiga Engineering Team (Generated from native Rust SSOT)
 

@@ -89,11 +89,12 @@ pub fn try_decode_stb_slot(slot_buf: &[u8]) -> Option<DecodedStbSlot> {
         .find(|s| s.starts_with("Model:"))
         .map(|s| s.trim_start_matches("Model:").trim().to_string());
     let payload = &slot_buf[256..];
+    const MAX_STB_DECODED_BYTES: usize = 16 * 1024 * 1024;
     if hdr_txt.contains("zlib:") && payload.starts_with(&[0x78]) {
-        let mut decoder = ZlibDecoder::new(payload);
+        let mut decoder = ZlibDecoder::new(payload).take((MAX_STB_DECODED_BYTES + 1) as u64);
         let mut out = Vec::new();
         decoder.read_to_end(&mut out).ok()?;
-        if out.is_empty() {
+        if out.is_empty() || out.len() > MAX_STB_DECODED_BYTES {
             return None;
         }
         return Some(DecodedStbSlot {
@@ -107,4 +108,27 @@ pub fn try_decode_stb_slot(slot_buf: &[u8]) -> Option<DecodedStbSlot> {
         model,
         is_zlib: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_decode_stb_slot_rejects_oversized_zlib_bomb() {
+        use flate2::{Compression, write::ZlibEncoder};
+        use std::io::Write;
+
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::best());
+        enc.write_all(&vec![0u8; 16 * 1024 * 1024 + 65_536])
+            .unwrap();
+        let compressed = enc.finish().unwrap();
+
+        let mut slot = vec![0u8; 256];
+        let hdr = b"CRC:00000000 Model:EH55 zlib:1";
+        slot[..hdr.len()].copy_from_slice(hdr);
+        slot.extend_from_slice(&compressed);
+
+        assert!(try_decode_stb_slot(&slot).is_none());
+    }
 }

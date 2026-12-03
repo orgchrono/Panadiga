@@ -374,4 +374,30 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn three_way_parity_blocks_cs0_aliases_straddles_and_extended_write_verbs() {
+        for blocked in [
+            "FAST_WRITE 80800000 04 CONFIRM_UPPER_NOR",
+            "FAST_WRITE 84800000 04 CONFIRM_UPPER_NOR",
+            "FAST_WRITE 807FFFF0 20 CONFIRM_UPPER_NOR",
+            "UARTSEND $M8003FFF0,20:AABB",
+            "UARTSEND $M807FFFF0,20:AABB",
+            "UARTSEND PROG 80000000",
+            "UARTSEND MEMSET 80000000 10",
+            "UARTSEND BURN 84000000",
+            "UARTSEND P 80000000",
+        ] {
+            assert!(
+                validate_interactive_pico_command(blocked).is_err(),
+                "expected E05 block for {blocked}"
+            );
+            assert!(
+                interactive_pico_command_requires_nonce(blocked),
+                "expected nonce requirement for {blocked}"
+            );
+        }
+        assert!(validate_interactive_pico_command("UARTSEND $M807FFFFF,1:FF").is_ok());
+        assert!(validate_interactive_pico_command("UARTSEND P 847F0000").is_ok());
+    }
 }

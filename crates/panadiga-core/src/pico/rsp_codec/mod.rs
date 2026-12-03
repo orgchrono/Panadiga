@@ -27,7 +27,7 @@ pub use policy::{
     NorWritePolicy, build_am34_gdb_memory_map_xml, build_am34_gdb_memory_map_xml_for_flash,
     filter_host_rsp_packet, filter_host_rsp_packet_for_flash, filter_host_rsp_tcp_stream,
     filter_host_rsp_tcp_stream_for_flash, find_unescaped_rsp_hash, is_am34_lethal_mmio_address,
-    is_critical_ipl_boot_address, is_ipl_readonly_address, is_nor_write_blocked_for_flash,
-    is_nor_write_blocked_with_policy, nor_nvram_offset_for_flash, normalize_flash_bytes,
-    parse_loopback_socket_addr, verify_rsp_frame_checksum,
+    is_critical_ipl_boot_address, is_cs0_alias_mirror_for_flash, is_ipl_readonly_address,
+    is_nor_write_blocked_for_flash, is_nor_write_blocked_with_policy, nor_nvram_offset_for_flash,
+    normalize_flash_bytes, parse_loopback_socket_addr, verify_rsp_frame_checksum,
 };

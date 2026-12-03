@@ -28,9 +28,6 @@ pub fn is_current_user_admin() -> bool {
     if cfg!(target_os = "android") {
         return false;
     }
-    if std::env::var("EUID").ok().is_some_and(|v| v.trim() == "0") {
-        return true;
-    }
     #[cfg(not(target_os = "android"))]
     {
         std::process::Command::new("id")

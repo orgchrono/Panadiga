@@ -246,10 +246,14 @@ fn loopback_socket_validation_and_host_rsp_filter_enforce_barriers() {
 
     // Split chunk streaming holds incomplete frame and strips blocked frame cleanly
     let mut acc = Vec::new();
-    let r1 = filter_host_rsp_tcp_stream(&mut acc, b"+$mC000100C,", &mut pol);
+    let bad_mmio = format!("+$mC000100C,4#{:02x}", rsp_checksum(b"mC000100C,4"));
+    let split_at = bad_mmio.len() - 4;
+    let r1 = filter_host_rsp_tcp_stream(&mut acc, &bad_mmio.as_bytes()[..split_at], &mut pol);
     assert_eq!(r1.forward_to_serial, b"+");
     assert!(r1.blocked_host_replies.is_empty());
-    let r2 = filter_host_rsp_tcp_stream(&mut acc, b"4#aa$g#67", &mut pol);
+    let mut second_chunk = bad_mmio.as_bytes()[split_at..].to_vec();
+    second_chunk.extend_from_slice(b"$g#67");
+    let r2 = filter_host_rsp_tcp_stream(&mut acc, &second_chunk, &mut pol);
     assert_eq!(r2.forward_to_serial, b"$g#67");
     assert_eq!(r2.blocked_host_replies, b"+$E05#aa");
 }
@@ -295,14 +299,20 @@ fn host_rsp_policy_and_memory_map_adapt_to_4mb_and_16mb_flash_sizes() {
     );
 
     let mut acc = Vec::new();
-    let res16 = filter_host_rsp_tcp_stream_for_flash(
-        &mut acc,
-        b"$M807F0000,4:ffffffff#00$M80FE0000,4:ffffffff#00",
-        16 * 1024 * 1024,
-        &mut pol16,
+    let f_upper = format!(
+        "$M807F0000,4:ffffffff#{:02x}",
+        rsp_checksum(b"M807F0000,4:ffffffff")
     );
+    let f_nvram = format!(
+        "$M80FE0000,4:ffffffff#{:02x}",
+        rsp_checksum(b"M80FE0000,4:ffffffff")
+    );
+    let mut combined = f_upper.into_bytes();
+    combined.extend_from_slice(f_nvram.as_bytes());
+    let res16 =
+        filter_host_rsp_tcp_stream_for_flash(&mut acc, &combined, 16 * 1024 * 1024, &mut pol16);
     assert_eq!(res16.blocked_host_replies, b"+$E05#aa");
-    assert_eq!(res16.forward_to_serial, b"$M80FE0000,4:ffffffff#00");
+    assert_eq!(res16.forward_to_serial, f_nvram.as_bytes());
 
     assert!(
         filter_host_rsp_packet_for_flash(b"qRcmd,70696e67", 8 * 1024 * 1024, &mut pol16).is_some()

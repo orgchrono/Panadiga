@@ -9,19 +9,21 @@ use super::{
     PROG061_BASE_VA, Prog061BgoPatchMode, Prog061BgoPatchReport, decode_prog061_payload,
     inspect_prog061_bgo_sites, patch_prog061_bgo_in_place_with_policy,
 };
-use crate::constants::PANA_DIGADIAG_FRM_SIZE;
+use crate::constants::{PANA_DIGADIAG_FRM_SIZE, PANA_DIGADIAG_RAW_VER061_SIZE};
 use crate::crypto::build_digadiag_frm;
 use crate::nvram::{calculate_hashes, resolve_input_path};
+use crate::re::SdLoaderProfile;
 
 pub use panadiga_constants::forensic::ensure_parent_dir;
 
-/// Applies `mode` using explicit unsafe-override policy and optionally wraps as 128 KiB `DIGADIAG.FRM`.
-pub fn patch_prog061_or_build_digadiag_with_policy(
+/// Applies `mode` using explicit unsafe-override policy and optionally wraps as `DIGADIAG.FRM` for `loader_profile`.
+pub fn patch_prog061_or_build_digadiag_for_profile(
     input_path: &Path,
     output_path: &Path,
     mode: Prog061BgoPatchMode,
     wrap_as_digadiag: bool,
     allow_unsafe_auto_format: bool,
+    loader_profile: SdLoaderProfile,
 ) -> Result<Prog061BgoPatchReport> {
     let resolved_in = resolve_input_path(input_path)?;
     let raw = fs::read(&resolved_in)
@@ -36,15 +38,30 @@ pub fn patch_prog061_or_build_digadiag_with_policy(
     let inspection_after = inspect_prog061_bgo_sites(&payload)?;
 
     let out_bytes = if wrap_as_digadiag {
-        let (frm, _) = build_digadiag_frm(
-            &payload,
-            PROG061_BASE_VA,
-            "FVU ",
-            "PROG061",
-            4,
-            PANA_DIGADIAG_FRM_SIZE,
-        )?;
-        frm
+        match loader_profile {
+            SdLoaderProfile::Ver061RawSd48 => {
+                if payload.len() > PANA_DIGADIAG_RAW_VER061_SIZE {
+                    anyhow::bail!(
+                        "PROG061 payload ({} B) exceeds ver0.61 raw 256 KiB DIGADIAG limit",
+                        payload.len()
+                    );
+                }
+                let mut raw_256k = vec![0xFFu8; PANA_DIGADIAG_RAW_VER061_SIZE];
+                raw_256k[..payload.len()].copy_from_slice(&payload);
+                raw_256k
+            }
+            SdLoaderProfile::Ver063ExtrheadSd64 => {
+                let (frm, _) = build_digadiag_frm(
+                    &payload,
+                    PROG061_BASE_VA,
+                    "FVU ",
+                    "PROG061",
+                    4,
+                    PANA_DIGADIAG_FRM_SIZE,
+                )?;
+                frm
+            }
+        }
     } else {
         payload
     };
@@ -73,6 +90,24 @@ pub fn patch_prog061_or_build_digadiag_with_policy(
         inspection_before,
         inspection_after,
     })
+}
+
+/// Applies `mode` using explicit unsafe-override policy and optionally wraps as EH55 `ver0.61` 256 KiB raw `DIGADIAG.FRM`.
+pub fn patch_prog061_or_build_digadiag_with_policy(
+    input_path: &Path,
+    output_path: &Path,
+    mode: Prog061BgoPatchMode,
+    wrap_as_digadiag: bool,
+    allow_unsafe_auto_format: bool,
+) -> Result<Prog061BgoPatchReport> {
+    patch_prog061_or_build_digadiag_for_profile(
+        input_path,
+        output_path,
+        mode,
+        wrap_as_digadiag,
+        allow_unsafe_auto_format,
+        SdLoaderProfile::Ver061RawSd48,
+    )
 }
 
 /// Fail-closed entry point matching historical signature (`allow_unsafe_auto_format = false`).

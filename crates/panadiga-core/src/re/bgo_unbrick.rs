@@ -22,7 +22,8 @@ mod retarget_tests;
 mod tests;
 
 pub use io::{
-    ensure_parent_dir, patch_prog061_or_build_digadiag, patch_prog061_or_build_digadiag_with_policy,
+    ensure_parent_dir, patch_prog061_or_build_digadiag,
+    patch_prog061_or_build_digadiag_for_profile, patch_prog061_or_build_digadiag_with_policy,
 };
 pub use patcher::{
     decode_prog061_payload, inspect_prog061_bgo_sites, inspect_prog061_container_bytes,

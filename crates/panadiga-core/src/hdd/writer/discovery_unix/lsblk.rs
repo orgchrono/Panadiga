@@ -132,8 +132,25 @@ fn parse_lsblk_device_entry(
         "DISK".to_string()
     };
     let removable = json_bool_lossy(dev.get("rm"));
+    let is_read_only = json_bool_lossy(dev.get("ro"));
     let is_system_drive = mount_points.iter().any(|mp| is_critical_os_mount(mp))
         || extra_os_root_disks.iter().any(|d| d == &device_path);
+    let safe_to_write = !is_system_drive && !is_read_only && !is_virtual;
+    let lockout_reason = if is_system_drive {
+        Some(format!(
+            "LOCKED: Linux OS root/system/swap drive ({device_path})"
+        ))
+    } else if is_read_only {
+        Some(format!(
+            "LOCKED: Read-only Linux block device ({device_path})"
+        ))
+    } else if is_virtual {
+        Some(format!(
+            "LOCKED: Virtual Linux block device ({device_path})"
+        ))
+    } else {
+        None
+    };
     let drive_role = classify_drive_role(
         &device_path,
         &bus_type,
@@ -148,9 +165,8 @@ fn parse_lsblk_device_entry(
         size_bytes,
         size_gb,
         is_system_drive,
-        safe_to_write: !is_system_drive,
-        lockout_reason: is_system_drive
-            .then(|| format!("LOCKED: Linux OS root/system drive ({device_path})")),
+        safe_to_write,
+        lockout_reason,
         drive_role,
         bus_type,
         removable,
@@ -208,6 +224,9 @@ fn parse_sys_block_entry(
     let removable = fs::read_to_string(entry.path().join("removable"))
         .map(|s| s.trim() == "1")
         .unwrap_or(false);
+    let is_read_only = fs::read_to_string(entry.path().join("ro"))
+        .map(|s| s.trim() == "1")
+        .unwrap_or(false);
     let mut mount_points = Vec::new();
     let mut partitions = Vec::new();
     for (src, mp, fstype) in mounts {
@@ -241,15 +260,24 @@ fn parse_sys_block_entry(
         model
     };
     let drive_role = classify_drive_role(&dev_path, bus, &label, removable, size_bytes, is_system);
+    let safe_to_write = !is_system && !is_read_only;
+    let lockout_reason = if is_system {
+        Some(format!(
+            "LOCKED: Linux OS root/system/swap drive ({dev_path})"
+        ))
+    } else if is_read_only {
+        Some(format!("LOCKED: Read-only Linux block device ({dev_path})"))
+    } else {
+        None
+    };
     Some(PhysicalDriveInfo {
         device_path: dev_path.clone(),
         display_name: format!("{label} ({bus}, {:.1} GB)", size_bytes as f64 / 1e9),
         size_bytes,
         size_gb: size_bytes as f64 / 1e9,
         is_system_drive: is_system,
-        safe_to_write: !is_system,
-        lockout_reason: is_system
-            .then(|| format!("LOCKED: Linux OS root/system drive ({dev_path})")),
+        safe_to_write,
+        lockout_reason,
         drive_role,
         bus_type: bus.to_string(),
         removable,
@@ -260,7 +288,7 @@ fn parse_sys_block_entry(
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn list_linux_sys_block_fallback(os_disks: &[String]) -> Vec<PhysicalDriveInfo> {
+pub(crate) fn list_linux_sys_block_fallback(os_disks: &[String]) -> Vec<PhysicalDriveInfo> {
     let mounts = fs::read_to_string("/proc/mounts")
         .map(|txt| parse_proc_mounts_entries(&txt))
         .unwrap_or_default();

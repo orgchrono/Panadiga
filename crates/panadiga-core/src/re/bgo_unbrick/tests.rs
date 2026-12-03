@@ -114,9 +114,26 @@ fn test_prog061_bgo_patch_modes_and_digadiag_roundtrip() {
     )
     .unwrap();
     assert!(report.digadiag_wrapped);
-    assert_eq!(report.output_size, 0x2_0000);
+    assert_eq!(report.output_size, 0x4_0000);
     assert_eq!(report.inspection_before.detected_mode, "FACTORY_ORIGINAL");
     assert_eq!(report.inspection_after.detected_mode, "BYPASS_CHECKS_ONLY");
+    assert_eq!(
+        inspect_prog061_bgo_sites(&fs::read(&diag_out).unwrap())
+            .unwrap()
+            .detected_mode,
+        "BYPASS_CHECKS_ONLY"
+    );
+
+    let report_v063 = patch_prog061_or_build_digadiag_for_profile(
+        &raw_in,
+        &diag_out,
+        Prog061BgoPatchMode::BypassChecksOnly,
+        true,
+        false,
+        crate::re::SdLoaderProfile::Ver063ExtrheadSd64,
+    )
+    .unwrap();
+    assert_eq!(report_v063.output_size, 0x2_0000);
 
     let unpacked =
         unpack_extrhead(&fs::read(&diag_out).unwrap(), ExtrheadCryptMode::Plain).unwrap();

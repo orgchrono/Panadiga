@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 
 use super::{
     DavisProbeConfig, DavisProbeReport, DavisTaskfileSnapshot, classify_davis_ch1,
-    validate_safe_mmio_read_range,
+    validate_safe_mmio_read_range, validate_safe_sdram_stub_range,
 };
 use crate::constants::{
     AM34_DAVIS_MMIO_SIZE, AM34_DAVIS_PRI_MMIO_BASE, AM34_DAVIS_SEC_MMIO_BASE, AM34_SYS_STATUS_REG,
@@ -43,13 +43,7 @@ impl<'a, T: Panamon1Transport> DavisProbeEngine<'a, T> {
     }
 
     fn upload_verify_and_run(&mut self, stub: &CompiledProbeStub) -> Result<()> {
-        if stub.code.len() >= 0x1000 {
-            bail!(
-                "Probe stub '{}' ({} B) exceeds 4 KiB safety budget before scratch outputs",
-                stub.name,
-                stub.code.len()
-            );
-        }
+        validate_safe_sdram_stub_range(stub.load_va, stub.code.len())?;
         self.client
             .mem_write_bytes_burst(stub.load_va, &stub.code)?;
         let rb = self.safe_read_reg(stub.load_va, stub.code.len())?;

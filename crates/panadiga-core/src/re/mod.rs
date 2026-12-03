@@ -47,10 +47,10 @@ pub use bgo_unbrick::{
     inspect_prog061_container_bytes, load_retarget_drv_for_spec, load_train_retarget_spec,
     load_train_retarget_spec_and_drv, patch_prog061_bgo_in_place,
     patch_prog061_bgo_in_place_with_policy, patch_prog061_or_build_digadiag,
-    patch_prog061_or_build_digadiag_with_policy, prog_has_bgo_table_marker,
-    retarget_prog_for_geometry_in_place, retarget_prog_for_loader_profile_in_place,
-    retarget_prog_for_loader_profile_with_policy, retarget_prog_from_spec_in_place,
-    validate_bgo_allowlist_invariant,
+    patch_prog061_or_build_digadiag_for_profile, patch_prog061_or_build_digadiag_with_policy,
+    prog_has_bgo_table_marker, retarget_prog_for_geometry_in_place,
+    retarget_prog_for_loader_profile_in_place, retarget_prog_for_loader_profile_with_policy,
+    retarget_prog_from_spec_in_place, validate_bgo_allowlist_invariant,
 };
 pub use eh55_bgo::{
     BgoParseError, BgoSectorGeometry, EH55_BGO_EXPECTED_P2_COUNT, EH55_BGO_FIRST_SA,

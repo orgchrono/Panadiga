@@ -7,11 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use panadiga_vault::{Journal, JournalVerificationReport};
+use panadiga_vault::{Journal, JournalActor, JournalVerificationReport};
 
 use crate::crypto::{ExtrheadCryptMode, unpack_extrhead};
 
-use super::layout::ingest_vault_artifact;
+use super::layout::ingest_vault_artifact_with_actor;
 use super::wal::ensure_not_symlink;
 use super::{VaultArtifactRecord, VaultBucket};
 
@@ -143,10 +143,11 @@ pub(super) fn rewrite_bucket_sums_manifest(
 }
 
 /// Scans an 8 MiB NOR capture for an embedded `EXTRHEAD "DRV "` container (plaintext or Feistel-wrapped)
-/// and archives it into `raw/drv_from_nor.bin`.
-pub fn extract_nor_drv_into_vault(
+/// and archives it into `raw/drv_from_nor.bin`, recording the explicit caller `actor`.
+pub fn extract_nor_drv_into_vault_with_actor(
     session_dir: &Path,
     nor_bytes: &[u8],
+    actor: JournalActor,
 ) -> Result<VaultArtifactRecord> {
     let limit = nor_bytes.len().min(NOR_DRV_SEARCH_END);
     if limit <= NOR_DRV_SEARCH_BASE + 64 {
@@ -175,17 +176,26 @@ pub fn extract_nor_drv_into_vault(
                     0x40 + unpacked.header.src_len as usize + 8
                 };
                 let total_len = ((footer_span + 7) & !7).min(slice.len());
-                return ingest_vault_artifact(
+                return ingest_vault_artifact_with_actor(
                     session_dir,
                     &slice[..total_len],
                     "drv_from_nor.bin",
                     VaultBucket::Raw,
                     &format!("extracted_nor@0x{off:06X}"),
                     None,
+                    actor,
                 );
             }
         }
         off += 0x1000;
     }
     bail!("No EXTRHEAD DRV container found inside NOR 0x080000..0x200000")
+}
+
+/// Scans an 8 MiB NOR capture for an embedded `EXTRHEAD "DRV "` container and archives it as `JournalActor::Cli`.
+pub fn extract_nor_drv_into_vault(
+    session_dir: &Path,
+    nor_bytes: &[u8],
+) -> Result<VaultArtifactRecord> {
+    extract_nor_drv_into_vault_with_actor(session_dir, nor_bytes, JournalActor::Cli)
 }

@@ -12,6 +12,7 @@ use crate::re::prewrite_gate::PreWriteGateReport;
 use crate::re::unbrick_sd_kit::SdLoaderProfile;
 
 use super::layout::{session_bucket_dir, validate_safe_segment};
+use super::lock::{VaultLock, VaultLockMode};
 use super::{StrictWorkflowStep, VaultBucket, VaultSessionManifest};
 
 const SESSION_MANIFEST_FILENAME: &str = "session_manifest.json";
@@ -59,6 +60,7 @@ pub fn init_vault_session(
     }
 
     let manifest_path = session_dir.join(SESSION_MANIFEST_FILENAME);
+    let _lock = VaultLock::try_acquire(&session_dir, VaultLockMode::Exclusive, "vault_init")?;
     if manifest_path.is_file() {
         return load_vault_session(&session_dir);
     }
@@ -102,6 +104,8 @@ pub fn mark_workflow_step_complete(
     session_dir: &Path,
     step: StrictWorkflowStep,
 ) -> Result<VaultSessionManifest> {
+    let _lock =
+        VaultLock::try_acquire(session_dir, VaultLockMode::Exclusive, "vault_step_complete")?;
     let mut manifest = load_vault_session(session_dir)?;
     if !manifest.completed_steps.contains(&step) {
         manifest.completed_steps.push(step);
@@ -119,6 +123,7 @@ pub fn record_session_emu_gate(
     session_dir: &Path,
     gate: &PreWriteGateReport,
 ) -> Result<VaultSessionManifest> {
+    let _lock = VaultLock::try_acquire(session_dir, VaultLockMode::Exclusive, "vault_emu_gate")?;
     let mut manifest = load_vault_session(session_dir)?;
     let recompiled_dir = session_bucket_dir(session_dir, VaultBucket::Recompiled)?;
     super::wal::write_bytes_atomic(

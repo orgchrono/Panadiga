@@ -226,24 +226,37 @@ pub fn open_verified_block_device(device_path: &str, confirmation_token: &str) -
         || slash_norm.starts_with(r"\")
         || trimmed.starts_with("/dev/");
     if is_raw_block_target {
-        if let Ok(drives) = super::discovery::list_physical_drives() {
-            let normalized = trimmed.to_ascii_lowercase();
-            if let Some(matched) = drives.iter().find(|d| {
+        let drives = super::discovery::list_physical_drives().map_err(|e| {
+            anyhow::anyhow!(
+                "SAFETY LOCKOUT: Physical drive discovery unavailable for raw target '{device_path}': {e}"
+            )
+        })?;
+        let normalized = trimmed.to_ascii_lowercase();
+        let matched = drives
+            .iter()
+            .find(|d| {
                 target_matches_base_disk_or_partition(
                     &normalized,
                     &d.device_path.to_ascii_lowercase(),
                 )
-            }) && (infer_bus_type_id(&matched.bus_type) == BUS_TYPE_NVME
-                || !matched.safe_to_write)
-            {
-                bail!(
-                    "SAFETY LOCKOUT: Drive '{}' is blocked by discovery policy (bus={}, safe_to_write={}, role={:?})",
-                    device_path,
-                    matched.bus_type,
-                    matched.safe_to_write,
-                    matched.drive_role
-                );
-            }
+            })
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "SAFETY LOCKOUT: Raw block target '{device_path}' is missing from OS physical drive catalog (fail-closed)"
+                )
+            })?;
+        if matched.is_system_drive
+            || infer_bus_type_id(&matched.bus_type) == BUS_TYPE_NVME
+            || !matched.safe_to_write
+        {
+            bail!(
+                "SAFETY LOCKOUT: Drive '{}' is blocked by discovery policy (bus={}, system={}, safe_to_write={}, role={:?})",
+                device_path,
+                matched.bus_type,
+                matched.is_system_drive,
+                matched.safe_to_write,
+                matched.drive_role
+            );
         }
         use super::raw_device::BlockFlashDevice;
         let probe = PhysicalFlashDevice::open(device_path, false)?;

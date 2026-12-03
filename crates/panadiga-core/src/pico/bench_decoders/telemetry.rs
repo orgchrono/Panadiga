@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 
 use super::command_policy::{
-    contains_lethal_am34_address, is_ipl_sa0_sa10_token, payload_has_write_intent,
+    contains_lethal_am34_address, payload_has_write_intent, text_touches_ipl_or_cs0_alias,
 };
 use super::types::{FORBIDDEN_BENCH_TOKENS, SAFE_BENCH_COMMANDS};
 
@@ -67,12 +67,10 @@ fn reject_uart_payload_writes(
             if payload_has_write_intent(candidate) {
                 bail!("Write-intent payload inside {head} is blocked in safe bench mode");
             }
-        } else if payload_has_write_intent(candidate)
-            && candidate
-                .split(|c: char| c.is_whitespace() || c == ':' || c == ',')
-                .any(is_ipl_sa0_sa10_token)
-        {
-            bail!("IPL SA0..SA10 write/erase payload inside {head} is permanently Read-Only (E05)");
+        } else if payload_has_write_intent(candidate) && text_touches_ipl_or_cs0_alias(candidate) {
+            bail!(
+                "IPL SA0..SA10 or CS0 alias write/erase payload inside {head} is permanently Read-Only (E05)"
+            );
         }
     }
     Ok(())
@@ -203,8 +201,8 @@ pub fn validate_interactive_pico_command(command: &str) -> Result<String> {
         {
             bail!("{head} requires explicit CONFIRM_UPPER_NOR token");
         }
-        if upper.split_whitespace().skip(1).any(is_ipl_sa0_sa10_token) {
-            bail!("IPL SA0..SA10 write target is permanently Read-Only (E05)");
+        if text_touches_ipl_or_cs0_alias(&upper) {
+            bail!("IPL SA0..SA10 or CS0 alias write target is permanently Read-Only (E05)");
         }
     }
 

@@ -214,11 +214,11 @@ fn reproduces_canonical_sd_unbrick_kit_byte_for_byte_if_present() {
             false,
         )
         .unwrap();
-        // Updated for R4-13 ('R' lethal-MMIO 0xC000100C/0xDC0F0000 & u32-wrap guard in PANAMON1)
+        // Updated for R4-13 ('R') + A-05 ('W') lethal-MMIO 0xC000100C/0xDC0F0000 guard in PANAMON1
         // over historical bench-captured sd_unbrick_kit/DIGADIAG.FRM (305cc2ee...).
         assert_eq!(
             digadiag_sha,
-            "cd1170a8ee2ab14132c42d36eae745ba3c83c5e71d43c1e8caedd34213ebb534"
+            "c1c63cb40a903f1f4e8397ce9f41255b37fdfae4a40953bf244a8f2c180a7fcd"
         );
         assert_eq!(digadiag_bytes.len(), PROG061_EXPECTED_SIZE);
         let rep = verify_sd_buffers("/mem/sd", Some(Ok(&digadiag_bytes)), None);

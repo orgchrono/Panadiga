@@ -175,3 +175,24 @@ fn runs_full_davis_probe_sequence_against_mock_transport() {
             .any(|c| c.contains("C000100C"))
     );
 }
+
+#[test]
+fn davis_mmio_and_sdram_stub_bounds_enforce_fail_closed_safety() {
+    use super::{validate_safe_mmio_read_range, validate_safe_sdram_stub_range};
+
+    assert!(validate_safe_mmio_read_range(0xC000_100C, 4).is_err());
+    assert!(validate_safe_mmio_read_range(0xC000_1000, 0x10).is_err());
+    assert!(validate_safe_mmio_read_range(0xDC0F_0000, 4).is_err());
+    assert!(validate_safe_mmio_read_range(0xDC0F_000C, 4).is_err());
+    assert!(validate_safe_mmio_read_range(0xFFFF_FFF0, 0x20).is_err());
+    assert!(validate_safe_mmio_read_range(0x8900_0C00, 4).is_ok());
+
+    assert!(validate_safe_sdram_stub_range(0x9050_0000, 64).is_ok());
+    assert!(validate_safe_sdram_stub_range(0x5180_0000, 64).is_ok());
+    assert!(validate_safe_sdram_stub_range(0x4001_0000, 64).is_ok());
+    assert!(validate_safe_sdram_stub_range(0x8000_0000, 64).is_err());
+    assert!(validate_safe_sdram_stub_range(0xC000_1000, 16).is_err());
+    assert!(validate_safe_sdram_stub_range(0x0000_4000, 32).is_err());
+    assert!(validate_safe_sdram_stub_range(0x9050_0000, 0).is_err());
+    assert!(validate_safe_sdram_stub_range(0x9050_0000, 0x1000).is_err());
+}

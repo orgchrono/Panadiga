@@ -201,14 +201,24 @@ pub fn parse_drv_mecha_error_table(
     records
 }
 
+/// Maximum decoded byte limit (`16 MiB`) preventing zlib amplification OOM in `decompress_drv_payload`.
+const MAX_DRV_DECOMPRESSED_BYTES: usize = 16 * 1024 * 1024;
+
 /// Decompresses Panasonic `DRV.BIN` payload skipping its leading 64-byte header.
 pub fn decompress_drv_payload(drv_raw: &[u8], header_size: usize) -> Result<Vec<u8>> {
     if drv_raw.len() <= header_size {
         bail!("DRV payload shorter than {header_size} bytes");
     }
-    let mut decoder = ZlibDecoder::new(&drv_raw[header_size..]);
+    let decoder = ZlibDecoder::new(&drv_raw[header_size..]);
     let mut out = Vec::new();
-    decoder.read_to_end(&mut out)?;
+    decoder
+        .take((MAX_DRV_DECOMPRESSED_BYTES + 1) as u64)
+        .read_to_end(&mut out)?;
+    if out.len() > MAX_DRV_DECOMPRESSED_BYTES {
+        bail!(
+            "DRV decompressed payload exceeds maximum safe limit ({MAX_DRV_DECOMPRESSED_BYTES} B)"
+        );
+    }
     Ok(out)
 }
 
@@ -254,4 +264,26 @@ pub fn parse_sense_lut(
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decompress_drv_payload_rejects_oversized_zlib_bomb() {
+        use flate2::{Compression, read::ZlibEncoder};
+        use std::io::Read;
+
+        let zeros = std::io::repeat(0u8).take((MAX_DRV_DECOMPRESSED_BYTES + 65_536) as u64);
+        let mut enc = ZlibEncoder::new(zeros, Compression::fast());
+        let mut compressed = Vec::new();
+        enc.read_to_end(&mut compressed).unwrap();
+
+        let mut raw = vec![0u8; 64];
+        raw.extend_from_slice(&compressed);
+
+        let err = decompress_drv_payload(&raw, 64).unwrap_err();
+        assert!(err.to_string().contains("exceeds maximum safe limit"));
+    }
 }

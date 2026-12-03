@@ -4,6 +4,11 @@ use anyhow::Result;
 
 use crate::constants::{
     AM34_FLASH_CRITICAL_IPL_SIZE, AM34_FLASH_IPL_SIZE, AM34_FLASH_UNCACHED_BASE,
+    AM34_LETHAL_MMIO_ADDR,
+};
+use crate::ssot::pico_header::{
+    P7501_AM34_LETHAL_REG_LEN_SSOT, P7501_AM34_LETHAL_REG2_ADDR_SSOT,
+    P7501_AM34_LETHAL_REG2_LEN_SSOT,
 };
 
 use super::mn103_emit::{
@@ -26,6 +31,16 @@ pub(super) fn emit_check_nor_access_a2_sub(buf: &mut Vec<u8>) -> Result<usize> {
     let _ = emit_mov_imm32(buf, 0xC5, 0x0400_0000); // sub 0x04000000, d1
     let _ = emit_mov_imm32(buf, 0xC9, 0x0080_0000); // cmp 0x00800000, d1
     let is_nor_2 = emit_branch8_placeholder(buf, 0xC4); // bcs is_nor
+
+    // A-05: Fail-closed E05 on lethal AM34 MMIO trap windows (0xC000100C..+4 and 0xDC0F0000..+0x10).
+    buf.extend_from_slice(&[0xF1, 0xD9]); // mov a2, d1
+    let _ = emit_mov_imm32(buf, 0xC5, AM34_LETHAL_MMIO_ADDR);
+    let _ = emit_mov_imm32(buf, 0xC9, P7501_AM34_LETHAL_REG_LEN_SSOT);
+    let blk_mmio1 = emit_branch8_placeholder(buf, 0xC4); // bcs blk_off
+    buf.extend_from_slice(&[0xF1, 0xD9]); // mov a2, d1
+    let _ = emit_mov_imm32(buf, 0xC5, P7501_AM34_LETHAL_REG2_ADDR_SSOT);
+    let _ = emit_mov_imm32(buf, 0xC9, P7501_AM34_LETHAL_REG2_LEN_SSOT);
+    let blk_mmio2 = emit_branch8_placeholder(buf, 0xC4); // bcs blk_off
     buf.extend_from_slice(&[0x00, 0xDF, 0x00, 0x00]); // clr d0; ret [], 0
 
     let is_nor = buf.len();
@@ -43,6 +58,8 @@ pub(super) fn emit_check_nor_access_a2_sub(buf: &mut Vec<u8>) -> Result<usize> {
     buf.extend_from_slice(&[0x80, 0x01, 0xDF, 0x00, 0x00]);
 
     let blk_off = buf.len();
+    patch_s8_rel(buf, blk_mmio1, blk_off, "NOR_BLK_MMIO1")?;
+    patch_s8_rel(buf, blk_mmio2, blk_off, "NOR_BLK_MMIO2")?;
     patch_s8_rel(buf, blk_crit, blk_off, "NOR_BLK_CRIT")?;
     patch_s8_rel(buf, blk_upper, blk_off, "NOR_BLK_UPP")?;
     buf.extend_from_slice(&[0x80, 0xFF, 0xDF, 0x00, 0x00]);

@@ -69,14 +69,18 @@ pub(super) fn contains_lethal_am34_address(upper_text: &str) -> bool {
     false
 }
 
-pub(super) fn is_ipl_sa0_sa10_token(token: &str) -> bool {
+fn normalize_policy_token(token: &str) -> String {
     let no_us: String = token
         .trim()
         .trim_end_matches([',', ';'])
         .chars()
         .filter(|&c| c != '_')
         .collect();
-    let upper = no_us.to_ascii_uppercase();
+    no_us.to_ascii_uppercase()
+}
+
+fn is_sa0_sa10_sector_token(token: &str) -> bool {
+    let upper = normalize_policy_token(token);
     if let Some(sa_num_str) = upper.strip_prefix("SA")
         && !sa_num_str.is_empty()
         && sa_num_str.bytes().all(|b| b.is_ascii_digit())
@@ -84,6 +88,11 @@ pub(super) fn is_ipl_sa0_sa10_token(token: &str) -> bool {
     {
         return sa_num <= 10;
     }
+    false
+}
+
+fn parse_addr_token_for_policy(token: &str) -> Option<u32> {
+    let upper = normalize_policy_token(token);
     let (has_rsp_write_prefix, after_op) = if let Some(rest) = upper
         .strip_prefix("$M")
         .or_else(|| upper.strip_prefix("$X"))
@@ -105,13 +114,47 @@ pub(super) fn is_ipl_sa0_sa10_token(token: &str) -> bool {
     let stripped = after_op.trim_start_matches("0X").trim_start_matches('$');
     if stripped.is_empty() || stripped.len() > 8 || !stripped.bytes().all(|b| b.is_ascii_hexdigit())
     {
-        return false;
+        return None;
     }
     if !(has_rsp_write_prefix || has_0x || has_dollar || stripped.len() == 8) {
-        return false;
+        return None;
     }
-    u32::from_str_radix(stripped, 16)
-        .is_ok_and(|addr| crate::pico::rsp_codec::policy::is_critical_ipl_boot_address(addr, 4))
+    u32::from_str_radix(stripped, 16).ok()
+}
+
+pub(super) fn text_touches_ipl_or_cs0_alias(text: &str) -> bool {
+    let tokens: Vec<&str> = text
+        .split(|c: char| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    ',' | ';' | ':' | '=' | '(' | ')' | '[' | ']' | '<' | '>' | '#' | '"'
+                )
+        })
+        .filter(|t| !t.is_empty())
+        .collect();
+    for (idx, &tok) in tokens.iter().enumerate() {
+        if is_sa0_sa10_sector_token(tok) {
+            return true;
+        }
+        let Some(addr) = parse_addr_token_for_policy(tok) else {
+            continue;
+        };
+        let span = tokens
+            .get(idx + 1)
+            .and_then(|next| parse_span_token_max_bytes(next))
+            .unwrap_or(4) as usize;
+        if crate::pico::rsp_codec::policy::is_critical_ipl_boot_address(addr, span)
+            || crate::pico::rsp_codec::policy::is_cs0_alias_mirror_for_flash(
+                addr,
+                span,
+                crate::constants::AM34_FLASH_SIZE as u64,
+            )
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_case_sensitive_rsp_write_word(raw_w: &str) -> bool {
@@ -186,7 +229,10 @@ pub(super) fn payload_has_write_intent(raw_text: &str) -> bool {
                 | "CALL"
                 | "PASSTHROUGH"
                 | "VFLASH"
-        ) || (matches!(w_bare, "W" | "E") && idx + 1 < words.len())
+                | "PROG"
+                | "MEMSET"
+                | "BURN"
+        ) || (matches!(w_bare, "W" | "E" | "P") && idx + 1 < words.len())
             || is_case_sensitive_rsp_write_word(raw_w)
     })
 }

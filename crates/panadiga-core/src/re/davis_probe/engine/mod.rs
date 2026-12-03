@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::ata_identify::AtaIdentifyInfo;
 use super::stub_builder::{DAVIS_IDENTIFY_BUF_DEFAULT_VA, DAVIS_STUB_DEFAULT_VA};
-use crate::constants::AM34_FORBIDDEN_LETHAL_REG;
+use crate::constants::{AM34_SDRAM_BASE, AM34_SDRAM_SIZE, AM34_SDRAM_UNCACHED_BASE};
+use crate::pico::rsp_codec::policy::is_am34_lethal_mmio_address;
 
 pub mod runner;
 
@@ -146,15 +147,40 @@ pub struct DavisProbeReport {
     pub step_logs: Vec<String>,
 }
 
-/// Fail-closed read guard prohibiting any touch of lethal register `0xC000_100C`.
+/// Fail-closed read guard prohibiting any touch of lethal AM34 MMIO (`0xC000_100C`, `0xDC0F_0000`) or u32 wrap.
 pub fn validate_safe_mmio_read_range(addr: u32, len: usize) -> Result<()> {
-    let start = u64::from(addr);
-    let end = start + len.max(1) as u64;
-    let lethal_lo = u64::from(AM34_FORBIDDEN_LETHAL_REG);
-    let lethal_hi = lethal_lo + 4;
-    if start < lethal_hi && end > lethal_lo {
+    if is_am34_lethal_mmio_address(addr, len.max(1)) {
         bail!(
-            "Blocked read of lethal AM34 register 0xC000100C (requested 0x{addr:08X}..+0x{len:X})"
+            "Blocked access overlapping lethal AM34 MMIO (0xC000100C / 0xDC0F0000) or u32 wrap (requested 0x{addr:08X}..+0x{len:X})"
+        );
+    }
+    Ok(())
+}
+
+/// Fail-closed SDRAM aperture validation confining `DAVIS` probe stubs strictly to AM34 SDRAM (`< 4 KiB`).
+pub fn validate_safe_sdram_stub_range(load_va: u32, code_len: usize) -> Result<()> {
+    if code_len == 0 || code_len >= 0x1000 {
+        bail!("Probe stub length ({code_len} B) outside permitted 1..4095 B SDRAM window");
+    }
+    let start = u64::from(load_va);
+    let Some(end) = start.checked_add(code_len as u64) else {
+        bail!("Probe stub VA overflows 64-bit address arithmetic at 0x{load_va:08X}");
+    };
+    let sdram_len = u64::from(AM34_SDRAM_SIZE);
+    let apertures = [
+        (
+            u64::from(AM34_SDRAM_BASE),
+            u64::from(AM34_SDRAM_BASE) + sdram_len,
+        ),
+        (0x5000_0000u64, 0x5000_0000u64 + sdram_len),
+        (
+            u64::from(AM34_SDRAM_UNCACHED_BASE),
+            u64::from(AM34_SDRAM_UNCACHED_BASE) + sdram_len,
+        ),
+    ];
+    if !apertures.iter().any(|&(lo, hi)| start >= lo && end <= hi) {
+        bail!(
+            "Refusing probe stub upload outside safe AM34 SDRAM apertures: 0x{load_va:08X}..+0x{code_len:X}"
         );
     }
     Ok(())

@@ -2,16 +2,13 @@
 
 //! Clean-room declarative `AIOF`/`AVDD` MMIO sequence and profile builder for `AM34`.
 
+pub use crate::constants::AVDD_NPALCTL0_PRESERVED_HI_WORD;
 use crate::constants::{
     AIOF_CONT_OFF, AIOF_FS0_OFF, AIOF_V_CLOCK_START, AIOF_V_OFF, AIOF_VMODESEL_OFF,
-    AIOF_VMODESEL_PAL, AIOF_YC3_OFF, AM34_AIOF_BASE, AM34_AVDD_BASE,
+    AIOF_VMODESEL_PAL, AIOF_YC3_OFF, AM34_AIOF_BASE, AM34_AVDD_BASE, AVDD_NPALCTL0_OFF,
 };
 
 use super::types::{LbsRegionPresetId, MmioWriteOp, TvCalibrationProfile, TvStandardKind};
-
-pub(super) const AVDD_NPALCTL0_OFF: u32 = 0x0624;
-/// Upper 16-bit control halfword observed live on DMR-EH55 `0x89800624 = 0x00050000`.
-pub const AVDD_NPALCTL0_PRESERVED_HI_WORD: u32 = 0x0005_0000;
 
 fn mmio_op(
     addr: u32,

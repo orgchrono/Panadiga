@@ -226,5 +226,29 @@ fn vault_enforces_raw_vs_frm_vs_recompiled_segregation_immutability_and_nor_drv_
         1
     );
 
+    // A-11: Exclusive VaultLock prevents manifest race clobbering across RMW cycles
+    {
+        let _held = VaultLock::try_acquire(&sdir, VaultLockMode::Exclusive, "holder").unwrap();
+        assert!(
+            mark_workflow_step_complete(&sdir, StrictWorkflowStep::OrganizeAndRecompile).is_err()
+        );
+        assert!(record_session_emu_gate(&sdir, &cr.emu_gate).is_err());
+    }
+
+    // A-13: extract_nor_drv_into_vault_with_actor supports explicit actor without colliding
+    let sdir2 = init_vault_session(
+        &root,
+        "DMR-EH55",
+        SdLoaderProfile::Ver061RawSd48,
+        Some("eh55_actor"),
+    )
+    .unwrap()
+    .session_dir;
+    let s2 = std::path::PathBuf::from(sdir2);
+    let rec_mcp = extract_nor_drv_into_vault_with_actor(&s2, &nor, JournalActor::Mcp).unwrap();
+    assert_eq!(rec_mcp.filename, "drv_from_nor.bin");
+    let ops_log = fs::read_to_string(s2.join("journal").join("ops.jsonl")).unwrap();
+    assert!(ops_log.contains("\"actor\":\"mcp\""), "ops_log={ops_log}");
+
     remove_dir_all_readonly_safe(&root).unwrap();
 }

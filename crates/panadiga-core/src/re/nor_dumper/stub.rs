@@ -175,7 +175,7 @@ pub fn build_nor_dumper_artifact_for_profile(
     Ok((stub_len, payload))
 }
 
-/// Builds either a raw AM34 read-only NOR dumper stub or a 128 KiB `EXTRHEAD` `DIGADIAG.FRM` (`ver0.63` compat).
+/// Builds either a raw AM34 read-only NOR dumper stub or a `ver0.61` 256 KiB raw `DIGADIAG.FRM`.
 ///
 /// Returns `(raw_stub_bytes_len, final_payload_bytes)`.
 pub fn build_nor_dumper_artifact(
@@ -191,6 +191,6 @@ pub fn build_nor_dumper_artifact(
         block_size,
         load_addr,
         wrap_as_digadiag,
-        SdLoaderProfile::Ver063ExtrheadSd64,
+        SdLoaderProfile::Ver061RawSd48,
     )
 }

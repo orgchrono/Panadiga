@@ -105,6 +105,7 @@ mod tests {
         resolve_nor_stub_load_addr,
     };
     use super::*;
+    use crate::re::{build_nor_dumper_artifact, build_nor_dumper_artifact_for_profile};
 
     #[test]
     fn test_nor_dumper_stub_guard_and_stream_roundtrip() {
@@ -158,5 +159,22 @@ mod tests {
         assert_eq!(parsed_slice.total_len, 32);
         assert_eq!(parsed_slice.data[..16], b0);
         assert_eq!(parsed_slice.data[16..], b1);
+
+        // A-08: Default wrapped artifact matches verified EH55 Loader ver0.61 (256 KiB raw); ver0.63 EXTRHEAD remains opt-in
+        let (_, v061) =
+            build_nor_dumper_artifact(0x8400_0000, 8192, 4096, 0x5040_0000, true).unwrap();
+        assert_eq!(v061.len(), 262_144);
+        assert!(!v061.starts_with(b"EXTRHEAD"));
+        let (_, v063) = build_nor_dumper_artifact_for_profile(
+            0x8400_0000,
+            8192,
+            4096,
+            0x5040_0000,
+            true,
+            crate::re::SdLoaderProfile::Ver063ExtrheadSd64,
+        )
+        .unwrap();
+        assert_eq!(v063.len(), 131_072);
+        assert!(v063.starts_with(b"EXTRHEAD"));
     }
 }

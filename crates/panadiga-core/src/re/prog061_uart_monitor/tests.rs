@@ -245,11 +245,28 @@ fn panamon1_honors_multicycle_dq7_busy_and_rejects_dq5_timeout_without_false_ok(
     assert!(!tx_dq5.contains("OK:WRITE"), "tx={tx_dq5}");
 }
 
-#[test]
-fn panamon1_read_command_blocks_lethal_mmio_and_u32_wrap_without_fault() {
+fn run_panamon1_vm(uart_cmds: &[u8], extra_segs: &[(u32, Vec<u8>, bool)]) -> (Mn103Vm, String) {
     let payload = build_prog061_uart_monitor_payload(PROG061_UART_MONITOR_VA).unwrap();
     let mut vm = Mn103Vm::new();
-    vm.enable_sc0_uart(
+    vm.enable_sc0_uart(uart_cmds);
+    vm.map_segment(PROG061_UART_MONITOR_VA, payload, false);
+    for (va, data, writable) in extra_segs {
+        vm.map_segment(*va, data.clone(), *writable);
+    }
+    let call_va = 0x5000_0000u32;
+    let ram = make_panamon1_call_ram(call_va);
+    vm.map_segment(0x5000_0000, ram, true);
+    vm.sp = 0x5000_F000;
+    vm.pc = call_va;
+    vm.run_until(call_va + 7, 250_000).unwrap();
+    assert_eq!(vm.d[0], 0);
+    let tx = vm.take_uart_tx_utf8();
+    (vm, tx)
+}
+
+#[test]
+fn panamon1_read_command_blocks_lethal_mmio_and_u32_wrap_without_fault() {
+    let (_, tx) = run_panamon1_vm(
         b"R C000100C,04\r\n\
           R C0001000,10\r\n\
           R DC0F0000,10\r\n\
@@ -257,20 +274,11 @@ fn panamon1_read_command_blocks_lethal_mmio_and_u32_wrap_without_fault() {
           R C0001000,0C\r\n\
           R DC0F0080,04\r\n\
           B",
+        &[
+            (0xC000_1000, (0x10u8..0x1Cu8).collect(), false),
+            (0xDC0F_0080, vec![0xA1, 0xB2, 0xC3, 0xD4], false),
+        ],
     );
-    vm.map_segment(PROG061_UART_MONITOR_VA, payload, false);
-    vm.map_segment(0xC000_1000, (0x10u8..0x1Cu8).collect(), false);
-    vm.map_segment(0xDC0F_0080, vec![0xA1, 0xB2, 0xC3, 0xD4], false);
-
-    let call_va = 0x5000_0000u32;
-    let ram = make_panamon1_call_ram(call_va);
-    vm.map_segment(0x5000_0000, ram, true);
-    vm.sp = 0x5000_F000;
-    vm.pc = call_va;
-
-    vm.run_until(call_va + 7, 250_000).unwrap();
-    assert_eq!(vm.d[0], 0);
-    let tx = vm.take_uart_tx_utf8();
     assert_eq!(tx.matches("ERR:E05_IPL_RO").count(), 4, "tx={tx}");
     assert!(
         tx.contains("101112131415161718191A1B"),
@@ -280,4 +288,26 @@ fn panamon1_read_command_blocks_lethal_mmio_and_u32_wrap_without_fault() {
         tx.contains("A1B2C3D4"),
         "expected safe 4B DAVIS stub read @ 0xDC0F0080: {tx}"
     );
+}
+
+#[test]
+fn panamon1_write_command_blocks_lethal_mmio_registers() {
+    let (mut vm, tx) = run_panamon1_vm(
+        b"W C000100C,AA\r\n\
+          W C000100F,BB\r\n\
+          W DC0F0000,CC\r\n\
+          W DC0F000F,DD\r\n\
+          W 50000200,42\r\n\
+          B",
+        &[
+            (0xC000_1000, vec![0x77u8; 0x20], true),
+            (0xDC0F_0000, vec![0x88u8; 0x20], true),
+        ],
+    );
+    assert_eq!(tx.matches("ERR:E05_IPL_RO").count(), 4, "tx={tx}");
+    assert!(vm.read_u8(0xC000_100C).is_err());
+    assert!(vm.read_u8(0xC000_100F).is_err());
+    assert!(vm.read_u8(0xDC0F_0000).is_err());
+    assert!(vm.read_u8(0xDC0F_000F).is_err());
+    assert_eq!(vm.read_u8(0x5000_0200).unwrap(), 0x42);
 }

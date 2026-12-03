@@ -17,7 +17,10 @@ use crate::constants::{
 };
 use crate::nvram::calculate_hashes;
 
-use super::super::block_ops::{is_unconditional_os_boot_disk, verify_safety_lockout_with_os_disks};
+use super::super::block_ops::{
+    is_unconditional_os_boot_disk, target_matches_base_disk_or_partition,
+    verify_safety_lockout_with_os_disks,
+};
 use super::super::discovery::{detect_host_os_disks, list_physical_drives};
 use super::super::raw_device::infer_bus_type_id;
 use super::types::{
@@ -149,21 +152,38 @@ pub fn preflight_and_open_writable_hdd(
     let os_refs: Option<Vec<&str>> = effective_os.map(|l| l.iter().map(String::as_str).collect());
     verify_safety_lockout_with_os_disks(trimmed, confirmation_token, os_refs.as_deref())?;
 
-    if let Ok(drives) = list_physical_drives()
-        && let Some(found) = drives
+    if is_windows_raw || trimmed.starts_with("/dev/") {
+        let drives = list_physical_drives().map_err(|e| {
+            anyhow::anyhow!(
+                "FATAL SAFETY LOCKOUT: Physical drive discovery unavailable for '{trimmed}': {e}"
+            )
+        })?;
+        let norm_target = trimmed.to_ascii_lowercase();
+        let found = drives
             .iter()
-            .find(|d| d.device_path.eq_ignore_ascii_case(trimmed))
-        && (found.is_system_drive
+            .find(|d| {
+                target_matches_base_disk_or_partition(
+                    &norm_target,
+                    &d.device_path.to_ascii_lowercase(),
+                )
+            })
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "FATAL SAFETY LOCKOUT: Raw target '{trimmed}' absent from OS drive discovery catalog (fail-closed)"
+                )
+            })?;
+        if found.is_system_drive
             || !found.safe_to_write
-            || infer_bus_type_id(&found.bus_type) == BUS_TYPE_NVME)
-    {
-        bail!(
-            "FATAL SAFETY LOCKOUT: Discovery blocked '{}' (system={}, safe_to_write={}, bus={})",
-            trimmed,
-            found.is_system_drive,
-            found.safe_to_write,
-            found.bus_type
-        );
+            || infer_bus_type_id(&found.bus_type) == BUS_TYPE_NVME
+        {
+            bail!(
+                "FATAL SAFETY LOCKOUT: Discovery blocked '{}' (system={}, safe_to_write={}, bus={})",
+                trimmed,
+                found.is_system_drive,
+                found.safe_to_write,
+                found.bus_type
+            );
+        }
     }
 
     let ro_dev = WindowsPhysicalFlashDevice::open(trimmed, false)?;

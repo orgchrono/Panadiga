@@ -129,14 +129,28 @@ fn nor_policy_guards_32bit_wrap_and_16mb_upper_nor() {
     assert_eq!(r_ok.forward_to_serial, good_unlock.as_bytes());
     assert_eq!(pol2, NorWritePolicy::UpperNorAppUnlocked);
 
-    // Escaped 0x7D '#' inside $X write stays in-frame until real '#hh'
-    let escaped_pkt = b"$X807F0000,2:\x7d#A#00";
-    let r_esc = filter_host_rsp_tcp_stream(&mut acc2, escaped_pkt, &mut pol2);
-    assert_eq!(r_esc.forward_to_serial, escaped_pkt);
+    // A-15: Bad checksum on non-unlock packets ($D, $k, $qPanadigaNorLock) must be NAKed and must not clear policy
+    let mut r_bad_lock_acc = Vec::new();
+    let r_bad_lock = filter_host_rsp_tcp_stream(&mut r_bad_lock_acc, b"$D;1#00", &mut pol2);
+    assert!(r_bad_lock.forward_to_serial.is_empty());
+    assert!(!r_bad_lock.detached);
+    assert_eq!(r_bad_lock.blocked_host_replies, b"-");
+    assert_eq!(pol2, NorWritePolicy::UpperNorAppUnlocked);
 
-    // $D;1 detaches AND relocks NorWritePolicy::NvramOnly
-    let detach_ext = b"$D;1#00";
-    let r_det = filter_host_rsp_tcp_stream(&mut acc2, detach_ext, &mut pol2);
+    // Escaped 0x7D '#' inside $X write stays in-frame until real '#hh'
+    let esc_payload = b"X807F0000,2:\x7d#A";
+    let escaped_pkt = format!(
+        "${}#{:02x}",
+        String::from_utf8_lossy(esc_payload),
+        rsp_checksum(esc_payload)
+    );
+    let r_esc = filter_host_rsp_tcp_stream(&mut acc2, escaped_pkt.as_bytes(), &mut pol2);
+    assert_eq!(r_esc.forward_to_serial, escaped_pkt.as_bytes());
+
+    // Valid-checksum $D;1 detaches AND relocks NorWritePolicy::NvramOnly
+    let det_payload = b"D;1";
+    let detach_ext = format!("$D;1#{:02x}", rsp_checksum(det_payload));
+    let r_det = filter_host_rsp_tcp_stream(&mut acc2, detach_ext.as_bytes(), &mut pol2);
     assert!(r_det.detached);
     assert_eq!(pol2, NorWritePolicy::NvramOnly);
 

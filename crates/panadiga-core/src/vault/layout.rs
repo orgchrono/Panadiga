@@ -22,8 +22,8 @@ use super::worm::{
     apply_immutable_readonly, rewrite_bucket_sums_manifest, validate_bucket_extension,
 };
 pub use super::worm::{
-    extract_nor_drv_into_vault, remove_dir_all_readonly_safe, session_bucket_dir,
-    verify_vault_session_journal,
+    extract_nor_drv_into_vault, extract_nor_drv_into_vault_with_actor,
+    remove_dir_all_readonly_safe, session_bucket_dir, verify_vault_session_journal,
 };
 use super::{StrictWorkflowStep, VaultArtifactRecord, VaultBucket};
 

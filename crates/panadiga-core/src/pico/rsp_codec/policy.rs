@@ -141,7 +141,7 @@ pub fn is_am34_lethal_mmio_address(addr: u32, length: usize) -> bool {
     address_overlaps_ranges(addr, length, &[(lo1, hi1), (lo2, hi2)])
 }
 
-fn is_cs0_alias_mirror_for_flash(addr: u32, length: usize, flash_bytes: u64) -> bool {
+pub fn is_cs0_alias_mirror_for_flash(addr: u32, length: usize, flash_bytes: u64) -> bool {
     let start = addr as u64;
     let span = length.max(1) as u64;
     let end = start.saturating_add(span).min(0x1_0000_0000);

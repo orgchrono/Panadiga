@@ -8,7 +8,9 @@ mod lsblk;
 use anyhow::Context;
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
 use anyhow::{Result, bail};
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", test))]
+use std::collections::HashSet;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::fs;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
@@ -18,6 +20,8 @@ use super::types::PhysicalDriveInfo;
 #[cfg(target_os = "macos")]
 use super::types::classify_drive_role;
 
+#[cfg(all(target_os = "linux", test))]
+pub(crate) use lsblk::list_linux_sys_block_fallback;
 #[cfg(any(target_os = "linux", test))]
 pub(crate) use lsblk::parse_lsblk_blockdevices_json;
 
@@ -54,20 +58,42 @@ pub(crate) fn parent_block_name_from_dev(dev_or_name: &str) -> String {
 }
 
 pub(crate) fn is_critical_os_mount(mount_point: &str) -> bool {
-    CRITICAL_UNIX_MOUNTS.contains(&mount_point.trim())
+    let trimmed = mount_point.trim();
+    CRITICAL_UNIX_MOUNTS.contains(&trimmed) || trimmed.eq_ignore_ascii_case("[SWAP]")
+}
+
+fn is_virtual_block_source(src: &str) -> bool {
+    src.starts_with("/dev/mapper/") || src.starts_with("/dev/dm-") || src.starts_with("/dev/md")
+}
+
+fn push_parent_block_dev(src: &str, disks: &mut Vec<String>) {
+    let parent = parent_block_name_from_dev(src);
+    if !parent.is_empty() {
+        let full = format!("/dev/{parent}");
+        if !disks.contains(&full) {
+            disks.push(full);
+        }
+    }
+}
+
+pub(crate) fn parse_proc_swaps_disks(proc_swaps: &str) -> Vec<String> {
+    let mut disks = Vec::new();
+    for line in proc_swaps.lines() {
+        let Some(src) = line.split_whitespace().next() else {
+            continue;
+        };
+        if src.starts_with("/dev/") && !is_virtual_block_source(src) {
+            push_parent_block_dev(src, &mut disks);
+        }
+    }
+    disks
 }
 
 pub(crate) fn find_linux_os_root_disks(mounts: &[(String, String, String)]) -> Vec<String> {
     let mut disks = Vec::new();
     for (src, target, _) in mounts {
         if is_critical_os_mount(target) && src.starts_with("/dev/") {
-            let parent = parent_block_name_from_dev(src);
-            if !parent.is_empty() {
-                let full = format!("/dev/{parent}");
-                if !disks.contains(&full) {
-                    disks.push(full);
-                }
-            }
+            push_parent_block_dev(src, &mut disks);
         }
     }
     disks
@@ -88,6 +114,89 @@ pub(crate) fn resolve_mountpoint_device_in_mounts(
         .map(|(src, _, _)| src.clone())
 }
 
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn resolve_sys_block_slaves_recursive<F>(
+    dev_name: &str,
+    read_slaves: &F,
+) -> Option<Vec<String>>
+where
+    F: Fn(&str) -> Option<Vec<String>>,
+{
+    fn walk<F>(
+        node: &str,
+        read_slaves: &F,
+        visited: &mut HashSet<String>,
+        depth: usize,
+        out: &mut Vec<String>,
+    ) -> Option<()>
+    where
+        F: Fn(&str) -> Option<Vec<String>>,
+    {
+        const MAX_SLAVE_DEPTH: usize = 16;
+        let clean = node.trim().rsplit('/').next().unwrap_or("");
+        if clean.is_empty() {
+            return None;
+        }
+        if !clean.starts_with("dm-") && !clean.starts_with("md") {
+            let parent = parent_block_name_from_dev(clean);
+            if parent.is_empty() {
+                return None;
+            }
+            let full = format!("/dev/{parent}");
+            if !out.contains(&full) {
+                out.push(full);
+            }
+            return Some(());
+        }
+        if depth >= MAX_SLAVE_DEPTH || !visited.insert(clean.to_string()) {
+            return None;
+        }
+        let slaves = read_slaves(clean)?;
+        if slaves.is_empty() {
+            return None;
+        }
+        for slave in slaves {
+            walk(&slave, read_slaves, visited, depth + 1, out)?;
+        }
+        Some(())
+    }
+
+    let mut visited = HashSet::new();
+    let mut out = Vec::new();
+    walk(dev_name, read_slaves, &mut visited, 0, &mut out)?;
+    (!out.is_empty()).then_some(out)
+}
+
+#[cfg(target_os = "linux")]
+fn append_virtual_dev_slaves_linux(src: &str, os_disks: &mut Vec<String>) -> Option<()> {
+    if !is_virtual_block_source(src) {
+        return Some(());
+    }
+    let dev_name = if src.starts_with("/dev/mapper/") {
+        fs::canonicalize(src)
+            .ok()?
+            .file_name()?
+            .to_str()?
+            .to_string()
+    } else {
+        src.trim().rsplit('/').next()?.to_string()
+    };
+    let resolved = resolve_sys_block_slaves_recursive(&dev_name, &|node| {
+        let rd = fs::read_dir(format!("/sys/block/{node}/slaves")).ok()?;
+        Some(
+            rd.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect(),
+        )
+    })?;
+    for full in resolved {
+        if !os_disks.contains(&full) {
+            os_disks.push(full);
+        }
+    }
+    Some(())
+}
+
 #[cfg(target_os = "linux")]
 pub(crate) fn detect_linux_host_os_disks() -> Option<Vec<String>> {
     let mounts = fs::read_to_string("/proc/mounts")
@@ -95,18 +204,19 @@ pub(crate) fn detect_linux_host_os_disks() -> Option<Vec<String>> {
         .unwrap_or_default();
     let mut os_disks = find_linux_os_root_disks(&mounts);
     for (src, target, _) in mounts {
-        if is_critical_os_mount(&target)
-            && src.starts_with("/dev/mapper/")
-            && let Ok(canon) = fs::canonicalize(&src)
-            && let Some(dm) = canon.file_name().and_then(|n| n.to_str())
-            && let Ok(slaves) = fs::read_dir(format!("/sys/block/{dm}/slaves"))
-        {
-            for s in slaves.flatten() {
-                let p = parent_block_name_from_dev(&s.file_name().to_string_lossy());
-                let full = format!("/dev/{p}");
-                if !os_disks.contains(&full) {
-                    os_disks.push(full);
-                }
+        if is_critical_os_mount(&target) {
+            append_virtual_dev_slaves_linux(&src, &mut os_disks)?;
+        }
+    }
+    if let Ok(swaps_txt) = fs::read_to_string("/proc/swaps") {
+        for disk in parse_proc_swaps_disks(&swaps_txt) {
+            if !os_disks.contains(&disk) {
+                os_disks.push(disk);
+            }
+        }
+        for line in swaps_txt.lines() {
+            if let Some(src) = line.split_whitespace().next() {
+                append_virtual_dev_slaves_linux(src, &mut os_disks)?;
             }
         }
     }
@@ -154,6 +264,7 @@ pub(crate) fn list_linux_drives() -> Vec<PhysicalDriveInfo> {
     lsblk::list_linux_sys_block_fallback(&os_disks)
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn parse_macos_diskutil_info_is_system(info_text: &str) -> bool {
     let mut internal = false;
     let mut os_mount = false;
@@ -188,10 +299,38 @@ pub(crate) fn parse_macos_diskutil_info_is_system(info_text: &str) -> bool {
     internal || os_mount || apfs_physical_store
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn extract_macos_whole_disk_indices(names: &[&str]) -> Vec<u32> {
+    let mut indices: Vec<u32> = names
+        .iter()
+        .filter_map(|raw| {
+            let suffix = raw.trim().strip_prefix("disk")?;
+            if suffix.is_empty() || !suffix.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            suffix.parse::<u32>().ok()
+        })
+        .collect();
+    indices.sort_unstable();
+    indices.dedup();
+    indices
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn list_macos_drives() -> Vec<PhysicalDriveInfo> {
     let mut drives = Vec::new();
-    for idx in 0..16 {
+    let indices = match fs::read_dir("/dev") {
+        Ok(rd) => {
+            let names: Vec<String> = rd
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect();
+            let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+            extract_macos_whole_disk_indices(&refs)
+        }
+        Err(_) => (0..16).collect(),
+    };
+    for idx in indices {
         let dev_path = format!("/dev/disk{idx}");
         if std::path::Path::new(&dev_path).exists() {
             let diskutil_out = Command::new("diskutil").args(["info", &dev_path]).output();

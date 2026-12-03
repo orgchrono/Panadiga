@@ -5,14 +5,13 @@
 use crate::constants::{
     AIOF_CONT_OFF, AIOF_FS0_OFF, AIOF_V_CLOCK_START, AIOF_V_OFF, AIOF_VMODESEL_NTSC,
     AIOF_VMODESEL_OFF, AIOF_VMODESEL_PAL, AIOF_VMODESEL_PAL_M, AIOF_YC3_OFF, AM34_AIOF_BASE,
-    AM34_AVDD_BASE, SPANSION_NVRAM_SIZE_BYTES,
+    AM34_AVDD_BASE, AVDD_NPALCTL0_OFF, SPANSION_NVRAM_SIZE_BYTES,
 };
 use crate::crypto::{FrmContainerMode, FrmPackModule, pack_frm};
 use crate::re::main_passthrough::EXPECTED_MAIN_3410PQ_SIZE;
 
 use super::super::main_fmu::{OFF_FMU_DEVINFO_3410PQ, ORIG_FMU_DEVINFO_3410PQ};
 use super::super::make_synthetic_ifodev2;
-use super::mmio::AVDD_NPALCTL0_OFF;
 use super::{
     LbsRegionPresetId, TvStandardKind, build_tv_calibration_mmio_plan,
     inspect_tv_calibration_bundle,
