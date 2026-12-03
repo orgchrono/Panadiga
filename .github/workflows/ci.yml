@@ -405,14 +405,14 @@ jobs:
           export ANDROID_NDK_ROOT=$NDK_HOME
           touch apps/desktop/dist-android/index.html
           cd apps/desktop
-          npx --yes @tauri-apps/cli@2.12.6 --version
+          npm exec --no -- tauri --version
           if [ ! -d "src-tauri/gen/android" ]; then
-            npx --yes @tauri-apps/cli@2.12.6 android init --ci --skip-targets-install
+            npm exec --no -- tauri android init --ci --skip-targets-install
           fi
           if [ -f "src-tauri/gen/android/gradle.properties" ] && ! grep -qxF "org.gradle.parallel=false" "src-tauri/gen/android/gradle.properties"; then
             printf '\norg.gradle.parallel=false\n' >> "src-tauri/gen/android/gradle.properties"
           fi
-          npx --yes @tauri-apps/cli@2.12.6 android build --apk --ci --config src-tauri/tauri.android.conf.json --target aarch64 armv7
+          npm exec --no -- tauri android build --apk --ci --config src-tauri/tauri.android.conf.json --target aarch64 armv7
           cd ../..
           mkdir -p release-apk
           RAW_APK_PATH=$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -type f -path "*/universal/release/*.apk" | head -n 1)

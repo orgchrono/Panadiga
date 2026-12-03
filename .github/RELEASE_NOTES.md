@@ -46,6 +46,7 @@ Real-hardware bench validation (`COM10`, `StarTech IDE2SAT2` + `Type B` FFC adap
 ### 1.4 Express Rescue Workbench, Forensic Vault & Modernized Stack (Desktop + Android)
 - **Express Rescue & Strict Vault (`ExpressView`):** Guided missions for **U99 Quick Rescue**, **SD Recovery Media**, **NOR Dump & CoW Patch**, and **Strict Vault Pipeline**, backed by immutable `raw/` vs `frm/` segregation, `ops.jsonl` append-only journal (`panadiga-vault`), WORM ingest, real SHA-256 staging/promotion, `Mn103Vm` pre-write gate, cleanroom `panadiga sd create` / `dvd create`, and safe multi-OS `panadiga hdd flash-composed`.
 - **Hardened Host Boundary & BLE/Android:** Bounded `2 MiB` serial ring framing, double-read SHA-256 + `fsync` backups before erase, anchored BLE NUS chunking (`<= 20 B` MTU), **DIGA IR Commander** isolated strictly to Android APK builds, and Tauri 2 capability/CSP/ephemeral-nonce/shell-free launch hardening.
+- **Integral Security, Architectural & Cross-OS Verification:** Remediated all `48` audit findings across all `10` engineering domains: fail-closed C11 `PicoFW`/`DigaOS` TX/arena/MMIO guards (verified with Linux GCC ASan+UBSan), lethal MMIO guards in `PANAMON1>` `'W'` and `DAVIS`, bounded zlib streaming, `CapabilityGate::authorize_runtime` enforced across CLI/MCP/Tauri, Zod runtime validation across all `12` IPC services, hash-pinned Zero-Trust CSP, standalone Gradle `BuildTask` + `ANDROIDX_TEST_ORCHESTRATOR` (`6/6`) + live `ConsumerIrManager` TX & background/rotation lifecycle verified on `SM-T805`, Linux `[SWAP]`/`/proc/swaps`/`ro=true` block lockouts verified natively via `x86_64-unknown-linux-musl` ELFs inside WSL2 `Linux 6.18.33.2`, `aarch64-apple-darwin` Clippy verification, and `cargo-deny 0.22.3` supply-chain compliance.
 - **Upgraded Toolchain & Dependencies (`15/15` dependency bumps consolidated on `main`):**
   - **UI & Bundler:** React `19.3.1`, Tailwind CSS `4.3.5` (`@tailwindcss/postcss`), PostCSS `8.5.33`, Framer Motion `14.14.0`, Vite `8.3.6`.
   - **Rust & Tauri:** Rust Edition 2024 (`1.89+` workspace MSRV), Tauri `2.12.7` / `tauri-build` `2.7.6`, RustCrypto `sha2` `0.11` & `md-5` `0.11`, `regex` `1.13.2`.
@@ -93,15 +94,16 @@ Get-Content .\panadiga-windows-x86_64.zip.sha256
 ## 4. Quality Gates & Cross-Platform CI (`9/9` Local + `7/7` GitHub Actions)
 
 ```text
-✅ Gate 1   — Rust Workspace (11 crates · 533 tests: cargo fmt, clippy --all-targets -D warnings, cargo test --workspace)
-✅ Gate 2   — Oxlint (0 warnings/errors across 475 files, 224 rules) + TypeScript Strict (tsc --noEmit)
-✅ Gate 3   — Vitest Frontend MVVM / Redux / Express / Studio / BLE / Parser Suite (172 tests across 51 files)
-✅ Gate 4   — jscpd Clone Detector (0 clones / 0.00% duplication across 1,408 files)
-✅ Gate 5   — ux-guard UI/UX Completeness & State Integrity Audit (100/100, 0 issues across 393 files)
+✅ Gate 1   — Rust Workspace (11 crates · 549+ tests: cargo fmt, clippy --all-targets -D warnings, cargo test --workspace + WSL2 Linux ELF & macOS ARM64 cross-Clippy)
+✅ Gate 2   — Oxlint (0 warnings/errors, 224 rules) + TypeScript Strict (tsc --noEmit)
+✅ Gate 3   — Vitest Frontend MVVM / Redux / Express / Studio / BLE / Parser Suite (180 tests across 53 files)
+✅ Gate 4   — jscpd Clone Detector (0 clones / 0.00% duplication across 1,430 files)
+✅ Gate 5   — ux-guard UI/UX Completeness & State Integrity Audit (100/100, 0 issues across 402 files)
 ✅ Gate 6   — Playwright E2E Chromium Headless Suite (38 tests across 13 specs)
-✅ Gate 7   — Multi-Language SSOT + Ghidra Jython Exporter (Idempotent zero-drift export verification)
-✅ Gate 8   — C11 PicoFW & DigaOS Host Tests (3 host targets + ARM RP2040 / RP2350 Dual-Target Builds)
-✅ Gate 9   — Python (py_compile, mypy --strict across 91 source files, pytest scripts/tests — 109 tests incl. SSOT/FP & docs parity)
+✅ Gate 7   — Multi-Language SSOT + Ghidra 12.1.4 Jython 2.7.4 / PyGhidra Exporter (Idempotent zero-drift verification)
+✅ Gate 8   — C11 PicoFW & DigaOS Host Tests (3 host targets + WSL2 GCC ASan/UBSan + ARM RP2040 / RP2350 Dual-Target Builds)
+✅ Gate 9   — Python (py_compile, mypy --strict across 92 source files, pytest scripts/tests — 113 tests incl. SSOT/FP & docs parity)
+✅ Android  — Dual-ABI Signed APK (arm64-v8a + armeabi-v7a) · 4/4 JVM + 6/6 ART Orchestrator & Live IR/Lifecycle on SM-T805
 ✅ Multi-CI — Windows x86_64 · Ubuntu x86_64 (.tar.gz + .deb) · macOS ARM64 · Android ARM64 APK · Pico UF2 · Supply-Chain (cargo-deny / cargo-audit / gitleaks)
 ```
 
