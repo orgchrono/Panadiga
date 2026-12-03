@@ -18,6 +18,6 @@
     "build:ci": "python scripts/build.py --all --ci",
     "build:pico": "python scripts/build.py --pico",
     "cache:status": "python scripts/build.py --cache-status",
-    "tauri": "npx @tauri-apps/cli"
+    "tauri": "npm --prefix apps/desktop exec --no -- tauri"
   }
 }

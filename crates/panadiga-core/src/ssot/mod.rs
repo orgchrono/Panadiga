@@ -40,7 +40,21 @@ pub use profiles_codegen::{
 pub use ts_codegen::{export_ts_ssot_module, generate_ts_ssot_module};
 
 /// Regenerates all deterministic multi-language SSOT projections (`C11`, `TypeScript`, `Python`, `JSON Schema`, `Ghidra`) under `root`.
+/// When `root/profiles/` contains a relational v2 tree (`models/`, `socs/`, `soc_cores/`), verifies fail-closed that it matches the compiled built-in bundle before writing.
 pub fn export_all_ssot_projections(root: &std::path::Path) -> anyhow::Result<()> {
+    let profiles_dir = root.join("profiles");
+    if profiles_dir.join("models").is_dir()
+        || profiles_dir.join("socs").is_dir()
+        || profiles_dir.join("soc_cores").is_dir()
+    {
+        let disk_bundle = registry::load_bundle_from_dir(&profiles_dir)?;
+        if &disk_bundle != registry::HardwareProfileRegistry::builtin().bundle() {
+            anyhow::bail!(
+                "Stale compiled profiles bundle: '{}' on disk differs from built-in compiled SSOT bundle; rebuild panadiga-core/panadiga-cli before exporting.",
+                profiles_dir.display()
+            );
+        }
+    }
     export_pico_ssot_files(&root.join("firmware/picofw"))?;
     export_digaos_ssot_files(&root.join("firmware/digaos"), Some(root))?;
     export_ts_ssot_module(&root.join("apps/desktop/src/models/generated/ssot.ts"))?;

@@ -28,8 +28,8 @@ use hardware::{
     build_thresholds, build_usb_ids,
 };
 
-/// Constructs the canonical SSOT hardware/firmware specification for UI consumers.
-pub fn build_hardware_ssot_spec() -> HardwareSsotSpecDto {
+/// Fallibly constructs the canonical SSOT hardware/firmware specification for UI consumers.
+pub fn try_build_hardware_ssot_spec() -> anyhow::Result<HardwareSsotSpecDto> {
     let indexed_manuals_count = crate::constants::find_workspace_subdir("manuals_and_schematics")
         .or_else(|| {
             CANDIDATE_MANUALS_DIRS
@@ -42,14 +42,19 @@ pub fn build_hardware_ssot_spec() -> HardwareSsotSpecDto {
         .map(count_pdf_files)
         .unwrap_or(0);
 
-    HardwareSsotSpecDto {
+    Ok(HardwareSsotSpecDto {
         thresholds: build_thresholds(),
         usb_ids: build_usb_ids(),
         indexed_manuals_count,
-        pinout: build_pinout(),
-        breakin_modes: build_breakin_modes(),
-        flash_geometries: build_flash_geometries(),
+        pinout: build_pinout()?,
+        breakin_modes: build_breakin_modes()?,
+        flash_geometries: build_flash_geometries()?,
         memory_regions: build_memory_regions(),
-        pico_commands: build_pico_commands(),
-    }
+        pico_commands: build_pico_commands()?,
+    })
+}
+
+/// Constructs the canonical SSOT hardware/firmware specification for UI consumers.
+pub fn build_hardware_ssot_spec() -> HardwareSsotSpecDto {
+    try_build_hardware_ssot_spec().expect("Hardware SSOT specification must build")
 }

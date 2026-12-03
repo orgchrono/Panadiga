@@ -1,5 +1,7 @@
 //! Data-driven builder for granular Pico P7501 CLI command DTOs (`cli/p7501_cli.c`).
 
+use anyhow::{Context, Result};
+
 use super::catalog::{
     CatalogCommandEntry, LocaleCommandEntry, hardware_catalog, pt_br_ssot_locale,
 };
@@ -11,9 +13,9 @@ fn build_single_command(
     text: &LocaleCommandEntry,
     timeout_ms: u64,
     tokens: &[(&str, String)],
-) -> PicoCommandSpecDto {
+) -> Result<PicoCommandSpecDto> {
     let category = PicoCommandCategory::try_from(entry.category.as_str())
-        .unwrap_or_else(|e| panic!("Invalid category for command {}: {e}", entry.id));
+        .map_err(|e| anyhow::anyhow!("Invalid category for command {}: {e}", entry.id))?;
 
     let resolved_default = entry
         .default_arg
@@ -38,7 +40,7 @@ fn build_single_command(
         })
         .collect();
 
-    PicoCommandSpecDto {
+    Ok(PicoCommandSpecDto {
         id: entry.id.clone(),
         category: category.as_str().to_string(),
         label: text.label.clone(),
@@ -50,11 +52,11 @@ fn build_single_command(
         arg_options,
         dangerous: entry.dangerous,
         timeout_ms,
-    }
+    })
 }
 
 /// Builds the full SSOT Pico diagnostic & UART command catalog from `hardware_catalog.json`.
-pub(super) fn build_pico_commands() -> Vec<PicoCommandSpecDto> {
+pub(super) fn build_pico_commands() -> Result<Vec<PicoCommandSpecDto>> {
     let catalog = hardware_catalog();
     let locale = pt_br_ssot_locale();
     let tokens = catalog_template_tokens();
@@ -63,15 +65,15 @@ pub(super) fn build_pico_commands() -> Vec<PicoCommandSpecDto> {
         .commands
         .iter()
         .map(|entry| {
-            let text = locale.commands.get(&entry.id).unwrap_or_else(|| {
-                panic!("Missing ssot.commands.{} entry in pt-BR.json", entry.id)
-            });
-            let timeout_ms = *catalog.timeouts_ms.get(&entry.timeout).unwrap_or_else(|| {
-                panic!(
+            let text = locale.commands.get(&entry.id).with_context(|| {
+                format!("Missing ssot.commands.{} entry in pt-BR.json", entry.id)
+            })?;
+            let timeout_ms = *catalog.timeouts_ms.get(&entry.timeout).with_context(|| {
+                format!(
                     "Missing timeout key '{}' for command {}",
                     entry.timeout, entry.id
                 )
-            });
+            })?;
             build_single_command(entry, text, timeout_ms, &tokens)
         })
         .collect()

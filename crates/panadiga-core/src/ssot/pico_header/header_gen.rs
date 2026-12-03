@@ -2,6 +2,8 @@
 
 use std::fmt::Write as _;
 
+use anyhow::{Context, Result, ensure};
+
 use crate::re::main_passthrough::{
     DEV_SERIAL_CALLBACK_VA, DEV_SERIAL_HANDSHAKE_BYTES, DEV_SERIAL_ISR_CTX_PTR_VA,
     DEV_SERIAL_PC_OFFSET, passthrough_rsp_payloads,
@@ -27,6 +29,7 @@ pub(in crate::ssot) struct Eh55VerifiedNorContext {
     pub nor_cached_base: u32,
     pub nor_cached_size: u32,
     pub nor_uncached_base: u32,
+    pub cs0_aperture_end: u32,
     pub ipl_size: u32,
     pub bgo_offset: u32,
     pub bgo_size: u32,
@@ -36,27 +39,27 @@ pub(in crate::ssot) struct Eh55VerifiedNorContext {
     pub eeprom_chip_count: usize,
 }
 
-/// Resolves and asserts all `DMR-EH55` `BenchVerified` NOR/SoC geometry invariants once in SSOT.
-pub(in crate::ssot) fn resolve_eh55_verified_nor_context() -> Eh55VerifiedNorContext {
+/// Resolves and validates all `DMR-EH55` `BenchVerified` NOR/SoC geometry invariants cleanly without panicking.
+pub(in crate::ssot) fn resolve_eh55_verified_nor_context_checked() -> Result<Eh55VerifiedNorContext>
+{
     let reg = HardwareProfileRegistry::builtin();
     let eh55 = reg
         .resolve_model("DMR-EH55")
-        .expect("DMR-EH55 v2 manifest must resolve");
-    assert_eq!(
-        eh55.manifest.claims.board.tier,
-        EvidenceTier::BenchVerified,
+        .context("DMR-EH55 v2 manifest must resolve")?;
+    ensure!(
+        eh55.manifest.claims.board.tier == EvidenceTier::BenchVerified,
         "DMR-EH55 board provenance must be BenchVerified before emitting C11 SSOT headers"
     );
-    let soc = eh55.soc.as_ref().expect("DMR-EH55 SoC required");
+    let soc = eh55.soc.as_ref().context("DMR-EH55 SoC required")?;
     let flash = eh55
         .flash_chip
         .as_ref()
-        .expect("DMR-EH55 flash chip required");
+        .context("DMR-EH55 flash chip required")?;
     let layout = eh55
         .nor_layout
         .as_ref()
-        .expect("DMR-EH55 NOR layout required");
-    assert!(
+        .context("DMR-EH55 NOR layout required")?;
+    ensure!(
         soc.p7501_nsw5v_hiz_only,
         "DMR-EH55 NSW5V Hi-Z invariant must hold"
     );
@@ -65,26 +68,43 @@ pub(in crate::ssot) fn resolve_eh55_verified_nor_context() -> Eh55VerifiedNorCon
         .bus_windows
         .iter()
         .find(|w| w.name == "nor_cached")
-        .expect("nor_cached");
-    let ipl_reg = layout.find_region(NorRegionKind::Ipl).expect("Ipl region");
-    let bgo_reg = layout.find_region(NorRegionKind::Bgo).expect("Bgo region");
+        .context("nor_cached window required")?;
+    let ipl_reg = layout
+        .find_region(NorRegionKind::Ipl)
+        .context("Ipl region required")?;
+    let bgo_reg = layout
+        .find_region(NorRegionKind::Bgo)
+        .context("Bgo region required")?;
     let eemul_reg = layout
         .find_region(NorRegionKind::Eemul)
-        .expect("Eemul region");
+        .context("Eemul region required")?;
     let (bgo_sa0, bgo_sa1) =
         sector_range_for_aligned_span(flash, bgo_reg.start_offset, bgo_reg.end_offset)
-            .expect("EH55 BGO span");
+            .context("EH55 BGO span")?;
+    let nor_uncached_base = nor_win
+        .uncached_alias_base
+        .context("uncached NOR alias required")?;
+    let cs0_aperture_end = nor_uncached_base
+        .checked_add(nor_win.size)
+        .context("CS0 aperture end overflow")?;
 
-    Eh55VerifiedNorContext {
+    Ok(Eh55VerifiedNorContext {
         p7501_uart_baud: soc.p7501_uart_baud,
-        lethal_mmio0: soc.lethal_mmio[0],
-        sc0_uart_addr: soc.mmio["sc0_uart"],
-        sdcd_addr: soc.mmio["sdcd"],
-        davis_pri_addr: soc.mmio["davis_pri"],
-        davis_sec_addr: soc.mmio["davis_sec"],
+        lethal_mmio0: *soc.lethal_mmio.first().context("lethal_mmio0 required")?,
+        sc0_uart_addr: *soc.mmio.get("sc0_uart").context("sc0_uart mmio required")?,
+        sdcd_addr: *soc.mmio.get("sdcd").context("sdcd mmio required")?,
+        davis_pri_addr: *soc
+            .mmio
+            .get("davis_pri")
+            .context("davis_pri mmio required")?,
+        davis_sec_addr: *soc
+            .mmio
+            .get("davis_sec")
+            .context("davis_sec mmio required")?,
         nor_cached_base: nor_win.base,
         nor_cached_size: nor_win.size,
-        nor_uncached_base: nor_win.uncached_alias_base.expect("uncached NOR alias"),
+        nor_uncached_base,
+        cs0_aperture_end,
         ipl_size: ipl_reg.end_offset - ipl_reg.start_offset + 1,
         bgo_offset: bgo_reg.start_offset,
         bgo_size: bgo_reg.end_offset - bgo_reg.start_offset + 1,
@@ -92,16 +112,19 @@ pub(in crate::ssot) fn resolve_eh55_verified_nor_context() -> Eh55VerifiedNorCon
         eemul_offset: eemul_reg.start_offset,
         eemul_size: eemul_reg.end_offset - eemul_reg.start_offset + 1,
         eeprom_chip_count: reg.bundle().eeprom_chips.len(),
-    }
+    })
+}
+
+/// Resolves and asserts all `DMR-EH55` `BenchVerified` NOR/SoC geometry invariants once in SSOT.
+pub(in crate::ssot) fn resolve_eh55_verified_nor_context() -> Eh55VerifiedNorContext {
+    resolve_eh55_verified_nor_context_checked()
+        .expect("DMR-EH55 verified NOR SSOT context must resolve")
 }
 
 /// Renders the master declarative C11 SSOT header `firmware/picofw/generated/picofw_ssot.h`.
 pub fn generate_c11_ssot_header() -> String {
     let ctx = resolve_eh55_verified_nor_context();
-    let ipl_l1_mirror_start = ctx.nor_uncached_base;
-    let cs0_aperture_end = ipl_l1_mirror_start
-        .checked_add(ctx.nor_cached_size)
-        .expect("CS0 end overflow");
+    let cs0_aperture_end = ctx.cs0_aperture_end;
 
     let mut out = String::from(
         "/* AUTO-GENERATED BY panadiga-core::ssot::pico_header -- DO NOT EDIT MANUALLY. */\n\

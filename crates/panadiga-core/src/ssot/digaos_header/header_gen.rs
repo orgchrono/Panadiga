@@ -140,19 +140,28 @@ pub fn generate_digaos_ssot_header_for(cfg: &DigaOsConfigSpec, contract_hash: u3
     push_def_u32(
         &mut out,
         "DIGAOS_SSOT_NORFROM_SA11_SIZE",
-        u32::try_from(PANA_DIGADIAG_RAW_VER061_SIZE).expect("raw size u32"),
+        const {
+            assert!((PANA_DIGADIAG_RAW_VER061_SIZE as u64) <= u32::MAX as u64);
+            PANA_DIGADIAG_RAW_VER061_SIZE as u32
+        },
         true,
     );
     push_def_u32(
         &mut out,
         "DIGAOS_SSOT_NOR_AUTOBOOT_HDR_BYTES",
-        u32::try_from(NOR_AUTOBOOT_CAPSULE_HEADER_BYTES).expect("capsule hdr bytes u32"),
+        const {
+            assert!((NOR_AUTOBOOT_CAPSULE_HEADER_BYTES as u64) <= u32::MAX as u64);
+            NOR_AUTOBOOT_CAPSULE_HEADER_BYTES as u32
+        },
         false,
     );
     push_def_u32(
         &mut out,
         "DIGAOS_SSOT_NOR_AUTOBOOT_MAGIC_OFFSET",
-        u32::try_from(NOR_AUTOBOOT_CAPSULE_MAGIC_OFFSET).expect("capsule magic off u32"),
+        const {
+            assert!((NOR_AUTOBOOT_CAPSULE_MAGIC_OFFSET as u64) <= u32::MAX as u64);
+            NOR_AUTOBOOT_CAPSULE_MAGIC_OFFSET as u32
+        },
         true,
     );
     push_def_u32(

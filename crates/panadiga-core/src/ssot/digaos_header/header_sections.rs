@@ -346,24 +346,36 @@ pub(super) fn append_peripherals_storage_and_tables(out: &mut String, cfg: &Diga
     push_def_u32(
         out,
         "DIGAOS_SSOT_SECTOR_BYTES",
-        u32::try_from(LBA_SECTOR_SIZE_BYTES).expect("sector bytes u32"),
+        const {
+            assert!((LBA_SECTOR_SIZE_BYTES as u64) <= u32::MAX as u64);
+            LBA_SECTOR_SIZE_BYTES as u32
+        },
         false,
     );
     push_def_u32(out, "DIGAOS_SSOT_MEIHFS_MBR_LBA", 0, false);
     push_def_u32(
         out,
         "DIGAOS_SSOT_MEIHFS_JOURNAL_LBA",
-        u32::try_from(LBA_JOURNAL_CATALOG_OFFSET / LBA_SECTOR_SIZE_BYTES as u64)
-            .expect("journal lba u32"),
+        const {
+            let v = LBA_JOURNAL_CATALOG_OFFSET / LBA_SECTOR_SIZE_BYTES as u64;
+            assert!(v <= u32::MAX as u64);
+            v as u32
+        },
         false,
     );
     push_def_u32(
         out,
         "DIGAOS_SSOT_MEIHFS_MBR_MIRROR_LBA",
-        u32::try_from(LBA_MIRROR_MBR_SECTOR).expect("mirror lba u32"),
+        const {
+            assert!(LBA_MIRROR_MBR_SECTOR <= u32::MAX as u64);
+            LBA_MIRROR_MBR_SECTOR as u32
+        },
         false,
     );
-    let pri_fw = u32::try_from(LBA_PARTITION_1_SECTOR).expect("pri fw lba u32");
+    let pri_fw = const {
+        assert!(LBA_PARTITION_1_SECTOR <= u32::MAX as u64);
+        LBA_PARTITION_1_SECTOR as u32
+    };
     push_def_u32(out, "DIGAOS_SSOT_MEIHFS_PRIMARY_FW_LBA", pri_fw, true);
     push_def_u32(out, "DIGAOS_SSOT_MEIHFS_MIRROR_DELTA_LBA", pri_fw * 2, true);
     push_def_u32(

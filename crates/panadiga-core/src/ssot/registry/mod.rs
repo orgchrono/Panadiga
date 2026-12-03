@@ -108,7 +108,7 @@ impl HardwareProfileRegistry {
         lab_override: Option<&LabOverride>,
     ) -> Result<std::result::Result<Authorization, Denial>> {
         let resolved = self.resolve_model(model_id)?;
-        Ok(CapabilityGate::authorize(
+        Ok(CapabilityGate::authorize_runtime(
             &resolved,
             capability,
             fingerprint,

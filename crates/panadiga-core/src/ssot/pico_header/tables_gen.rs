@@ -2,6 +2,8 @@
 
 use std::fmt::Write as _;
 
+use anyhow::{Context, Result, anyhow};
+
 use crate::constants::{PANA_FEISTEL_KEYSCHED_IV, PANA_FEISTEL_SBOX_256};
 use panadiga_crypto::feistel::PANA_DVD_KEY_CATALOG;
 
@@ -14,20 +16,20 @@ use super::{
     pico_mmio_reg_specs, pico_pieos_anchor_specs, pico_region_rule_specs, pico_trap_specs,
 };
 
-fn flash_enum_for_id(id: &str) -> &'static str {
+fn flash_enum_for_id(id: &str) -> Result<&'static str> {
     FLASH_CHIPS_ORDER
         .iter()
         .find(|&&(k, _)| k == id)
         .map(|&(_, e)| e)
-        .unwrap_or_else(|| panic!("Unknown flash_ref '{id}' for C11 SSOT projection"))
+        .ok_or_else(|| anyhow!("Unknown flash_ref '{id}' for C11 SSOT projection"))
 }
 
 fn derive_flash_chip_nvram_meta(
     chip: &FlashChipProfile,
     ipl_l1_size: u32,
-) -> (u32, u32, u32, u16, u16) {
+) -> Result<(u32, u32, u32, u16, u16)> {
     if !chip.writable || chip.id == "macronix_mx29lv320_4mb_bottom" {
-        return (chip.total_bytes, 0, 0, 0, 0);
+        return Ok((chip.total_bytes, 0, 0, 0, 0));
     }
     let nvram_size: u32 = if chip.total_bytes >= 16 * 1024 * 1024 {
         128 * 1024
@@ -36,17 +38,21 @@ fn derive_flash_chip_nvram_meta(
     };
     let nvram_offset = chip.total_bytes - nvram_size;
     let (sa0, sa1) = sector_range_for_aligned_span(chip, nvram_offset, chip.total_bytes - 1)
-        .unwrap_or_else(|e| panic!("NVRAM SA derivation failed for '{}': {e}", chip.id));
-    (
+        .map_err(|e| anyhow!("NVRAM SA derivation failed for '{}': {e}", chip.id))?;
+    Ok((
         ipl_l1_size,
         nvram_offset,
         nvram_size,
-        u16::try_from(sa0).expect("SA fit u16"),
-        u16::try_from(sa1 - sa0 + 1).expect("SA count fit u16"),
-    )
+        u16::try_from(sa0).context("SA fit u16")?,
+        u16::try_from(sa1 - sa0 + 1).context("SA count fit u16")?,
+    ))
 }
 
-fn append_flash_chips_table(out: &mut String, reg: &HardwareProfileRegistry, ipl_l1_size: u32) {
+fn append_flash_chips_table(
+    out: &mut String,
+    reg: &HardwareProfileRegistry,
+    ipl_l1_size: u32,
+) -> Result<()> {
     out.push_str(
         "const picofw_ssot_flash_chip_t k_picofw_ssot_flash_chips[PICOFW_FLASH_ID_COUNT] = {\n",
     );
@@ -55,9 +61,9 @@ fn append_flash_chips_table(out: &mut String, reg: &HardwareProfileRegistry, ipl
             .bundle()
             .flash_chips
             .get(chip_id)
-            .unwrap_or_else(|| panic!("Missing flash chip '{chip_id}' in builtin bundle"));
+            .with_context(|| format!("Missing flash chip '{chip_id}' in builtin bundle"))?;
         let (ipl_end, nv_off, nv_sz, nv_base_sa, nv_sa_cnt) =
-            derive_flash_chip_nvram_meta(chip, ipl_l1_size);
+            derive_flash_chip_nvram_meta(chip, ipl_l1_size)?;
         let mfg = chip.jedec.as_ref().map_or(0u32, |j| j.mfg);
         let mut devs = [0u32; 3];
         let mut cyc = 0u8;
@@ -104,21 +110,26 @@ fn append_flash_chips_table(out: &mut String, reg: &HardwareProfileRegistry, ipl
         out.push_str("        }\n    },\n");
     }
     out.push_str("};\n\n");
+    Ok(())
 }
 
-fn append_target_profiles_table(out: &mut String, reg: &HardwareProfileRegistry, ipl_l1_size: u32) {
+fn append_target_profiles_table(
+    out: &mut String,
+    reg: &HardwareProfileRegistry,
+    ipl_l1_size: u32,
+) -> Result<()> {
     out.push_str(
         "const picofw_ssot_target_profile_t k_picofw_ssot_target_profiles[PICOFW_TARGET_PROFILE_COUNT] = {\n",
     );
     for &(model_id, c_enum) in TARGET_PROFILES_ORDER {
         let resolved = reg
             .resolve_model(model_id)
-            .unwrap_or_else(|e| panic!("Failed resolving target profile '{model_id}': {e}"));
+            .with_context(|| format!("Failed resolving target profile '{model_id}'"))?;
         let chip = resolved
             .flash_chip
             .as_ref()
-            .unwrap_or_else(|| panic!("Model '{model_id}' must declare flash_chip for C11 SSOT"));
-        let flash_enum = flash_enum_for_id(&chip.id);
+            .with_context(|| format!("Model '{model_id}' must declare flash_chip for C11 SSOT"))?;
+        let flash_enum = flash_enum_for_id(&chip.id)?;
         let layout = resolved.nor_layout.as_ref();
 
         let eemul_reg = layout.and_then(|l| l.find_region(NorRegionKind::Eemul));
@@ -150,11 +161,11 @@ fn append_target_profiles_table(out: &mut String, reg: &HardwareProfileRegistry,
         {
             let sz = bgo.end_offset - bgo.start_offset + 1;
             let (sa0, sa1) = sector_range_for_aligned_span(chip, bgo.start_offset, bgo.end_offset)
-                .expect("BGO sector span must align");
+                .map_err(|e| anyhow!("BGO sector span must align for '{model_id}': {e}"))?;
             (
                 bgo.start_offset,
                 sz,
-                u16::try_from(sa1 - sa0 + 1).expect("BGO count fit u16"),
+                u16::try_from(sa1 - sa0 + 1).context("BGO count fit u16")?,
             )
         } else {
             (0u32, 0u32, 0u16)
@@ -163,12 +174,12 @@ fn append_target_profiles_table(out: &mut String, reg: &HardwareProfileRegistry,
         let (ee_off, ee_sz, ee_base_sa, ee_cnt) = if let Some(ee) = eemul_reg {
             let sz = ee.end_offset - ee.start_offset + 1;
             let (sa0, sa1) = sector_range_for_aligned_span(chip, ee.start_offset, ee.end_offset)
-                .expect("EEMUL sector span must align");
+                .map_err(|e| anyhow!("EEMUL sector span must align for '{model_id}': {e}"))?;
             (
                 ee.start_offset,
                 sz,
-                u16::try_from(sa0).expect("EEMUL SA fit u16"),
-                u16::try_from(sa1 - sa0 + 1).expect("EEMUL count fit u16"),
+                u16::try_from(sa0).context("EEMUL SA fit u16")?,
+                u16::try_from(sa1 - sa0 + 1).context("EEMUL count fit u16")?,
             )
         } else {
             (0u32, 0u32, 0u16, 0u16)
@@ -202,6 +213,7 @@ fn append_target_profiles_table(out: &mut String, reg: &HardwareProfileRegistry,
         out.push_str("    },\n");
     }
     out.push_str("};\n\n");
+    Ok(())
 }
 
 fn append_eeprom_chips_table(out: &mut String, reg: &HardwareProfileRegistry) {
@@ -228,14 +240,14 @@ fn append_eeprom_chips_table(out: &mut String, reg: &HardwareProfileRegistry) {
     out.push_str("};\n\n");
 }
 
-fn append_loader_fingerprints_table(out: &mut String, reg: &HardwareProfileRegistry) {
+fn append_loader_fingerprints_table(out: &mut String, reg: &HardwareProfileRegistry) -> Result<()> {
     out.push_str(
         "const picofw_ssot_loader_fp_t k_picofw_ssot_loader_fingerprints[PICOFW_SSOT_LOADER_FP_COUNT] = {\n",
     );
     for &(needle, model_id, c_enum, lock_xip_main_ro) in LOADER_FINGERPRINTS {
         let resolved = reg
             .resolve_model(model_id)
-            .unwrap_or_else(|e| panic!("Failed resolving fingerprint model '{model_id}': {e}"));
+            .with_context(|| format!("Failed resolving fingerprint model '{model_id}'"))?;
         let hw_board = resolved
             .board
             .as_ref()
@@ -255,6 +267,7 @@ fn append_loader_fingerprints_table(out: &mut String, reg: &HardwareProfileRegis
         );
     }
     out.push_str("};\n\n");
+    Ok(())
 }
 
 fn format_hex_byte_list(bytes: &[u8]) -> String {
@@ -363,16 +376,16 @@ fn append_traps_mmio_and_sigs_tables(out: &mut String) {
     out.push_str(" };\n");
 }
 
-/// Renders `firmware/picofw/generated/picofw_ssot_tables.c` defining single-copy `.rodata` tables.
-pub fn generate_c11_ssot_tables() -> String {
+/// Fallibly renders `firmware/picofw/generated/picofw_ssot_tables.c` defining single-copy `.rodata` tables.
+pub fn try_generate_c11_ssot_tables() -> Result<String> {
     let reg = HardwareProfileRegistry::builtin();
     let eh55 = reg
         .resolve_model("DMR-EH55")
-        .expect("DMR-EH55 v2 manifest must resolve");
-    let layout = eh55.nor_layout.as_ref().expect("DMR-EH55 NOR layout");
+        .context("DMR-EH55 v2 manifest must resolve")?;
+    let layout = eh55.nor_layout.as_ref().context("DMR-EH55 NOR layout")?;
     let ipl = layout
         .find_region(NorRegionKind::Ipl)
-        .expect("DMR-EH55 IPL region");
+        .context("DMR-EH55 IPL region")?;
     let ipl_l1_size = ipl.end_offset - ipl.start_offset + 1;
 
     let mut out = String::new();
@@ -380,11 +393,16 @@ pub fn generate_c11_ssot_tables() -> String {
         "/* AUTO-GENERATED BY panadiga-core::ssot::pico_header -- DO NOT EDIT MANUALLY. */\n",
     );
     out.push_str("#include \"generated/picofw_ssot.h\"\n\n");
-    append_flash_chips_table(&mut out, reg, ipl_l1_size);
-    append_target_profiles_table(&mut out, reg, ipl_l1_size);
+    append_flash_chips_table(&mut out, reg, ipl_l1_size)?;
+    append_target_profiles_table(&mut out, reg, ipl_l1_size)?;
     append_eeprom_chips_table(&mut out, reg);
-    append_loader_fingerprints_table(&mut out, reg);
+    append_loader_fingerprints_table(&mut out, reg)?;
     append_feistel_tables(&mut out);
     append_traps_mmio_and_sigs_tables(&mut out);
-    out
+    Ok(out)
+}
+
+/// Renders `firmware/picofw/generated/picofw_ssot_tables.c` defining single-copy `.rodata` tables.
+pub fn generate_c11_ssot_tables() -> String {
+    try_generate_c11_ssot_tables().expect("C11 SSOT table generation must succeed")
 }

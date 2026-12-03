@@ -88,18 +88,58 @@ pub const AVDD_INTMASK0_OFF: u32 = 0x0402;
 pub const AVDD_INTMASK1_OFF: u32 = 0x0404;
 /// `AVDD` Video DAC output control 1 offset (`+0x0558`, verified `MV3BASE` + `DACOUT1`).
 pub const AVDD_DACOUT1_OFF: u32 = 0x0558;
+/// `AVDD` Video DAC output control 2 offset (`+0x055A`).
+pub const AVDD_DACOUT2_OFF: u32 = 0x055A;
+/// `AVDD` Video DAC output control 3 offset (`+0x055C`).
+pub const AVDD_DACOUT3_OFF: u32 = 0x055C;
+/// `AVDD` Video DAC output control 4 offset (`+0x055E`).
+pub const AVDD_DACOUT4_OFF: u32 = 0x055E;
+/// `AVDD` Video DAC output control 5 offset (`+0x0560`).
+pub const AVDD_DACOUT5_OFF: u32 = 0x0560;
+/// `AVDD_DACOUT1` active unmuted output preset (`0x0DDF`).
+pub const AVDD_DACOUT1_UNMUTED: u16 = 0x0DDF;
+/// `AVDD_DACOUT1` muted output preset (`0x8D00`).
+pub const AVDD_DACOUT1_MUTED: u16 = 0x8D00;
+/// `AVDD_DACOUT1` bit 15 mute flag (`0x8000`).
+pub const AVDD_DACOUT1_MUTE_BIT: u16 = 0x8000;
 /// `AVDD` Video output mode register 0 offset (`+0x0598`, verified `MV3BASE` + `VOUTMODE0`).
 pub const AVDD_VOUTMODE0_OFF: u32 = 0x0598;
+/// `AVDD` Video output mode register 2 offset (`+0x059C`).
+pub const AVDD_VOUTMODE2_OFF: u32 = 0x059C;
+/// `AVDD` Video output mode register 5 offset (`+0x05A2`).
+pub const AVDD_VOUTMODE5_OFF: u32 = 0x05A2;
+/// `AVDD` Color burst level register offset (`+0x05AA`).
+pub const AVDD_BURSTLEV_OFF: u32 = 0x05AA;
 /// `AVDD` BT.656 input configuration offset (`+0x050C`).
 pub const AVDD_REC656IN_OFF: u32 = 0x050C;
 /// `AVDD` NTSC/PAL encoder control 0 offset (`+0x0624`).
 pub const AVDD_NPALCTL0_OFF: u32 = 0x0624;
+/// Upper 16-bit control halfword observed live on DMR-EH55 (`0x89800624` high bits `0x0005_0000`).
+pub const AVDD_NPALCTL0_PRESERVED_HI_WORD: u32 = 0x0005_0000;
+/// `AVDD_CLK` timing/clock control offset (`+0x0402`).
+pub const AVDD_CLK_OFF: u32 = 0x0402;
+/// `AVDD_CLK` preset for 480i NTSC (`0x4FB3`).
+pub const AVDD_CLK_480I: u16 = 0x4FB3;
+/// `AVDD_ACTIVE_SIZE` preset for 480i NTSC (`0x01E0_02D0`).
+pub const AVDD_ACTIVE_SIZE_480I: u32 = 0x01E0_02D0;
+/// `AVDD_SYNC` preset for 480i NTSC (`0x2800_0242`).
+pub const AVDD_SYNC_480I: u32 = 0x2800_0242;
+/// `AVDD_CLK` preset for 576i PAL (`0x4BB1`).
+pub const AVDD_CLK_576I: u16 = 0x4BB1;
+/// `AVDD_ACTIVE_SIZE` preset for 576i PAL (`0x0240_02D0`).
+pub const AVDD_ACTIVE_SIZE_576I: u32 = 0x0240_02D0;
+/// `AVDD_SYNC` preset for 576i PAL (`0x2800_0642`).
+pub const AVDD_SYNC_576I: u32 = 0x2800_0642;
 /// `AVDD` 3DNR parameter bank start offset (`+0x0754`).
 pub const AVDD_DNRPARAM00_OFF: u32 = 0x0754;
 /// `AVDD` 3DNR parameter commit/valid register offset (`+0x077C`).
 pub const AVDD_DNRPARAMVALID_OFF: u32 = 0x077C;
 /// `AVDD` Video decoder control 1 offset (`+0x0858`).
 pub const AVDD_VDECCTL1_OFF: u32 = 0x0858;
+/// P7501 Pin 5 (`NSW5V`) upstream sense voltage in millivolts (`~5.15 V` via `IC1506` / `D7510`).
+pub const P7501_NSW5V_UPSTREAM_MV: u32 = 5_150;
+/// P7501 Pin 5 (`NSW5V`) measured idle standby voltage in millivolts (`~3.29 V`).
+pub const P7501_NSW5V_MEASURED_MV: u32 = 3_290;
 
 /// AM34 I2C Master Controller 0 MMIO Base (`0xD840_0000`).
 pub const AM34_IIC0_BASE: u32 = 0xD840_0000;

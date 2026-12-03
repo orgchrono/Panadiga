@@ -55,7 +55,9 @@ pub(super) fn build_usb_ids() -> PicoUsbIdentityDto {
     }
 }
 
-pub(super) fn build_pinout() -> Vec<P7501PinMappingDto> {
+pub(super) fn build_pinout() -> anyhow::Result<Vec<P7501PinMappingDto>> {
+    use anyhow::Context;
+
     let catalog = hardware_catalog();
     let locale = pt_br_ssot_locale();
     catalog
@@ -65,8 +67,8 @@ pub(super) fn build_pinout() -> Vec<P7501PinMappingDto> {
             let text = locale
                 .pins
                 .get(&bp.key)
-                .unwrap_or_else(|| panic!("Missing ssot.pins.{} in pt-BR.json", bp.key));
-            P7501PinMappingDto {
+                .with_context(|| format!("Missing ssot.pins.{} in pt-BR.json", bp.key))?;
+            Ok(P7501PinMappingDto {
                 manual_pin: bp.manual_pin,
                 physical_pin: bp.physical_pin,
                 pin_label: text.pin_label.clone(),
@@ -76,12 +78,14 @@ pub(super) fn build_pinout() -> Vec<P7501PinMappingDto> {
                 direction: text.direction.clone(),
                 voltage: text.voltage.clone(),
                 critical_note: (!text.critical_note.is_empty()).then(|| text.critical_note.clone()),
-            }
+            })
         })
         .collect()
 }
 
-pub(super) fn build_breakin_modes() -> Vec<BreakInModeSpecDto> {
+pub(super) fn build_breakin_modes() -> anyhow::Result<Vec<BreakInModeSpecDto>> {
+    use anyhow::Context;
+
     let catalog = hardware_catalog();
     let locale = pt_br_ssot_locale();
     catalog
@@ -91,40 +95,41 @@ pub(super) fn build_breakin_modes() -> Vec<BreakInModeSpecDto> {
             let text = locale
                 .breakin_modes
                 .get(&bp.key)
-                .unwrap_or_else(|| panic!("Missing ssot.breakinModes.{} in pt-BR.json", bp.key));
-            BreakInModeSpecDto {
+                .with_context(|| format!("Missing ssot.breakinModes.{} in pt-BR.json", bp.key))?;
+            Ok(BreakInModeSpecDto {
                 mode: bp.mode,
                 label: text.label.clone(),
                 badge: text.badge.clone(),
                 badge_variant: bp.badge_variant.clone(),
                 description: text.description.clone(),
                 signal_diagram: text.signal_diagram.clone(),
-            }
+            })
         })
         .collect()
 }
 
-pub(super) fn build_flash_geometries() -> Vec<FlashGeometrySpecDto> {
+pub(super) fn build_flash_geometries() -> anyhow::Result<Vec<FlashGeometrySpecDto>> {
+    use anyhow::Context;
+
     let catalog = hardware_catalog();
     let locale = pt_br_ssot_locale();
     catalog
         .flash_geometries
         .iter()
         .map(|bp| {
-            let text = locale
-                .flash_geometries
-                .get(&bp.key)
-                .unwrap_or_else(|| panic!("Missing ssot.flashGeometries.{} in pt-BR.json", bp.key));
+            let text = locale.flash_geometries.get(&bp.key).with_context(|| {
+                format!("Missing ssot.flashGeometries.{} in pt-BR.json", bp.key)
+            })?;
             let (size_bytes, nvram_base_addr, nvram_size_bytes) =
                 compute_flash_geometry_addresses(bp.size_mb);
-            FlashGeometrySpecDto {
+            Ok(FlashGeometrySpecDto {
                 size_mb: bp.size_mb,
                 size_bytes,
                 chip_name: text.chip_name.clone(),
                 nvram_base_hex: format!("0x{nvram_base_addr:08X}"),
                 nvram_size_bytes,
                 microsector_range: bp.microsector_range.clone(),
-            }
+            })
         })
         .collect()
 }
