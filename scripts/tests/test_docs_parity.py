@@ -326,3 +326,28 @@ def test_datasheets_and_kit_sha256sums_integrity() -> None:
                 assert sha256_file(target).lower() == digest.lower(), (
                     f"SHA-256 mismatch for {target.relative_to(ROOT)}"
                 )
+
+
+def test_root_audits_sync_canonical_sd_kit_hashes() -> None:
+    """Root bilingual audit reports stay synchronized with canonical sd_unbrick_kit/SHA256SUMS.txt."""
+    manifest = ROOT / "firmware_and_images" / "sd_unbrick_kit" / "SHA256SUMS.txt"
+    hashes_by_name: dict[str, str] = {}
+    for raw_line in manifest.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        digest, raw_name = line.split(None, 1)
+        hashes_by_name[raw_name.lstrip("*").strip()] = digest.lower()
+
+    digadiag_sha = hashes_by_name["DIGADIAG.FRM"]
+    pana_sd_sha = hashes_by_name["PANA__SD.FRM"]
+    stale_digadiag_prefix = "de72" + "e264"
+    stale_pana_prefix = "cdcc" + "2cdf"
+
+    for audit_name in ("AUDITORIA_COMPLETA.md", "COMPLETE_AUDIT.md"):
+        text = (ROOT / audit_name).read_text(encoding="utf-8")
+        assert digadiag_sha in text, f"{audit_name} missing canonical DIGADIAG.FRM SHA-256"
+        assert pana_sd_sha in text, f"{audit_name} missing canonical PANA__SD.FRM SHA-256"
+        assert pana_sd_sha[:8] in text, f"{audit_name} missing canonical PANA__SD.FRM prefix"
+        assert stale_digadiag_prefix not in text, f"{audit_name} retains stale DIGADIAG hash"
+        assert stale_pana_prefix not in text, f"{audit_name} retains stale PANA__SD hash"

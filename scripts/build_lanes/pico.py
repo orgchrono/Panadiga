@@ -27,9 +27,9 @@ def _clear_readonly_and_retry(func: Callable[[str], object], path: str, _exc: Ba
     func(path)
 
 
-def prepare_pico_env(base_env: Mapping[str, str]) -> dict[str, str]:
+def prepare_pico_env(base_env: Mapping[str, str], *, use_cache: bool = True) -> dict[str, str]:
     """Augment build environment with MSVC host env, Pico SDK, and ARM embedded toolchain."""
-    pico_env, _ = optimize_build_env(load_msvc_env(base_env), root=ROOT, use_cache=True)
+    pico_env, _ = optimize_build_env(load_msvc_env(base_env), root=ROOT, use_cache=use_cache)
     pico_env.setdefault("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
     if not pico_env.get("PICO_SDK_PATH"):
         sdk = discover_pico_sdk(ROOT, pico_env)
@@ -167,7 +167,7 @@ def build_pico(
 ) -> bool:
     """Compile RP2040 + RP2350 Pico firmwares in parallel, merge UF2, and sync firmware_bins/."""
     print_banner("BUILD PICO: Parallel RP2040 + RP2350 + Unified UF2")
-    pico_env = prepare_pico_env(env)
+    pico_env = prepare_pico_env(env, use_cache=use_cache)
     digest, outputs = pico_digest_and_outputs(ROOT, pico_env)
     if use_cache and is_step_fresh(ROOT, "pico", digest, outputs):
         if (ROOT / "dist").is_dir():

@@ -465,6 +465,13 @@ def test_bootstrap_download_rejects_non_https_and_oversize_streams(
     assert not dest_http.exists()
 
     class _FakeResp(io.BytesIO):
+        def __init__(self, data: bytes, final_url: str = "https://win.rustup.rs/x86_64") -> None:
+            super().__init__(data)
+            self._final_url = final_url
+
+        def geturl(self) -> str:
+            return self._final_url
+
         def __enter__(self) -> _FakeResp:
             return self
 
@@ -485,8 +492,53 @@ def test_bootstrap_download_rejects_non_https_and_oversize_streams(
     monkeypatch.setattr(
         urllib.request,
         "urlopen",
-        lambda _url, timeout=90: _FakeResp(b"OK" * 16),
+        lambda _url, timeout=90: _FakeResp(b"OK" * 16, final_url="http://downgrade.example/payload"),
     )
+    dest_downgrade = tmp_path / "downgrade.bin"
+    assert bootstrap_deps._download("https://win.rustup.rs/x86_64", dest_downgrade) is False
+    assert not dest_downgrade.exists()
+
+    import hashlib
+
+    payload = b"OK" * 16
+    good_sha = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda _url, timeout=90: _FakeResp(payload),
+    )
+    dest_bad_sha = tmp_path / "bad_sha.bin"
+    assert bootstrap_deps._download("https://win.rustup.rs/x86_64", dest_bad_sha, expected_sha256="0" * 64) is False
+    assert not dest_bad_sha.exists()
+
     dest_ok = tmp_path / "valid.bin"
-    assert bootstrap_deps._download("https://win.rustup.rs/x86_64", dest_ok) is True
-    assert dest_ok.read_bytes() == b"OK" * 16
+    assert bootstrap_deps._download("https://win.rustup.rs/x86_64", dest_ok, expected_sha256=good_sha) is True
+    assert dest_ok.read_bytes() == payload
+
+
+def test_ensure_python_ci_tools_uses_pinned_requirements_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from collections.abc import Sequence
+    import importlib.util
+    import scripts.bootstrap_deps as bootstrap_deps
+
+    req = tmp_path / "scripts" / "requirements-ci.txt"
+    req.parent.mkdir(parents=True)
+    req.write_text("mypy==2.4.0\npytest==9.1.1\n", encoding="utf-8")
+
+    seen_cmds: list[list[str]] = []
+    monkeypatch.delenv("PANADIGA_NO_BOOTSTRAP", raising=False)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
+
+    def _fake_run_quiet(cmd: Sequence[str], **_kw: object) -> bool:
+        seen_cmds.append(list(cmd))
+        return True
+
+    monkeypatch.setattr(bootstrap_deps, "_run_quiet", _fake_run_quiet)
+
+    assert bootstrap_deps.ensure_python_ci_tools(tmp_path) is True
+    assert len(seen_cmds) == 1
+    assert "-r" in seen_cmds[0] and str(req) in seen_cmds[0]
+    assert "mypy" not in seen_cmds[0] and "pytest" not in seen_cmds[0]

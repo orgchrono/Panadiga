@@ -9,28 +9,22 @@ import re
 from types import MappingProxyType
 from typing import Final
 
-# Per-file hard caps (strictly non-increasing ratchet toward zero) for SSOT compile-time generators.
-PROD_PANIC_MACRO_ALLOWLIST: Final[Mapping[str, int]] = MappingProxyType(
-    {
-        "crates/panadiga-core/src/ssot/pico_header/tables_gen.rs": 6,
-        "crates/panadiga-core/src/ssot/spec/commands.rs": 3,
-        "crates/panadiga-core/src/ssot/spec/hardware.rs": 3,
-    }
-)
+# Zero production panic-family macros allowed (SSOT generators propagate `anyhow::Result`).
+PROD_PANIC_MACRO_ALLOWLIST: Final[Mapping[str, int]] = MappingProxyType({})
 
 PROD_EXPECT_ALLOWLIST: Final[Mapping[str, int]] = MappingProxyType(
     {
         "apps/desktop/src-tauri/src/lib.rs": 1,
         "crates/panadiga-core/src/re/error_dict/mod.rs": 1,
         "crates/panadiga-core/src/ssot/digaos_header/device_catalog_render.rs": 1,
-        "crates/panadiga-core/src/ssot/digaos_header/header_gen.rs": 3,
-        "crates/panadiga-core/src/ssot/digaos_header/header_sections.rs": 5,
+        "crates/panadiga-core/src/ssot/digaos_header/header_sections.rs": 1,
         "crates/panadiga-core/src/ssot/digaos_header/mod.rs": 2,
         "crates/panadiga-core/src/ssot/digaos_header/tables_ts_gen.rs": 1,
-        "crates/panadiga-core/src/ssot/pico_header/header_gen.rs": 11,
+        "crates/panadiga-core/src/ssot/pico_header/header_gen.rs": 1,
         "crates/panadiga-core/src/ssot/pico_header/spec_tables.rs": 1,
-        "crates/panadiga-core/src/ssot/pico_header/tables_gen.rs": 10,
+        "crates/panadiga-core/src/ssot/pico_header/tables_gen.rs": 1,
         "crates/panadiga-core/src/ssot/registry/mod.rs": 1,
+        "crates/panadiga-core/src/ssot/spec.rs": 1,
         "crates/panadiga-core/src/ssot/spec/catalog.rs": 2,
         "crates/panadiga-core/src/ssot/ts_codegen/mod.rs": 1,
         "crates/panadiga-ir/src/macros.rs": 1,

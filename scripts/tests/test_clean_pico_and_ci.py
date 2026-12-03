@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -93,7 +94,7 @@ def test_build_pico_nocache_sets_clean_flag(monkeypatch: pytest.MonkeyPatch) -> 
     """Confirm build_pico(use_cache=False) requests clean board rebuilds."""
     seen_clean: list[bool] = []
 
-    monkeypatch.setattr(pico_lane, "prepare_pico_env", lambda _e: {})
+    monkeypatch.setattr(pico_lane, "prepare_pico_env", lambda _e, **_kw: {})
     monkeypatch.setattr(pico_lane, "pico_digest_and_outputs", lambda _r, _e: ("abc", []))
     monkeypatch.setattr(pico_lane, "is_step_fresh", lambda *_args: True)
 
@@ -117,6 +118,8 @@ def test_ci_and_release_workflows_enforce_guards() -> None:
     assert '(cd release-apk && shasum -a 256 "panadiga-android-arm64.apk" > "panadiga-android-arm64.apk.sha256")' in ci_text
     assert "-r scripts/requirements-ci.txt" in ci_text
     assert "pip install --prefer-binary mypy pytest matplotlib" not in ci_text
+    assert "npx --yes @tauri-apps/cli" not in ci_text
+    assert "npm exec --no -- tauri" in ci_text
 
     req_text = (ROOT / "scripts" / "requirements-ci.txt").read_text(encoding="utf-8")
     for pkg in ("mypy==", "pytest==", "matplotlib=="):
@@ -124,10 +127,16 @@ def test_ci_and_release_workflows_enforce_guards() -> None:
 
     rel_text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "pip install --prefer-binary mypy pytest matplotlib" not in rel_text
+    assert "npx --yes @tauri-apps/cli" not in rel_text
     for expected in (
         'INPUT_TAG_NAME: ${{ inputs.tag_name }}',
         '${{ inputs.tag_name }}',
         'INPUT_TAG_NAME:-}" == v*',
+        'GITHUB_EVENT_NAME:-}" == "workflow_dispatch"',
+        'startsWith(inputs.tag_name, \'v\')',
+        "npm exec --no -- tauri",
+        "cargo clippy -p panadiga-core -p panadiga-desktop --lib --target aarch64-linux-android --no-deps -- -D warnings",
+        "npm run test:e2e",
         "-r scripts/requirements-ci.txt",
         "npm run uxlint",
         "npx --prefix apps/desktop jscpd --config .jscpd.json",
@@ -140,3 +149,33 @@ def test_ci_and_release_workflows_enforce_guards() -> None:
         "needs: [quality-gates, security-supply-chain, pico-firmware, build-release, release-android-apk]",
     ):
         assert expected in rel_text, f"release.yml missing required guard: {expected!r}"
+
+
+def test_nocache_propagates_to_build_env_and_pico_lane() -> None:
+    """Verify use_cache=False clears inherited compiler/npm cache overrides."""
+    from scripts.build_cache.inventory import optimize_build_env
+
+    dirty_env = {
+        "PATH": os.environ.get("PATH", ""),
+        "RUSTC_WRAPPER": "sccache",
+        "PANADIGA_CCACHE": "ccache",
+        "CCACHE_COMPILERCHECK": "content",
+        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+        "npm_config_prefer_offline": "true",
+    }
+    cleaned, active = optimize_build_env(dirty_env, root=ROOT, use_cache=False)
+    assert active["step_cache"] == "disabled"
+    for var_name in (
+        "RUSTC_WRAPPER",
+        "PANADIGA_CCACHE",
+        "CCACHE_COMPILERCHECK",
+        "CMAKE_C_COMPILER_LAUNCHER",
+        "CMAKE_CXX_COMPILER_LAUNCHER",
+        "npm_config_prefer_offline",
+    ):
+        assert var_name not in cleaned
+
+    dag_text = (ROOT / "scripts" / "build_lanes" / "dag.py").read_text(encoding="utf-8")
+    assert "prepare_pico_env(env, use_cache=selection.use_cache)" in dag_text
+    assert "launch_gui(env, rebuild=False, use_cache=selection.use_cache)" in dag_text

@@ -218,3 +218,45 @@ def test_validate_ssot_and_fp_reports_ratchet_allowlist_totals() -> None:
     payload = json.loads(buf.getvalue())
     assert payload["ratchet_allowlists"] == summary
 
+
+def test_ipc_wire_parity_parses_many_struct_attrs_and_detects_enum_drift() -> None:
+    from scripts.ipc_wire_parity import (
+        _extract_rust_enum_wire_variants,
+        _extract_rust_wire_fields,
+        _extract_ts_union_enum_values,
+    )
+
+    rust_src = """
+/// line 1
+/// line 2
+/// line 3
+/// line 4
+/// line 5
+/// line 6
+/// line 7
+#[derive(Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ManyAttrDto {
+    pub first_field: u32,
+    pub second_field: String,
+}
+"""
+    assert _extract_rust_wire_fields(rust_src, "ManyAttrDto") == {"firstField", "secondField"}
+
+    enum_rs = """
+#[derive(Debug, Clone, Serialize)]
+pub enum PicoArchitecture {
+    Rp2040,
+    Rp2350,
+    Bootloader,
+    Unknown,
+}
+"""
+    enum_ts = "export type PicoArchitecture = 'Rp2040' | 'Rp2350' | 'Unknown';"
+    rs_vars = _extract_rust_enum_wire_variants(enum_rs, "PicoArchitecture")
+    ts_vars = _extract_ts_union_enum_values(enum_ts, "PicoArchitecture")
+    assert rs_vars == {"Rp2040", "Rp2350", "Bootloader", "Unknown"}
+    assert ts_vars == {"Rp2040", "Rp2350", "Unknown"}
+    assert (rs_vars - ts_vars) == {"Bootloader"}
+
+

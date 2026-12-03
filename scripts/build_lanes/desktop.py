@@ -226,11 +226,11 @@ def build_desktop(
     return gui_bin
 
 
-def launch_gui(env: Mapping[str, str], rebuild: bool = False) -> None:
+def launch_gui(env: Mapping[str, str], rebuild: bool = False, *, use_cache: bool = True) -> None:
     """Launch Desktop GUI detached, building desktop release first when missing."""
     binary = None if rebuild else locate_panadiga_desktop_binary()
     if binary is None:
-        binary = build_desktop(env)
+        binary = build_desktop(env, use_cache=use_cache)
 
     print_status("INFO", f"Launching Panadiga Desktop: {binary}", "36")
     if sys.platform == "win32":

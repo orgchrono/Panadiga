@@ -54,14 +54,16 @@ def test_check_flags_prohibited_keystore_and_oversized_module(tmp_path: Path) ->
     big_rs = tmp_path / "crates" / "demo" / "src" / "god.rs"
     big_rs.write_text("\n".join("let _x = 1;" for _ in range(660)), encoding="utf-8")
     (tmp_path / "release.keystore").write_bytes(b"secret")
+    (tmp_path / "signing.key").write_bytes(b"secret")
+    (tmp_path / "cert.pfx").write_bytes(b"secret")
 
     rc, rep = run_check(root=tmp_path, arsenal_checker=lambda _r: True)
     assert rc == 1
     assert rep["status"] == "FAIL"
     artifacts = as_list(rep["prohibited_artifacts"])
     gods = as_list(rep["god_modules"])
-    assert len(artifacts) == 1
-    assert req_str(as_dict(artifacts[0]), "path") == "release.keystore"
+    artifact_paths = sorted(req_str(as_dict(a), "path") for a in artifacts)
+    assert artifact_paths == ["cert.pfx", "release.keystore", "signing.key"]
     assert len(gods) == 1
     assert req_str(as_dict(gods[0]), "severity") == "fail"
 

@@ -6,144 +6,17 @@ from pathlib import Path
 import re
 from typing import Final
 
-IPC_WIRE_CONTRACTS: Final[tuple[tuple[str, str, str, str], ...]] = (
-    (
-        "crates/panadiga-core/src/re/unbrick_sd_kit/fat16_builder/mod.rs",
-        "Fat16PlacedFileReport",
-        "apps/desktop/src/models/unbrick/sdCardCreator.ts",
-        "Fat16PlacedFileReport",
-    ),
-    (
-        "crates/panadiga-core/src/re/unbrick_sd_kit/creator/plan.rs",
-        "SdTargetDriveInfo",
-        "apps/desktop/src/models/unbrick/sdCardCreator.ts",
-        "SdTargetDriveInfo",
-    ),
-    (
-        "crates/panadiga-core/src/re/unbrick_sd_kit/compose/types.rs",
-        "SdUnbrickKitReport",
-        "apps/desktop/src/models/unbrick/sdInspectionAndKit.ts",
-        "SdUnbrickKitReport",
-    ),
-    (
-        "crates/panadiga-core/src/re/unbrick_sd_kit/verify/mod.rs",
-        "SdMediaVerificationReport",
-        "apps/desktop/src/models/unbrick/sdInspectionAndKit.ts",
-        "SdMediaVerificationReport",
-    ),
-    (
-        "crates/panadiga-core/src/re/unbrick_workbench/catalog.rs",
-        "UnbrickWorkspaceReport",
-        "apps/desktop/src/models/unbrick/sdInspectionAndKit.ts",
-        "UnbrickWorkspaceReport",
-    ),
-    (
-        "crates/panadiga-core/src/re/bgo_unbrick.rs",
-        "Prog061BgoInspection",
-        "apps/desktop/src/models/unbrick/passthroughAndBgo.ts",
-        "Prog061BgoInspection",
-    ),
-    (
-        "crates/panadiga-core/src/pico/log_decoder/mod.rs",
-        "Am34BootLogReport",
-        "apps/desktop/src/models/manuals.ts",
-        "Am34BootLogReport",
-    ),
-    (
-        "crates/panadiga-crypto/src/extrhead/types.rs",
-        "ExtrheadHeader",
-        "apps/desktop/src/models/crypto.ts",
-        "ExtrheadHeader",
-    ),
-    (
-        "crates/panadiga-core/src/pico/platforms/models.rs",
-        "PicoDeviceInfo",
-        "apps/desktop/src/models/pico.ts",
-        "PicoDeviceInfo",
-    ),
-    (
-        "apps/desktop/src-tauri/src/pico/types.rs",
-        "PicoStatusResponse",
-        "apps/desktop/src/models/pico.ts",
-        "PicoStatusResponse",
-    ),
-    (
-        "apps/desktop/src-tauri/src/pico/types.rs",
-        "PicoDeviceStatusDto",
-        "apps/desktop/src/models/pico.ts",
-        "PicoDeviceStatus",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/unbrick_dto.rs",
-        "SdUnbrickKitRequestDto",
-        "apps/desktop/src/models/unbrick/sdInspectionAndKit.ts",
-        "SdUnbrickKitRequestDto",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/frm_pack/paths.rs",
-        "PackFrmRequestDto",
-        "apps/desktop/src/models/crypto.ts",
-        "PackFrmRequest",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/unbrick/sd_creator.rs",
-        "FlashSdRecoveryCardRequestDto",
-        "apps/desktop/src/models/unbrick/sdCardCreator.ts",
-        "FlashSdRecoveryCardRequest",
-    ),
-    (
-        "crates/panadiga-core/src/hdd/writer/composed_flash/mod.rs",
-        "ComposedHddFlashReport",
-        "apps/desktop/src/models/vault.ts",
-        "ComposedHddFlashReport",
-    ),
-    (
-        "crates/panadiga-core/src/hdd/writer/eh55_flash/types.rs",
-        "Eh55HddFlashReport",
-        "apps/desktop/src/models/hddFlashModels.ts",
-        "Eh55HddFlashReport",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/ssot_studio.rs",
-        "SsotStudioBundleDto",
-        "apps/desktop/src/services/ssotStudioService.ts",
-        "SsotStudioBundle",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/ssot_studio.rs",
-        "SsotStudioValidationDto",
-        "apps/desktop/src/services/ssotStudioService.ts",
-        "SsotStudioValidationResult",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/ssot_studio.rs",
-        "SsotStudioSaveResultDto",
-        "apps/desktop/src/services/ssotStudioService.ts",
-        "SsotStudioSaveResult",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/hardware_diag/davis_ide.rs",
-        "PicoProbeDavisIdeRequestDto",
-        "apps/desktop/src/models/davisProbe.ts",
-        "PicoProbeDavisIdeRequest",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/hardware_diag/davis_ide.rs",
-        "PicoProbeDavisIdeResponseDto",
-        "apps/desktop/src/models/davisProbe.ts",
-        "PicoProbeDavisIdeResponse",
-    ),
-    (
-        "apps/desktop/src-tauri/src/commands/silicon_explorer.rs",
-        "SiliconBarrierCheckDto",
-        "apps/desktop/src/models/silicon.ts",
-        "SiliconBarrierCheck",
-    ),
+from scripts.ipc_wire_parity_specs import (
+    IPC_ENUM_CONTRACTS as IPC_ENUM_CONTRACTS,
+    IPC_WIRE_CONTRACTS as IPC_WIRE_CONTRACTS,
 )
 
 _RUST_FIELD_RE: Final[re.Pattern[str]] = re.compile(r"pub\s+(\w+)\s*:\s*([^,]+)")
+_RUST_ENUM_VARIANT_RE: Final[re.Pattern[str]] = re.compile(r"^([A-Za-z_]\w*)")
 _SERDE_RENAME_RE: Final[re.Pattern[str]] = re.compile(r'rename\s*=\s*"([^"]+)"')
+_SERDE_RENAME_ALL_RE: Final[re.Pattern[str]] = re.compile(r'rename_all\s*=\s*"([^"]+)"')
 _TS_FIELD_RE: Final[re.Pattern[str]] = re.compile(r"(?:readonly\s+)?(\w+)(\??)\s*:")
+_QUOTED_LIT_RE: Final[re.Pattern[str]] = re.compile(r"""['"]([^'"]+)['"]""")
 _MOCK_SD_ROLE_RE: Final[re.Pattern[str]] = re.compile(r"""drive_role\s*:\s*['"]SdCard['"]""")
 _MOCK_STALE_HDD_TARGET_RE: Final[re.Pattern[str]] = re.compile(r"\btarget_hdd_gb\b")
 _MOCK_FLASH_SD_BLOCK_RE: Final[re.Pattern[str]] = re.compile(
@@ -156,6 +29,32 @@ _BGO_TRAP_HEX_RE: Final[re.Pattern[str]] = re.compile(r"\b0x(?:801a_?0000|8047_?
 def _to_camel_case(name: str) -> str:
     parts = name.split("_")
     return parts[0] + "".join(p[:1].upper() + p[1:] for p in parts[1:] if p)
+
+
+def _extract_struct_attrs(source_text: str, start_idx: int) -> list[str]:
+    attrs: list[str] = []
+    for raw in reversed(source_text[:start_idx].splitlines()):
+        stripped = raw.strip()
+        if not stripped:
+            break
+        if stripped.startswith("#[") or stripped.startswith("//"):
+            attrs.append(stripped)
+        else:
+            break
+    return attrs
+
+
+def _extract_brace_body(text: str, start_pos: int) -> str | None:
+    depth = 1
+    pos = start_pos
+    while pos < len(text) and depth > 0:
+        ch = text[pos]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        pos += 1
+    return text[start_pos : pos - 1] if depth == 0 else None
 
 
 def _extract_rust_wire_fields(
@@ -179,32 +78,14 @@ def _extract_rust_wire_fields(
                 break
     if match is None:
         return None
-    header_lines = source_text[: match.start()].splitlines()[-6:]
-    struct_attrs: list[str] = []
-    for raw in reversed(header_lines):
-        stripped = raw.strip()
-        if not stripped:
-            break
-        if stripped.startswith("#[") or stripped.startswith("//"):
-            struct_attrs.append(stripped)
-        else:
-            break
+    struct_attrs = _extract_struct_attrs(source_text, match.start())
     camel_case = any('rename_all = "camelCase"' in attr for attr in struct_attrs)
-    depth = 1
-    pos = match.end()
-    start = pos
-    while pos < len(source_text) and depth > 0:
-        ch = source_text[pos]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-        pos += 1
-    if depth != 0:
+    body = _extract_brace_body(source_text, match.end())
+    if body is None:
         return None
     fields: set[str] = set()
     pending_attrs: list[str] = []
-    for raw in source_text[start : pos - 1].splitlines():
+    for raw in body.splitlines():
         line = raw.split("//", 1)[0].strip()
         if not line:
             continue
@@ -231,6 +112,69 @@ def _extract_rust_wire_fields(
         else:
             fields.add(_to_camel_case(fname) if camel_case else fname)
     return fields
+
+
+def _apply_serde_rename_all(variant: str, policy: str | None) -> str:
+    if not policy or policy == "PascalCase":
+        return variant
+    snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", variant)
+    if policy == "snake_case":
+        return snake.lower()
+    if policy == "SCREAMING_SNAKE_CASE":
+        return snake.upper()
+    if policy == "lowercase":
+        return variant.lower()
+    if policy == "UPPERCASE":
+        return variant.upper()
+    if policy == "camelCase":
+        return variant[:1].lower() + variant[1:]
+    return variant
+
+
+def _extract_rust_enum_wire_variants(text: str, enum_name: str) -> set[str] | None:
+    match = re.search(rf"pub\s+enum\s+{re.escape(enum_name)}\s*\{{", text)
+    if match is None:
+        return None
+    enum_attrs = " ".join(_extract_struct_attrs(text, match.start()))
+    rm_all = _SERDE_RENAME_ALL_RE.search(enum_attrs)
+    rename_policy = rm_all.group(1) if rm_all is not None else None
+    body = _extract_brace_body(text, match.end())
+    if body is None:
+        return None
+    variants: set[str] = set()
+    pending_attrs: list[str] = []
+    paren_depth = 0
+    brace_depth = 0
+    for raw in body.splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if not line:
+            continue
+        if brace_depth == 0 and paren_depth == 0:
+            if line.startswith("#["):
+                pending_attrs.append(line)
+                continue
+            vm = _RUST_ENUM_VARIANT_RE.match(line)
+            if vm is not None:
+                attr_blob = " ".join(pending_attrs)
+                pending_attrs.clear()
+                if "serde(skip)" not in attr_blob:
+                    rm = _SERDE_RENAME_RE.search(attr_blob)
+                    variants.add(
+                        rm.group(1)
+                        if rm is not None
+                        else _apply_serde_rename_all(vm.group(1), rename_policy)
+                    )
+        paren_depth = max(0, paren_depth + line.count("(") - line.count(")"))
+        brace_depth = max(0, brace_depth + line.count("{") - line.count("}"))
+    return variants
+
+
+def _extract_ts_union_enum_values(text: str, type_name: str) -> set[str] | None:
+    match = re.search(rf"export\s+type\s+{re.escape(type_name)}\s*=\s*(.*?);", text, re.DOTALL)
+    if match is None:
+        return None
+    vals = set(_QUOTED_LIT_RE.findall(match.group(1)))
+    return vals if vals else None
 
 
 def _extract_ts_interface_fields(
@@ -318,6 +262,29 @@ def check_ipc_wire_contract_parity(root: Path) -> tuple[str, ...]:
         req_ts_missing = sorted(k for k, req in ts_fields.items() if req and k not in rs_fields)
         if req_ts_missing:
             violations.append(f"{ts_rel}: {ts_name} required fields absent in Rust {req_ts_missing}")
+
+    for rs_rel, rs_enum, ts_rel, ts_enum in IPC_ENUM_CONTRACTS:
+        rs_path, ts_path = root / rs_rel, root / ts_rel
+        if not rs_path.is_file() or not ts_path.is_file():
+            violations.append(f"{rs_enum}: missing enum contract file ({rs_rel} <-> {ts_rel})")
+            continue
+        rs_vars = _extract_rust_enum_wire_variants(
+            rs_path.read_text(encoding="utf-8", errors="ignore"),
+            rs_enum,
+        )
+        ts_vars = _extract_ts_union_enum_values(
+            ts_path.read_text(encoding="utf-8", errors="ignore"),
+            ts_enum,
+        )
+        if rs_vars is None or ts_vars is None:
+            violations.append(f"{rs_enum}: failed parsing enum/type ({rs_rel} <-> {ts_rel})")
+            continue
+        missing_vars = sorted(rs_vars - ts_vars)
+        extra_vars = sorted(ts_vars - rs_vars)
+        if missing_vars:
+            violations.append(f"{ts_rel}: {ts_enum} missing Rust variants {missing_vars}")
+        if extra_vars:
+            violations.append(f"{ts_rel}: {ts_enum} extra variants absent in Rust {extra_vars}")
 
     mock_path = root / "apps/desktop/src/test/mocks/mockUnbrickHandlers.ts"
     if mock_path.is_file():

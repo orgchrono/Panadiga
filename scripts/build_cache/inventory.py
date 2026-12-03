@@ -217,6 +217,15 @@ def optimize_build_env(
             active["npm_offline"] = "true"
         active["step_cache"] = "enabled"
     else:
+        for var_name in (
+            "RUSTC_WRAPPER",
+            "PANADIGA_CCACHE",
+            "CCACHE_COMPILERCHECK",
+            "CMAKE_C_COMPILER_LAUNCHER",
+            "CMAKE_CXX_COMPILER_LAUNCHER",
+            "npm_config_prefer_offline",
+        ):
+            env.pop(var_name, None)
         active["step_cache"] = "disabled"
 
     return env, active

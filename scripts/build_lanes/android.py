@@ -102,7 +102,7 @@ def build_android(
 
     if not (gen_android / "app").is_dir() or not (gen_android / "tauri.settings.gradle").is_file():
         init_out = run_step(
-            ["npx", "--yes", "@tauri-apps/cli@2.12.6", "android", "init", "--ci", "--skip-targets-install"],
+            ["npm", "exec", "--no", "--", "tauri", "android", "init", "--ci", "--skip-targets-install"],
             cwd=desktop_dir,
             env=env,
             capture_output=capture_output,
@@ -120,9 +120,11 @@ def build_android(
         cfg_path = desktop_dir / "src-tauri" / "tauri.android.conf.json"
 
     android_cmd = [
-        "npx",
-        "--yes",
-        "@tauri-apps/cli@2.12.6",
+        "npm",
+        "exec",
+        "--no",
+        "--",
+        "tauri",
         "android",
         "build",
         "--apk",

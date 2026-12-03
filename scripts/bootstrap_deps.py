@@ -9,12 +9,11 @@ Guarantees (by construction):
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
-import platform
 import shutil
 import sys
-import tempfile
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -51,26 +50,40 @@ class _SelectionLike(Protocol):
     def android(self) -> bool: ...
 
 
-def _download(url: str, dest: Path) -> bool:
+def _download(url: str, dest: Path, *, expected_sha256: str | None = None) -> bool:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme.lower() != "https" or not parsed.netloc:
         _say("WARN", f"url recusada (somente https:// permitido): {url}")
         return False
     total = 0
+    digest = hashlib.sha256()
     try:
-        with urllib.request.urlopen(url, timeout=_DOWNLOAD_TIMEOUT_S) as resp, dest.open("wb") as out:  # noqa: S310
-            while True:
-                chunk: bytes = resp.read(_DOWNLOAD_CHUNK_BYTES)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > _MAX_DOWNLOAD_BYTES:
-                    _say("WARN", f"download excedeu limite de {_MAX_DOWNLOAD_BYTES} bytes: {url}")
-                    out.close()
-                    dest.unlink(missing_ok=True)
+        with urllib.request.urlopen(url, timeout=_DOWNLOAD_TIMEOUT_S) as resp:  # noqa: S310
+            geturl = getattr(resp, "geturl", None)
+            if callable(geturl):
+                final_url = str(geturl())
+                final_parsed = urllib.parse.urlparse(final_url)
+                if final_parsed.scheme.lower() != "https" or not final_parsed.netloc:
+                    _say("WARN", f"redirect recusado (somente https:// permitido): {final_url}")
                     return False
-                out.write(chunk)
+            with dest.open("wb") as out:
+                while True:
+                    chunk: bytes = resp.read(_DOWNLOAD_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > _MAX_DOWNLOAD_BYTES:
+                        _say("WARN", f"download excedeu limite de {_MAX_DOWNLOAD_BYTES} bytes: {url}")
+                        out.close()
+                        dest.unlink(missing_ok=True)
+                        return False
+                    digest.update(chunk)
+                    out.write(chunk)
         if total <= 0:
+            dest.unlink(missing_ok=True)
+            return False
+        if expected_sha256 is not None and digest.hexdigest().lower() != expected_sha256.strip().lower():
+            _say("WARN", f"checksum sha256 divergente para {url}")
             dest.unlink(missing_ok=True)
             return False
         return dest.stat().st_size == total
@@ -89,18 +102,21 @@ def ensure_rust(*, need_lint_components: bool = False) -> bool:
         if rustup is not None and _run_quiet([rustup, "default", "stable"]):
             cargo = shutil.which("cargo")
         elif not os.environ.get("PANADIGA_NO_BOOTSTRAP"):
-            _say("INFO", "cargo nao encontrado; instalando Rust via rustup (perfil minimal)...")
-            with tempfile.TemporaryDirectory(prefix="panadiga_rustup_") as tmp:
-                if sys.platform == "win32":
-                    arch = "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
-                    installer = Path(tmp) / "rustup-init.exe"
-                    if _download(f"https://win.rustup.rs/{arch}", installer):
-                        _run_quiet([str(installer), "-y", "--profile", "minimal", "--default-toolchain", "stable"])
-                else:
-                    script = Path(tmp) / "rustup-init.sh"
-                    if _download("https://sh.rustup.rs", script):
-                        _run_quiet(["sh", str(script), "-y", "--profile", "minimal", "--default-toolchain", "stable"])
+            _say("INFO", "cargo nao encontrado; instalando Rust via gerenciador de pacotes do SO...")
+            _install_via_os_pkg(
+                winget_ids=("Rustlang.Rustup",),
+                brew_pkgs=("rustup",),
+                apt_pkgs=("rustup",),
+                dnf_pkgs=("rustup",),
+                pacman_pkgs=("rustup",),
+                apk_pkgs=("rustup",),
+                zypper_pkgs=("rustup",),
+            )
             augment_host_paths()
+            rustup = shutil.which("rustup")
+            if rustup is not None:
+                _run_quiet([rustup, "default", "stable"])
+                augment_host_paths()
             cargo = shutil.which("cargo")
 
     if cargo is None or not _probe_ok([cargo, "--version"], timeout=60):
@@ -167,22 +183,27 @@ def ensure_frontend_node_modules(root: Path, env: Mapping[str, str] | None = Non
 
 
 def ensure_python_ci_tools(root: Path) -> bool:
-    """Ensure `mypy` and `pytest` are importable for Gate 9 (supports PEP 668 via local `.venv`)."""
+    """Ensure pinned Python CI tools from `scripts/requirements-ci.txt` are importable for Gate 9."""
     if importlib.util.find_spec("mypy") is not None and importlib.util.find_spec("pytest") is not None:
         return True
     if os.environ.get("PANADIGA_NO_BOOTSTRAP"):
         return False
-    _say("INFO", "instalando mypy e pytest para Quality Gate Python...")
-    if _run_quiet([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--quiet", "mypy", "pytest"], cwd=root):
+    req_file = root / "scripts" / "requirements-ci.txt"
+    if not req_file.is_file():
+        _say("WARN", f"manifesto Python ausente: {req_file}")
+        return False
+    _say("INFO", f"instalando ferramentas Python pinadas via {req_file.name}...")
+    pip_tail = ["-m", "pip", "install", "--prefer-binary", "--disable-pip-version-check", "--quiet", "-r", str(req_file)]
+    if _run_quiet([sys.executable, *pip_tail], cwd=root):
         return True
-    if _run_quiet([sys.executable, "-m", "pip", "install", "--user", "--disable-pip-version-check", "--quiet", "mypy", "pytest"], cwd=root):
+    if _run_quiet([sys.executable, *pip_tail[:3], "--user", *pip_tail[3:]], cwd=root):
         return True
     venv_dir = root / ".venv"
     venv_py = venv_dir / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     if not venv_py.is_file():
         _run_quiet([sys.executable, "-m", "venv", str(venv_dir)], cwd=root)
     if venv_py.is_file():
-        return _run_quiet([str(venv_py), "-m", "pip", "install", "--disable-pip-version-check", "--quiet", "mypy", "pytest"], cwd=root)
+        return _run_quiet([str(venv_py), *pip_tail], cwd=root)
     return False
 
 

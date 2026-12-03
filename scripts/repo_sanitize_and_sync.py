@@ -20,7 +20,7 @@ from scripts.panadiga_cli_bridge import JsonDict, JsonValue, resolve_panadiga_cl
 from scripts.panadiga_ops import ROOT, build_env
 from scripts.pico_heartbeat_ops import emit_json_payload
 
-KEYSTORE_SUFFIXES: Final[frozenset[str]] = frozenset({".jks", ".keystore", ".p12", ".pem"})
+KEYSTORE_SUFFIXES: Final[frozenset[str]] = frozenset({".jks", ".keystore", ".p12", ".pem", ".key", ".pfx"})
 TEMP_SUFFIXES: Final[frozenset[str]] = frozenset({".tmp", ".bak", ".orig"})
 BINARY_SUFFIXES: Final[frozenset[str]] = frozenset(
     {".bin", ".frm", ".img", ".iso", ".uf2", ".apk", ".exe", ".dll", ".so"}

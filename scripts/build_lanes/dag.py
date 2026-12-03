@@ -50,7 +50,7 @@ def run_build_pipeline(
 
     summary: list[tuple[str, str, float]] = []
     need_desktop_frontend = selection.frontend or selection.desktop
-    pico_env = prepare_pico_env(env) if selection.pico else env
+    pico_env = prepare_pico_env(env, use_cache=selection.use_cache) if selection.pico else env
     pico_digest = ""
     pico_outputs: tuple[Path, ...] = ()
     pico_cached = False
@@ -183,7 +183,7 @@ def run_build_pipeline(
         print_status(status, f"{label:<26} ({dt:.2f}s)", "32" if status != "SKIP" else "33")
 
     if selection.run_after and selection.desktop:
-        launch_gui(env, rebuild=False)
+        launch_gui(env, rebuild=False, use_cache=selection.use_cache)
     return summary
 
 
@@ -286,10 +286,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.cli is not None:
             return run_cli(args.cli, env)
         if args.rebuild_run:
-            launch_gui(env, rebuild=True)
+            launch_gui(env, rebuild=True, use_cache=use_cache)
             return 0
         if args.run and not any((args.ci, args.desktop, args.pico, args.android, args.all, args.frontend)):
-            launch_gui(env, rebuild=False)
+            launch_gui(env, rebuild=False, use_cache=use_cache)
             return 0
 
         if args.all:
