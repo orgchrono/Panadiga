@@ -4,7 +4,7 @@ import { enterEngineeringMode } from './fixtures/workbenchHelpers';
 
 test.describe('Panadiga Desktop Navigation & Layout E2E', () => {
   test.beforeEach(async ({ page }) => {
-    await installMockIpcBridge(page);
+    await installMockIpcBridge(page, { serialPorts: ['COM10 (MOCK_RP2040)'] });
     await page.goto('/');
     await enterEngineeringMode(page);
     await expect(page.getByText(/Modo Demo|Demonstração/i)).toHaveCount(0);

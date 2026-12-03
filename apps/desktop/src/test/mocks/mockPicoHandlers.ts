@@ -165,10 +165,17 @@ export function handleMockPicoCommand(
       return `ACK: ${cmdStr} (Instrução executada no PIO0 @ 0x00004000)`;
     }
 
-    case 'list_pico_serial_ports':
+    case 'list_pico_serial_ports': {
       // In real runtime, the backend provides actual COM ports.
-      // Returning an empty list forces the UI to rely on the Tauri command.
+      // Returning an empty list by default forces Vitest/UI checks to stay fail-closed unless an E2E spec mounts a mock probe.
+      if (typeof window !== 'undefined') {
+        const override: unknown = Reflect.get(window, '__PANADIGA_E2E_SERIAL_PORTS__');
+        if (Array.isArray(override)) {
+          return override.filter((entry): entry is string => typeof entry === 'string');
+        }
+      }
       return [];
+    }
 
     case 'start_gdb_bridge_command': {
       const rawPort = readRawPort(args);

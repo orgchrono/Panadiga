@@ -6,10 +6,10 @@ use panadiga_core::re::matshita_emu::{
     parse_unlock_container_mode, verify_unlock_frm_container,
 };
 use panadiga_core::re::{
-    FrmModuleExtractionReport, MainPassthroughMode, Prog061BgoPatchMode, UnbrickWorkspaceReport,
-    build_passthrough_rsp_plan, extract_modules_from_frm, inspect_main_passthrough_sites,
-    inspect_prog061_container_bytes, inspect_unbrick_workspace, patch_main_passthrough_file,
-    patch_prog061_or_build_digadiag_with_policy,
+    FrmModuleExtractionReport, MainPassthroughMode, Prog061BgoPatchMode, SdLoaderProfile,
+    UnbrickWorkspaceReport, build_passthrough_rsp_plan, extract_modules_from_frm,
+    inspect_main_passthrough_sites, inspect_prog061_container_bytes, inspect_unbrick_workspace,
+    patch_main_passthrough_file, patch_prog061_or_build_digadiag_for_profile,
 };
 use serde_json::Value;
 
@@ -48,7 +48,7 @@ pub fn extract_frm_modules_command(
         .map_err(|e| PanadigaIpcError::classify(format!("Falha ao extrair módulos do .FRM: {e}")))
 }
 
-/// Inspects or patches `PROG061` BGO (`U99`) sites and optionally wraps as 128 KiB `DIGADIAG.FRM`.
+/// Inspects or patches `PROG061` BGO (`U99`) sites and optionally wraps as `DIGADIAG.FRM` (`ver061` default).
 #[tauri::command]
 pub fn patch_bgo_unbrick_command(
     input_path: String,
@@ -56,20 +56,28 @@ pub fn patch_bgo_unbrick_command(
     mode: String,
     wrap_as_digadiag: Option<bool>,
     allow_unsafe_bgo_format: Option<bool>,
+    loader_profile: Option<String>,
 ) -> IpcResult<Value> {
     let in_file = resolve_safe_read_path(input_path.trim())?;
     let parsed_mode: Prog061BgoPatchMode = mode.parse().map_err(|e: anyhow::Error| {
         PanadigaIpcError::validation(format!("Modo BGO inválido: {e}"))
     })?;
+    let profile: SdLoaderProfile = opt_trimmed(&loader_profile)
+        .unwrap_or("ver061")
+        .parse()
+        .map_err(|e: anyhow::Error| {
+            PanadigaIpcError::validation(format!("Loader profile inválido: {e}"))
+        })?;
 
     if let Some(out_raw) = opt_trimmed(&out_path) {
         let out_file = resolve_write_path(out_raw)?;
-        let report = patch_prog061_or_build_digadiag_with_policy(
+        let report = patch_prog061_or_build_digadiag_for_profile(
             &in_file,
             &out_file,
             parsed_mode,
             wrap_as_digadiag.unwrap_or(true),
             allow_unsafe_bgo_format.unwrap_or(false),
+            profile,
         )
         .map_err(|e| {
             PanadigaIpcError::classify(format!("Falha ao aplicar patch BGO PROG061: {e}"))

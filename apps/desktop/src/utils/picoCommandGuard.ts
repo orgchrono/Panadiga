@@ -13,8 +13,8 @@ import { PICO_COMMAND_IDS } from '@/models/generated/ssot';
 import {
   extractTunnelDecodedResult,
   hasWriteIntent,
-  isCriticalIplToken,
   stripTunnelBody,
+  textTouchesCriticalIplOrCs0Alias,
   touchesLethalMmio,
 } from './picoCommandTokens';
 
@@ -120,7 +120,7 @@ export function validateInteractivePicoCommandClient(rawCommand: string): PicoCo
   if ((UPPER_NOR_GATED_VERBS.includes(head) || isSectorPatch) && !tokens.includes('CONFIRM_UPPER_NOR')) {
     return { ok: false, reason: 'upper_nor_confirm', head };
   }
-  if ((WRITE_VERBS.includes(head) || isSectorPatch) && tokens.slice(1).some(isCriticalIplToken)) {
+  if ((WRITE_VERBS.includes(head) || isSectorPatch) && textTouchesCriticalIplOrCs0Alias(upper)) {
     return { ok: false, reason: 'ipl_ro', head };
   }
 
@@ -128,9 +128,7 @@ export function validateInteractivePicoCommandClient(rawCommand: string): PicoCo
     (item): item is string => Boolean(item),
   );
   const tunnelHitsIpl = tunnelTargets.some(
-    (body) =>
-      hasWriteIntent(body) &&
-      body.split(/[\s:,]+/).some(isCriticalIplToken),
+    (body) => hasWriteIntent(body) && textTouchesCriticalIplOrCs0Alias(body),
   );
   if (tunnelHitsIpl) {
     return { ok: false, reason: 'ipl_ro', head };

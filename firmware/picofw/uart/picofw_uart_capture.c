@@ -6,6 +6,7 @@
  */
 
 #include "uart/picofw_uart_capture.h"
+#include "cli/picofw_cli.h"
 #include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "picofw_types.h"
@@ -85,6 +86,10 @@ void picofw_cmd_boot_capture(const char *arg, bool do_reset, bool is_jig, const 
         ? PICOFW_BOOT_ACTION_JIG
         : (do_reset ? PICOFW_BOOT_ACTION_NORMAL : PICOFW_BOOT_ACTION_PASSIVE);
 
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CLI, cmd_name)) {
+        return;
+    }
+
     capture_buf_ctx_t ctx = {
         g_picofw_cmd_arena.uart_rx,
         0u,
@@ -118,5 +123,6 @@ void picofw_cmd_boot_capture(const char *arg, bool do_reset, bool is_jig, const 
         is_jig ? (m.sw_uart_released ? ", sw_rel=YES" : ", sw_rel=END") : ""
     );
     picofw_uart_print_ascii_stream(g_picofw_cmd_arena.uart_rx, ctx.len);
+    picofw_arena_release(PICOFW_ARENA_OWNER_CLI);
     printf("\n%s: OK (Bus kept in Hi-Z with pull-up so target continues running)\n", cmd_name);
 }

@@ -6,6 +6,7 @@
  */
 
 #include "diag/picofw_pwrosc_codec.h"
+#include "cli/picofw_cli.h"
 #include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "flash/picofw_probe_cfg_codec.h"
@@ -102,6 +103,9 @@ static size_t pwrosc_capture_dma(uint32_t ms, bool *out_used_dma, bool *out_abor
 }
 
 void picofw_cmd_pwrosc(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "PWROSC")) {
+        return;
+    }
     uint32_t ms = picofw_parse_uint32_clamped(arg, 500u, 50u, 10000u);
     picofw_probe_cfg_t cfg;
     picofw_probe_cfg_load_active_hw(&cfg);
@@ -142,6 +146,7 @@ void picofw_cmd_pwrosc(const char *arg) {
 
     adc_set_temp_sensor_enabled(false);
     picofw_pwrosc_stats_finalize(&st);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     printf("[PWROSC] mode=%s samples=%" PRIu32 " min=%" PRIu32 "mV avg=%" PRIu32 "mV max=%" PRIu32 "mV ripple=%" PRIu32 "mV brownouts=%" PRIu32 " die=%ld.%03ldC cal_ppm=%" PRIu32 " cal_off=%" PRId32 " drops=%" PRIu32 "%s\n",
            used_dma ? "DMA_FIFO" : "POLL",
            st.sample_count, st.min_mv, st.avg_mv, st.max_mv, st.ripple_mv, st.brownouts,

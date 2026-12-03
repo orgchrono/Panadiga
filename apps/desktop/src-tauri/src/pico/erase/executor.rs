@@ -14,16 +14,28 @@ use crate::pico::serial::read_serial_response_complete;
 use crate::pico::types::InCircuitNvramEraseResult;
 use crate::state::PanadigaBackendState;
 
-pub(crate) fn query_port_vdd(port: &mut dyn serialport::SerialPort) -> f32 {
-    let _ = port.clear(serialport::ClearBuffer::Input);
-    let _ = port.write_all(b"STATUS\r\n");
-    let _ = port.flush();
-    if let Ok(resp) = read_serial_response_complete(port, Duration::from_millis(600))
-        && let Some(v) = panadiga_core::pico::cdc::parse_vdd_reply(&resp)
-    {
-        return v;
+pub(crate) fn parse_port_vdd_strict(resp: &str) -> IpcResult<f32> {
+    let v = panadiga_core::pico::cdc::parse_vdd_reply(resp).ok_or_else(|| {
+        PanadigaIpcError::serial(format!(
+            "Falha ao ler tensão VDD real do alvo via STATUS (resposta inválida: '{}').",
+            resp.trim()
+        ))
+    })?;
+    if !v.is_finite() || v <= 0.0 {
+        return Err(PanadigaIpcError::serial(format!(
+            "Leitura VDD fora de faixa física segura: {v}V."
+        )));
     }
-    3.30
+    Ok(v)
+}
+
+pub(crate) fn query_port_vdd(port: &mut dyn serialport::SerialPort) -> IpcResult<f32> {
+    let _ = port.clear(serialport::ClearBuffer::Input);
+    port.write_all(b"STATUS\r\n")
+        .map_err(|e| PanadigaIpcError::serial(format!("Falha TX STATUS VDD: {e}")))?;
+    let _ = port.flush();
+    let resp = read_serial_response_complete(port, Duration::from_millis(600))?;
+    parse_port_vdd_strict(&resp)
 }
 
 /// Validates that the pre-erase NVRAM capture matches the expected byte count and contains
@@ -60,7 +72,7 @@ pub fn pico_execute_in_circuit_erase_full(
 ) -> IpcResult<InCircuitNvramEraseResult> {
     let start_ts = Instant::now();
     with_p7501_handshake(backend, &port_name, |port, hs_out| {
-        let voltage_before = query_port_vdd(port);
+        let voltage_before = query_port_vdd(port)?;
         let nvram_base_hex = resolve_ident_nvram_base_hex(&hs_out)?;
         let mut log_lines = vec![format!("[IDENTIFY] {}", hs_out)];
 
@@ -124,7 +136,7 @@ pub fn pico_execute_in_circuit_erase_full(
             && res_ok
             && !erase_out.contains("ERROR")
             && !erase_out.contains("SAFETY INTERLOCK");
-        let voltage_after = query_port_vdd(port);
+        let voltage_after = query_port_vdd(port)?;
         if success {
             backend.telemetry.set_ram_loader_injected(true);
         }
@@ -191,5 +203,23 @@ mod tests {
                 "unexpected nvram resolution for {model}"
             );
         }
+    }
+
+    #[test]
+    fn parse_port_vdd_strict_rejects_missing_nan_and_nonpositive() {
+        for bad in [
+            "",
+            "STATUS OK\r\nPICO> ",
+            "VDD=NaNV",
+            "VDD=infV",
+            "VDD=0.00V",
+        ] {
+            assert!(
+                super::parse_port_vdd_strict(bad).is_err(),
+                "must reject {bad:?}"
+            );
+        }
+        let parsed = super::parse_port_vdd_strict("[STANDBY] VDD=3.29V\r\nPICO> ").unwrap();
+        assert!((parsed - 3.29).abs() < 0.001);
     }
 }

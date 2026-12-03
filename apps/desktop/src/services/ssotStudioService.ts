@@ -5,7 +5,12 @@
 
 import type { DigaOsConfigSpec } from '@/models/generated/digaos';
 import { rgb565ToCssHex } from '@/utils/formatters';
-import { invokeCommand } from './ipc';
+import { invokeCommandValidated } from './ipc';
+import {
+  ssotStudioBundleSchema,
+  ssotStudioSaveSchema,
+  ssotStudioValidationSchema,
+} from './ipcSchemas';
 
 export { rgb565ToCssHex };
 
@@ -22,6 +27,7 @@ export interface SsotStudioValidationResult {
   readonly errors: readonly string[];
   readonly contractHash: number;
   readonly contractHashHex: string;
+  readonly payloadSha256: string;
 }
 
 export interface SsotStudioSaveResult {
@@ -33,19 +39,27 @@ export interface SsotStudioSaveResult {
 }
 
 export const fetchSsotStudioBundle = (): Promise<SsotStudioBundle> =>
-  invokeCommand<SsotStudioBundle>('ssot_studio_get_bundle');
+  invokeCommandValidated<SsotStudioBundle>('ssot_studio_get_bundle', ssotStudioBundleSchema);
 
 export const validateSsotCustomConfig = (
   configJson: string,
 ): Promise<SsotStudioValidationResult> =>
-  invokeCommand<SsotStudioValidationResult>('ssot_studio_validate_config', { configJson });
+  invokeCommandValidated<SsotStudioValidationResult>(
+    'ssot_studio_validate_config',
+    ssotStudioValidationSchema,
+    { configJson },
+  );
 
 export function saveSsotCustomConfig(
   configJson: string,
   nonceId?: string,
 ): Promise<SsotStudioSaveResult> {
-  return invokeCommand<SsotStudioSaveResult>('ssot_studio_save_custom_config', {
-    configJson,
-    ...(nonceId ? { nonceId } : {}),
-  });
+  return invokeCommandValidated<SsotStudioSaveResult>(
+    'ssot_studio_save_custom_config',
+    ssotStudioSaveSchema,
+    {
+      configJson,
+      ...(nonceId ? { nonceId } : {}),
+    },
+  );
 }

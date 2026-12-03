@@ -56,6 +56,8 @@
     "openSettings": "Open Settings, Themes & Accessibility",
     "refreshTelemetry": "Refresh telemetry snapshot",
     "picoConnected": "PICO CONNECTED",
+    "statusOnline": "ONLINE",
+    "statusOffline": "OFFLINE",
     "targetUnpowered": "Target 0V - Off",
     "targetRailZero": "0.00 V (Unpowered)",
     "coreHalted": "HALTED (OCD)",

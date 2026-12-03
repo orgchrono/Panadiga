@@ -227,24 +227,11 @@ static bool check_ftl_target_ready(const char *tag) {
     return true;
 }
 
-void picofw_cmd_bgo_inspect(const char *arg) {
-    const bool detail = arg_has_token_ci(arg, "DETAIL");
-    const bool norfrom = arg_has_token_ci(arg, "NORFROM")
-        || arg_has_token_ci(arg, "NOR_AUTOBOOT")
-        || arg_has_token_ci(arg, "FULL");
-    if (!check_ftl_target_ready("BGO_INSPECT")) {
-        return;
-    }
-    const picofw_flash_geometry_t geo = picofw_flash_get_geometry(picofw_flash_get_active_size());
-    if ((geo.bgo_sector_count == 0u) || (geo.bgo_sector_count > PICOFW_BGO_MAX_SECTORS)) {
-        picofw_cli_set_result("ERR", "EINVAL");
-        printf("BGO_INSPECT: ERROR (Target geometry has no BGO partition)\n");
-        return;
-    }
+static void bgo_inspect_run_locked(const picofw_flash_geometry_t *geo, bool detail, bool norfrom) {
     /* Stage headers in shared 32 KiB arena instead of Core-0 stack. */
     uint8_t *const headers = g_picofw_cmd_arena.raw;
-    for (uint32_t i = 0u; i < geo.bgo_sector_count; ++i) {
-        const uint32_t sec_base = geo.bgo_hw_base + (i * PICOFW_BGO_SECTOR_SIZE);
+    for (uint32_t i = 0u; i < geo->bgo_sector_count; ++i) {
+        const uint32_t sec_base = geo->bgo_hw_base + (i * PICOFW_BGO_SECTOR_SIZE);
         if (!picofw_hw_read_block_checked(
                 sec_base, &headers[i * PICOFW_BGO_HEADER_BYTES], PICOFW_BGO_HEADER_BYTES, true)) {
             picofw_cli_set_result("ERR", "EBUS");
@@ -254,12 +241,12 @@ void picofw_cmd_bgo_inspect(const char *arg) {
         }
     }
     picofw_bgo_report_t rep;
-    (void)picofw_bgo_inspect_headers(headers, geo.bgo_sector_count, &rep);
+    (void)picofw_bgo_inspect_headers(headers, geo->bgo_sector_count, &rep);
 
     /* Verify +0x100 zero-marker on VALID and ERASED (formatted spare) sectors; SA70 all-FF +0x100 is unformatted. */
     uint16_t zero_marker_bad = 0u;
-    for (uint32_t i = 0u; i < geo.bgo_sector_count; ++i) {
-        const uint32_t sec_base = geo.bgo_hw_base + (i * PICOFW_BGO_SECTOR_SIZE);
+    for (uint32_t i = 0u; i < geo->bgo_sector_count; ++i) {
+        const uint32_t sec_base = geo->bgo_hw_base + (i * PICOFW_BGO_SECTOR_SIZE);
         bool z100_ok = true;
         if ((rep.states[i] == (uint8_t)PICOFW_BGO_SEC_VALID) ||
             (rep.states[i] == (uint8_t)PICOFW_BGO_SEC_ERASED)) {
@@ -323,6 +310,27 @@ void picofw_cmd_bgo_inspect(const char *arg) {
     printf("BGO_INSPECT: OK\n");
 }
 
+void picofw_cmd_bgo_inspect(const char *arg) {
+    const bool detail = arg_has_token_ci(arg, "DETAIL");
+    const bool norfrom = arg_has_token_ci(arg, "NORFROM")
+        || arg_has_token_ci(arg, "NOR_AUTOBOOT")
+        || arg_has_token_ci(arg, "FULL");
+    if (!check_ftl_target_ready("BGO_INSPECT")) {
+        return;
+    }
+    const picofw_flash_geometry_t geo = picofw_flash_get_geometry(picofw_flash_get_active_size());
+    if ((geo.bgo_sector_count == 0u) || (geo.bgo_sector_count > PICOFW_BGO_MAX_SECTORS)) {
+        picofw_cli_set_result("ERR", "EINVAL");
+        printf("BGO_INSPECT: ERROR (Target geometry has no BGO partition)\n");
+        return;
+    }
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_FLASH, "BGO_INSPECT")) {
+        return;
+    }
+    bgo_inspect_run_locked(&geo, detail, norfrom);
+    picofw_arena_release(PICOFW_ARENA_OWNER_FLASH);
+}
+
 void picofw_cmd_eemul_inspect(const char *arg) {
     (void)arg;
     if (!check_ftl_target_ready("EEMUL_INSPECT")) {
@@ -335,25 +343,33 @@ void picofw_cmd_eemul_inspect(const char *arg) {
         printf("EEMUL_INSPECT: ERROR (Target has no EEMUL NVRAM partition)\n");
         return;
     }
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_FLASH, "EEMUL_INSPECT")) {
+        return;
+    }
     /* Stage microsector headers in shared 32 KiB arena instead of Core-0 stack. */
     uint8_t *const heads = g_picofw_cmd_arena.raw;
     const uint32_t step = geo.nvram_size / geo.sector_count;
+    bool read_ok = true;
     for (uint32_t i = 0u; i < geo.sector_count; ++i) {
         const uint32_t sec_addr = geo.hw_nvram_base + (i * step);
         if (!picofw_hw_read_block_checked(sec_addr, &heads[i * 64u], 64u, true)) {
             picofw_cli_set_result("ERR", "EBUS");
             printf("EEMUL_INSPECT: ERROR (Bus read failed at microsector %" PRIu32 " @ 0x%08" PRIX32 ")\n",
                    i, sec_addr);
-            return;
+            read_ok = false;
+            break;
         }
     }
-    picofw_eemul_report_t rep;
-    (void)picofw_eemul_inspect_slice(heads, geo.sector_count * 64u, 64u, &rep);
-    printf("[EEMUL_INSPECT] base=0x%08" PRIX32 " sectors=%u blank=%u active=%u hdr_dirty=%u%% crc32=0x%08" PRIX32 " healthy=%s\n",
-           geo.hw_nvram_base, (unsigned)rep.total_microsectors,
-           (unsigned)rep.blank_sectors, (unsigned)rep.active_sectors,
-           (unsigned)rep.dirty_non_ff_bytes_pct, rep.crc32,
-           rep.healthy_eemul ? "YES" : "NO");
-    printf("EEMUL_INSPECT: OK\n");
+    if (read_ok) {
+        picofw_eemul_report_t rep;
+        (void)picofw_eemul_inspect_slice(heads, geo.sector_count * 64u, 64u, &rep);
+        printf("[EEMUL_INSPECT] base=0x%08" PRIX32 " sectors=%u blank=%u active=%u hdr_dirty=%u%% crc32=0x%08" PRIX32 " healthy=%s\n",
+               geo.hw_nvram_base, (unsigned)rep.total_microsectors,
+               (unsigned)rep.blank_sectors, (unsigned)rep.active_sectors,
+               (unsigned)rep.dirty_non_ff_bytes_pct, rep.crc32,
+               rep.healthy_eemul ? "YES" : "NO");
+        printf("EEMUL_INSPECT: OK\n");
+    }
+    picofw_arena_release(PICOFW_ARENA_OWNER_FLASH);
 }
 #endif

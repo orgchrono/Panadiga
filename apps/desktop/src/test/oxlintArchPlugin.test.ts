@@ -438,4 +438,56 @@ describe('oxlint-panadiga-arch custom architectural plugin', () => {
     });
     expect(mvvmCheck.reports).toHaveLength(2);
   });
+
+  it('blocks TSNonNullExpression (!) in production and single-word hardcoded JSX UI labels while permitting technical tokens', () => {
+    const prodCast = createRuleHarness(
+      archPlugin.rules['no-unsafe-type-cast'],
+      'C:/repo/apps/desktop/src/services/picoService.ts',
+    );
+    prodCast.visitors.TSNonNullExpression?.({
+      type: 'TSNonNullExpression',
+      expression: { type: 'Identifier', name: 'maybePort' },
+    });
+    expect(prodCast.reports).toHaveLength(1);
+    expect(prodCast.reports[0].message).toContain("Non-null assertion operator '!'");
+
+    const testCast = createRuleHarness(
+      archPlugin.rules['no-unsafe-type-cast'],
+      'C:/repo/apps/desktop/src/services/picoService.test.ts',
+    );
+    testCast.visitors.TSNonNullExpression?.({
+      type: 'TSNonNullExpression',
+      expression: { type: 'Identifier', name: 'maybePort' },
+    });
+    expect(testCast.reports).toHaveLength(0);
+
+    const uiHardcode = createRuleHarness(
+      archPlugin.rules['zero-hardcode'],
+      'C:/repo/apps/desktop/src/components/Header.tsx',
+    );
+    uiHardcode.visitors.JSXText?.({ type: 'JSXText', value: '  ONLINE  ' });
+    uiHardcode.visitors.JSXExpressionContainer?.({
+      type: 'JSXExpressionContainer',
+      parent: { type: 'JSXElement' },
+      expression: {
+        type: 'ConditionalExpression',
+        consequent: { type: 'Literal', value: 'READY' },
+        alternate: { type: 'Literal', value: 'OFFLINE' },
+      },
+    });
+    uiHardcode.visitors.JSXText?.({ type: 'JSXText', value: 'NORMAL' });
+    uiHardcode.visitors.JSXText?.({ type: 'JSXText', value: 'MaxProductLBA' });
+    expect(uiHardcode.reports).toHaveLength(2);
+
+    const vmIpcCheck = createRuleHarness(
+      archPlugin.rules['zero-hardcode'],
+      'C:/repo/apps/desktop/src/viewmodels/usePicoVm.ts',
+    );
+    vmIpcCheck.visitors.CallExpression?.({
+      callee: { type: 'Identifier', name: 'invokeCommandValidated' },
+      arguments: [{ type: 'Literal', value: 'pico_get_status' }],
+    });
+    expect(vmIpcCheck.reports).toHaveLength(1);
+    expect(vmIpcCheck.reports[0].message).toContain('invokeCommandValidated');
+  });
 });

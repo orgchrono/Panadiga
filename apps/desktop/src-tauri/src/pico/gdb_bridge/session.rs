@@ -44,9 +44,10 @@ fn read_inbound_tcp_chunk(
 
 fn is_session_open(ctrl: &GdbBridgeController) -> bool {
     ctrl.is_active()
+        && !ctrl.is_stop_requested()
         && ctrl
             .client_connected_flag()
-            .load(std::sync::atomic::Ordering::Relaxed)
+            .load(std::sync::atomic::Ordering::Acquire)
 }
 
 pub(super) fn handle_local_stub_session(ctrl: &GdbBridgeController, mut tcp_stream: TcpStream) {
@@ -215,9 +216,8 @@ pub(super) fn handle_serial_session(
         }
     }
 
-    if nor_policy == NorWritePolicy::UpperNorAppUnlocked {
-        let lock_frame = build_nor_lock_frame();
-        let _ = serial_port.write_all(&lock_frame);
-        let _ = serial_port.flush();
-    }
+    // A-15: Always issue Upper NOR lock frame when closing any serial GDB session (fail-closed)
+    let lock_frame = build_nor_lock_frame();
+    let _ = serial_port.write_all(&lock_frame);
+    let _ = serial_port.flush();
 }

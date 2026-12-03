@@ -565,6 +565,16 @@ static void test_bus_policy_hardening_and_bypass_guards(void) {
     assert(!picofw_panarsp_parse_args("HEX:5520434F4E4649524D5F55505045525F4E4F520D", &spec) && spec.rejected_e05);
     assert(!picofw_panarsp_parse_args("HEX:76466C61736845726173653A38303030303030302C3130303030", &spec) && spec.rejected_e05);
 
+    /* 3c. A-02 D/R space-separated span, default D=256B, and span overflow in PANARSP RAW: */
+    assert(!picofw_panarsp_parse_args("\"RAW:D C0001000 20\"", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("\"RAW:D C0001000,20\"", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("\"RAW:D C0001000\"", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("\"RAW:R C0001000 20\"", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("\"RAW:R C0001000 100000000\"", &spec) && spec.rejected_e05);
+    assert(!picofw_panarsp_parse_args("\"RAW:D DC0F0000 10\"", &spec) && spec.rejected_e05);
+    assert(picofw_panarsp_parse_args("\"RAW:D 80000000 40\"", &spec));
+    assert(picofw_panarsp_parse_args("\"RAW:R 80000000 40\"", &spec));
+
     /* 4. CS0 alias mirrors (`0x80800000`, `0x84800000`, 4 MiB `0x80400000`) & straddles blocked */
     const picofw_session_ctx_t *sctx = picofw_session_default_ctx();
     assert(picofw_bus_check_access(sctx, PICOFW_FLASH_SIZE_8MB, 0x80800000UL, 4u, true, false, true) == PICOFW_BUS_DENY_CS0_MIRROR);
@@ -936,6 +946,20 @@ static void test_wrap_and_protocol_bypass_matrix(void) {
         "FAST_WRITE 7FFFFFFC 100\r",
         "ERASE 7FFFFFFC 100\r",
         "F 7FFFFFFC 100 0\r",
+        "F\r",
+        "W\r",
+        "E\r",
+        "J\r",
+        "ERASE\r",
+        "U\r",
+        "R C0001000 20\r",
+        "D C0001000 20\r",
+        "D C0001000,20\r",
+        "D C0001000\r",
+        "D DC0F0000 10\r",
+        "D0xC000100C\r",
+        "R C0001000 100000000\r",
+        "D C0001000 100000000\r",
     };
     for (size_t i = 0u; i < (sizeof(k_blocked) / sizeof(k_blocked[0])); ++i) {
         deny = PICOFW_BUS_ALLOW;
@@ -943,7 +967,26 @@ static void test_wrap_and_protocol_bypass_matrix(void) {
         assert(deny != PICOFW_BUS_ALLOW);
     }
 
+    /* Even with Upper NOR unlocked, bare F/W/E without target address stays blocked (A-01). */
+    picofw_flash_set_upper_nor_unlocked(true);
+    assert(feed_slice_through_bridge_filter("F\r", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(feed_slice_through_bridge_filter("W\r", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(feed_slice_through_bridge_filter("E\r", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    picofw_flash_set_upper_nor_unlocked(false);
+
+    /* Wireless F14 lockout also rejects F/U TX payloads with PICOFW_BUS_DENY_WIRELESS_F14. */
+    picofw_wireless_auth_state_t *ws_tx = picofw_wireless_global_state();
+    ws_tx->active_origin = PICOFW_ORIGIN_BLE_NUS;
+    assert(feed_slice_through_bridge_filter("F\r", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(deny == PICOFW_BUS_DENY_WIRELESS_F14);
+    assert(feed_slice_through_bridge_filter("U CONFIRM_UPPER_NOR\r", &deny) == PICOFW_BRIDGE_ACT_BLOCKED);
+    assert(deny == PICOFW_BUS_DENY_WIRELESS_F14);
+    picofw_wireless_state_init(ws_tx);
+
     assert(feed_slice_through_bridge_filter("MD 80000000\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
+    assert(feed_slice_through_bridge_filter("D 80000000 100\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
+    assert(feed_slice_through_bridge_filter("D 80000000\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
+    assert(feed_slice_through_bridge_filter("F 807F0000 100 0\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
     assert(feed_slice_through_bridge_filter("MW 807F0000 00\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
     assert(feed_slice_through_bridge_filter("MW 807F0000 DEADBEEF\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
     assert(feed_slice_through_bridge_filter("U LOCK\r", &deny) == PICOFW_BRIDGE_ACT_FORWARD);
@@ -1044,6 +1087,23 @@ static void test_cmd_arena_invariants(void) {
     picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     assert(picofw_arena_current_owner() == PICOFW_ARENA_OWNER_FLASH);
     picofw_arena_release(PICOFW_ARENA_OWNER_FLASH);
+    assert(picofw_arena_current_owner() == PICOFW_ARENA_FREE);
+
+    /* A-04: acquire_or_reuse / release_if_owned & all owner IDs (CLI, CRYPTO, HOTPLUG_MAP) */
+    bool acquired = false;
+    assert(picofw_arena_acquire_or_reuse(PICOFW_ARENA_OWNER_CLI, &acquired) && acquired);
+    assert(picofw_arena_current_owner() == PICOFW_ARENA_OWNER_CLI);
+    bool nested_own = true;
+    assert(picofw_arena_acquire_or_reuse(PICOFW_ARENA_OWNER_CLI, &nested_own) && !nested_own);
+    assert(!picofw_arena_acquire_or_reuse(PICOFW_ARENA_OWNER_CRYPTO, &nested_own) && !nested_own);
+    picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_CLI, false);
+    assert(picofw_arena_current_owner() == PICOFW_ARENA_OWNER_CLI);
+    picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_CLI, true);
+    assert(picofw_arena_current_owner() == PICOFW_ARENA_FREE);
+
+    assert(picofw_arena_try_acquire(PICOFW_ARENA_OWNER_HOTPLUG_MAP));
+    assert(!picofw_arena_try_acquire(PICOFW_ARENA_OWNER_CRYPTO));
+    picofw_arena_release(PICOFW_ARENA_OWNER_HOTPLUG_MAP);
     assert(picofw_arena_current_owner() == PICOFW_ARENA_FREE);
 }
 

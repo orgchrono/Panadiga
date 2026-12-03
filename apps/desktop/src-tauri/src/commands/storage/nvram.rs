@@ -12,13 +12,30 @@ use panadiga_core::ssot::LabOverride;
 fn resolve_nvram_io_paths(
     input_path: &str,
     output_path: Option<&str>,
-) -> IpcResult<(PathBuf, Option<PathBuf>)> {
+    default_suffix: &str,
+) -> IpcResult<(PathBuf, PathBuf)> {
     let in_p = resolve_safe_read_path(input_path)?;
-    let out_p = output_path
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(resolve_write_path)
-        .transpose()?;
+    let out_p = match output_path.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(explicit) => resolve_write_path(explicit)?,
+        None => {
+            let stem = in_p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("flash_dump");
+            let ext = in_p.extension().and_then(|e| e.to_str()).unwrap_or("bin");
+            let fname = format!("{stem}_{default_suffix}.{ext}");
+            let sibling = in_p.parent().unwrap_or_else(|| Path::new(".")).join(&fname);
+            match resolve_write_path(&sibling.to_string_lossy()) {
+                Ok(allowed) => allowed,
+                Err(_) => resolve_write_path(
+                    &panadiga_core::constants::resolve_workspace_root()
+                        .join("out")
+                        .join(&fname)
+                        .to_string_lossy(),
+                )?,
+            }
+        }
+    };
     Ok((in_p, out_p))
 }
 
@@ -30,12 +47,12 @@ pub fn clean_nvram_command(
     model_id: Option<String>,
     lab_override: Option<LabOverride>,
 ) -> IpcResult<NvramCleanReport> {
-    let (in_p, out_p) = resolve_nvram_io_paths(&input_path, output_path.as_deref())?;
+    let (in_p, out_p) = resolve_nvram_io_paths(&input_path, output_path.as_deref(), "CLEAN")?;
     let policy = NvramPolicyOptions {
         model_id: model_id.as_deref(),
         lab_override: lab_override.as_ref(),
     };
-    panadiga_core::nvram::clean_flash_nvram_with_policy(&in_p, out_p.as_deref(), &policy)
+    panadiga_core::nvram::clean_flash_nvram_with_policy(&in_p, Some(out_p.as_path()), &policy)
         .map_err(PanadigaIpcError::from)
 }
 
@@ -56,24 +73,7 @@ pub fn clean_nvram(
     lab_override: Option<LabOverride>,
 ) -> IpcResult<NvramCleanReport> {
     let path = resolve_default_flash_path(input_path);
-    let in_p = resolve_safe_read_path(&path)?;
-    let out = output_path.unwrap_or_else(|| {
-        let parent = in_p.parent().unwrap_or_else(|| Path::new("."));
-        let stem = in_p
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("flash_dump");
-        parent
-            .join(format!("{stem}_CLEAN.bin"))
-            .to_string_lossy()
-            .to_string()
-    });
-    clean_nvram_command(
-        in_p.to_string_lossy().into_owned(),
-        Some(out),
-        model_id,
-        lab_override,
-    )
+    clean_nvram_command(path, output_path, model_id, lab_override)
 }
 
 /// Guarded copy-on-write patch within verified writable NVRAM microsectors; IPL stays read-only.
@@ -90,14 +90,15 @@ pub fn patch_nvram_command(
         .map_err(|e| {
             PanadigaIpcError::validation(format!("Payload hex inválido para NVRAM: {e}"))
         })?;
-    let (in_p, out_p) = resolve_nvram_io_paths(input_path.trim(), output_path.as_deref())?;
+    let (in_p, out_p) =
+        resolve_nvram_io_paths(input_path.trim(), output_path.as_deref(), "PATCHED")?;
     let policy = NvramPolicyOptions {
         model_id: model_id.as_deref(),
         lab_override: lab_override.as_ref(),
     };
     panadiga_core::nvram::patch_flash_nvram_with_policy(
         &in_p,
-        out_p.as_deref(),
+        Some(out_p.as_path()),
         nvram_offset as usize,
         &patch_bytes,
         &policy,
@@ -146,5 +147,30 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn nvram_default_output_never_targets_read_only_firmware_images_dir() {
+        let ws = panadiga_core::constants::resolve_workspace_root();
+        let temp_in_dir =
+            std::env::temp_dir().join(format!("panadiga_a14_in_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp_in_dir);
+        std::fs::create_dir_all(&temp_in_dir).unwrap();
+        let in_file = temp_in_dir.join("eh55_probe.bin");
+        std::fs::write(&in_file, b"probe").unwrap();
+        let (_, temp_out) =
+            resolve_nvram_io_paths(&in_file.to_string_lossy(), None, "CLEAN").unwrap();
+        assert_eq!(temp_out, temp_in_dir.join("eh55_probe_CLEAN.bin"));
+        let _ = std::fs::remove_dir_all(&temp_in_dir);
+
+        let ro_probe = ws.join("firmware_and_images").join("readonly_probe.bin");
+        let (_, ro_out) =
+            resolve_nvram_io_paths(&ro_probe.to_string_lossy(), None, "PATCHED").unwrap();
+        assert!(
+            !ro_out.starts_with(ws.join("firmware_and_images")),
+            "default NVRAM output must bypass read-only firmware_and_images/, got {}",
+            ro_out.display()
+        );
+        assert!(resolve_write_path(&ro_probe.to_string_lossy()).is_err());
     }
 }

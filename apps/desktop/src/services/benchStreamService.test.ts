@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   SSOT_CONTRACT_HASH_STR,
   SSOT_IPC_EVENTS,
@@ -133,11 +133,11 @@ describe('benchStreamService (Plano B stream + ephemeral nonces)', () => {
     // Trigger sequence gap: expected 5, received 7 -> triggers automatic snapshot resync.
     emitLocalEvent(SSOT_IPC_EVENTS.BENCH_STREAM, makeTelemetryEnvelope(7, 3330));
     await resyncSnapshotRequested;
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() => {
+      expect(Array.from(receivedSnapshots.values()).map(s => s.seq)).toEqual([2, 7]);
+    });
 
     expect(Array.from(resyncLog.values())).toEqual([[5, 7]]);
-    expect(Array.from(receivedSnapshots.values()).map(s => s.seq)).toEqual([2, 7]);
     expect(Array.from(receivedEvents.values()).map(e => e.seq)).toEqual([3, 4]);
 
     unlisten();

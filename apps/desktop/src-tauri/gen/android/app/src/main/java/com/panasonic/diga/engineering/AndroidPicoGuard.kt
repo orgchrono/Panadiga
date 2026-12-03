@@ -31,6 +31,39 @@ private val LEGACY_CLI_STATUS_REGEX = Regex(
  * and Wire Reply Terminator matching desktop/Rust telemetry rules.
  */
 internal object AndroidPicoGuard {
+    internal const val MAX_WIRE_RX_BUFFER_CHARS = 2 * 1024 * 1024
+
+    internal fun appendBoundedRx(
+        buffer: StringBuilder,
+        text: String,
+        maxChars: Int = MAX_WIRE_RX_BUFFER_CHARS
+    ) {
+        if (maxChars <= 0 || text.isEmpty()) return
+        if (text.length >= maxChars) {
+            buffer.setLength(0)
+            buffer.append(text, text.length - maxChars, text.length)
+            return
+        }
+        val overflow = (buffer.length + text.length) - maxChars
+        if (overflow > 0) {
+            buffer.delete(0, overflow)
+        }
+        buffer.append(text)
+    }
+
+    internal fun chunkBlePayload(payload: ByteArray, chunkSize: Int = 20): List<ByteArray> {
+        require(chunkSize > 0) { "BLE GATT chunkSize must be positive" }
+        if (payload.isEmpty()) return emptyList()
+        val chunks = ArrayList<ByteArray>((payload.size + chunkSize - 1) / chunkSize)
+        var offset = 0
+        while (offset < payload.size) {
+            val end = minOf(offset + chunkSize, payload.size)
+            chunks.add(payload.copyOfRange(offset, end))
+            offset = end
+        }
+        return chunks
+    }
+
     private fun parseHexAddrOrNull(tok: String): Long? {
         val noUs = tok.trim().replace("_", "")
         val hasPrefix = noUs.startsWith("0X")

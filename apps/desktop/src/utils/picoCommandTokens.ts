@@ -10,6 +10,7 @@ import {
   AM34_LETHAL_SYSCON_ADDR,
   AM34_LETHAL_SYSCON_WINDOW_BYTES,
   HEX32_PAD_WIDTH,
+  SPANSION_FLASH_SIZE_BYTES,
   SPANSION_IPL_END_OFFSET,
 } from '@/constants';
 import { SSOT_AM34_BUS_CONSTANTS } from '@/models/generated/ssot';
@@ -22,6 +23,7 @@ const SA_END_INDEX = 10;
 const DEFAULT_ACCESS_SPAN_BYTES = 4;
 const MAX_GUARD_SPAN_BYTES = 0x1000_0000;
 const U32_ADDRESS_SPACE = 0x1_0000_0000;
+const CS0_APERTURE_END = 0x8800_0000;
 const LOW_PREFIX = 'LOW:';
 const WRITE_PAYLOAD_WORDS: readonly string[] = Object.freeze([
   'WRITE',
@@ -59,8 +61,11 @@ const WRITE_PAYLOAD_WORDS: readonly string[] = Object.freeze([
   'CALL',
   'PASSTHROUGH',
   'VFLASH',
+  'PROG',
+  'MEMSET',
+  'BURN',
 ]);
-const SINGLE_LETTER_WRITE_VERBS: readonly string[] = Object.freeze(['W', 'E']);
+const SINGLE_LETTER_WRITE_VERBS: readonly string[] = Object.freeze(['W', 'E', 'P']);
 
 function parseHexToken(raw: string): number | null {
   const clean = raw.replace(/_/g, '');
@@ -189,11 +194,13 @@ export function touchesLethalMmio(upperText: string): boolean {
   });
 }
 
-export function isCriticalIplToken(rawTok: string): boolean {
+function isSa0Sa10SectorToken(rawTok: string): boolean {
   const noUs = rawTok.trim().replace(/[,;]$/, '').replace(/_/g, '').toUpperCase();
-  if (/^SA([0-9]|10)$/.test(noUs) && Number(noUs.slice(BYTE_HEX_CHARS)) <= SA_END_INDEX) {
-    return true;
-  }
+  return /^SA([0-9]|10)$/.test(noUs) && Number(noUs.slice(BYTE_HEX_CHARS)) <= SA_END_INDEX;
+}
+
+function parseAddrTokenForPolicy(rawTok: string): number | null {
+  const noUs = rawTok.trim().replace(/[,;]$/, '').replace(/_/g, '').toUpperCase();
   const rspOpMatch = /^\$?[MX](0X[0-9A-F]{1,8}|[0-9A-F]{8})$/.exec(noUs);
   const afterOp = rspOpMatch ? rspOpMatch[1] : noUs;
   const hasRspPrefix = rspOpMatch !== null;
@@ -202,18 +209,47 @@ export function isCriticalIplToken(rawTok: string): boolean {
   const hasPrefix = hexRaw.startsWith('0X');
   const hex = hasPrefix ? hexRaw.slice(BYTE_HEX_CHARS) : hexRaw;
   if (!hex || hex.length > HEX32_PAD_WIDTH || !/^[0-9A-F]+$/.test(hex)) {
-    return false;
+    return null;
   }
   if (!(hasRspPrefix || hasPrefix || hasDollar || hex.length === MIN_HEX_TOKEN_LEN)) {
-    return false;
+    return null;
   }
-  const addr = Number.parseInt(hex, HEX_RADIX) >>> 0;
-  const cachedIplEnd = (AM34_FLASH_BUS_BASE + SPANSION_IPL_END_OFFSET) >>> 0;
-  const uncachedIplEnd = (AM34_FLASH_UNCACHED_BASE + SPANSION_IPL_END_OFFSET) >>> 0;
+  return Number.parseInt(hex, HEX_RADIX) >>> 0;
+}
+
+function touchesCs0AliasOrStraddle(addr: number, span: number): boolean {
+  const start = addr >>> 0;
+  const end = start + Math.max(1, span);
+  if (end > U32_ADDRESS_SPACE) return true;
+  const cachedBase = AM34_FLASH_BUS_BASE >>> 0;
+  if (!(start < CS0_APERTURE_END && end > cachedBase)) return false;
+  const uncachedBase = AM34_FLASH_UNCACHED_BASE >>> 0;
+  const inCached8m = start >= cachedBase && end <= cachedBase + SPANSION_FLASH_SIZE_BYTES;
+  const inUncached8m = start >= uncachedBase && end <= uncachedBase + SPANSION_FLASH_SIZE_BYTES;
+  return !(inCached8m || inUncached8m);
+}
+
+function touchesCriticalIplSpan(addr: number, span: number): boolean {
+  const start = addr >>> 0;
+  const end = start + Math.max(1, span);
+  if (end > U32_ADDRESS_SPACE) return true;
+  const cachedBase = AM34_FLASH_BUS_BASE >>> 0;
+  const uncachedBase = AM34_FLASH_UNCACHED_BASE >>> 0;
   return (
-    (addr >= (AM34_FLASH_BUS_BASE >>> 0) && addr < cachedIplEnd) ||
-    (addr >= (AM34_FLASH_UNCACHED_BASE >>> 0) && addr < uncachedIplEnd)
+    (start < cachedBase + SPANSION_IPL_END_OFFSET && end > cachedBase) ||
+    (start < uncachedBase + SPANSION_IPL_END_OFFSET && end > uncachedBase)
   );
+}
+
+export function textTouchesCriticalIplOrCs0Alias(text: string): boolean {
+  const tokens = text.split(/[\s,;:=()[\]<>#"]+/).filter(Boolean);
+  return tokens.some((tok, idx) => {
+    if (isSa0Sa10SectorToken(tok)) return true;
+    const addr = parseAddrTokenForPolicy(tok);
+    if (addr === null) return false;
+    const span = parseSpanTokenBytes(tokens[idx + 1]);
+    return touchesCs0AliasOrStraddle(addr, span) || touchesCriticalIplSpan(addr, span);
+  });
 }
 
 function isCaseSensitiveRspWriteWord(rawWord: string): boolean {

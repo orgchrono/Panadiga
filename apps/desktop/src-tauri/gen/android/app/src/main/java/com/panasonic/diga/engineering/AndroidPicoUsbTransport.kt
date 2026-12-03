@@ -12,6 +12,7 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
@@ -160,33 +161,56 @@ internal class AndroidPicoUsbTransport(
                 outObj.put("output", "USB OTG desconectado.")
                 return outObj.toString()
             }
+            return executeTransferWithIo(
+                command = command,
+                timeoutMs = timeoutMs,
+                maxPacketSize = inEp.maxPacketSize,
+                writeBulk = { payload -> conn.bulkTransfer(outEp, payload, payload.size, 1500) },
+                readBulk = { buf -> conn.bulkTransfer(inEp, buf, buf.size, 250) },
+                clockMs = SystemClock::elapsedRealtime
+            )
+        }
+    }
+
+    companion object {
+        internal fun executeTransferWithIo(
+            command: String,
+            timeoutMs: Int,
+            maxPacketSize: Int,
+            writeBulk: (ByteArray) -> Int,
+            readBulk: (ByteArray) -> Int,
+            clockMs: () -> Long = SystemClock::elapsedRealtime
+        ): String {
+            val outObj = JSONObject()
             val payload = (command.trim() + "\r\n").toByteArray(StandardCharsets.UTF_8)
-            val sent = conn.bulkTransfer(outEp, payload, payload.size, 1500)
+            val sent = writeBulk(payload)
             if (sent < 0) {
                 outObj.put("ok", false)
                 outObj.put("output", "Falha ao transmitir comando pela porta USB OTG.")
                 return outObj.toString()
             }
 
-            val buf = ByteArray(maxOf(64, inEp.maxPacketSize))
+            val buf = ByteArray(maxOf(64, maxPacketSize))
             val sb = StringBuilder()
-            val deadline = System.currentTimeMillis() + timeoutMs.coerceIn(400, 125000)
-            while (System.currentTimeMillis() < deadline) {
-                val n = conn.bulkTransfer(inEp, buf, buf.size, 250)
+            val deadline = clockMs() + timeoutMs.coerceIn(400, 125000)
+            while (clockMs() < deadline) {
+                val n = readBulk(buf)
                 if (n > 0) {
-                    sb.append(String(buf, 0, n, StandardCharsets.UTF_8))
+                    val chunkText = String(buf, 0, minOf(n, buf.size), StandardCharsets.UTF_8)
+                    AndroidPicoGuard.appendBoundedRx(sb, chunkText)
                     if (AndroidPicoGuard.isWireReplyComplete(sb.toString())) {
                         break
                     }
                 }
             }
-            val output = sb.toString().trim()
+            val rawOutput = sb.toString()
+            val output = rawOutput.trim()
             if (output.isEmpty()) {
                 outObj.put("ok", false)
                 outObj.put("output", "Timeout USB OTG aguardando resposta de '$command'.")
                 return outObj.toString()
             }
-            outObj.put("ok", true)
+            outObj.put("ok", AndroidPicoGuard.isWireReplyComplete(rawOutput))
             outObj.put("output", output)
             return outObj.toString()
         }

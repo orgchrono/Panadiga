@@ -21,32 +21,56 @@ import type {
   Sc0BridgeInputMode,
   Sc0BridgeStatus,
 } from '@/models';
-import { emitLocalEvent, hasTestIpcBridge, invokeCommand, isTauriEnvironment, listenEvent } from './ipc';
+import {
+  emitLocalEvent,
+  hasTestIpcBridge,
+  invokeCommandValidated,
+  isTauriEnvironment,
+  listenEvent,
+} from './ipc';
+import {
+  am34RegisterStateSchema,
+  digaModelProfileListSchema,
+  firstContactBackupResultSchema,
+  finiteNumberSchema,
+  flashReportSchema,
+  gdbBridgeStatusSchema,
+  gdbPacketTelemetryListSchema,
+  inCircuitNvramEraseResultSchema,
+  liveNvramCaptureEventSchema,
+  picoConnectTestResultSchema,
+  picoDeviceStatusSchema,
+  picoDiagnosticResultSchema,
+  sc0BridgeStatusSchema,
+  stringListSchema,
+  stringSchema,
+  unknownSchema,
+} from './ipcSchemas';
 
 export const isPicoIpcAvailable = (): boolean => isTauriEnvironment() || hasTestIpcBridge();
 
 export const listPicoSerialPorts = (): Promise<string[]> =>
-  invokeCommand<string[]>('list_pico_serial_ports');
+  invokeCommandValidated<string[]>('list_pico_serial_ports', stringListSchema);
 
 export const getDigaModelCatalog = (): Promise<DigaModelProfile[]> =>
-  invokeCommand<DigaModelProfile[]>('get_diga_model_catalog');
+  invokeCommandValidated<DigaModelProfile[]>('get_diga_model_catalog', digaModelProfileListSchema);
 
 export const getPicoStatus = (portName: string): Promise<PicoDeviceStatus> =>
-  invokeCommand<PicoDeviceStatus>('pico_get_status', { portName });
+  invokeCommandValidated<PicoDeviceStatus>('pico_get_status', picoDeviceStatusSchema, { portName });
 
 export const setPicoBreakinMode = (
   portName: string,
   mode: ColdBreakinMode,
   nonceId?: string,
 ): Promise<PicoDeviceStatus> =>
-  invokeCommand<PicoDeviceStatus>('pico_set_breakin_mode', {
+  invokeCommandValidated<PicoDeviceStatus>('pico_set_breakin_mode', picoDeviceStatusSchema, {
     portName,
     mode,
     ...(nonceId ? { nonceId } : {}),
   });
 
 export const setPicoTelemetryStream = (active: boolean, portName?: string): Promise<unknown> =>
-  invokeCommand('set_pico_telemetry_stream', {
+  invokeCommandValidated('set_pico_telemetry_stream', unknownSchema, {
     active,
     ...(portName ? { portName } : {}),
   });
@@ -56,26 +80,26 @@ export const sendPicoSerialCommand = (
   command: string,
   nonceId?: string,
 ): Promise<string> =>
-  invokeCommand<string>('pico_send_serial_command', {
+  invokeCommandValidated<string>('pico_send_serial_command', stringSchema, {
     portName,
     command,
     ...(nonceId ? { nonceId } : {}),
   });
 
 export const triggerPicoBootselReboot = (portName: string, nonceId?: string): Promise<string> =>
-  invokeCommand<string>('pico_trigger_bootsel_reboot', {
+  invokeCommandValidated<string>('pico_trigger_bootsel_reboot', stringSchema, {
     portName,
     ...(nonceId ? { nonceId } : {}),
   });
 
 export const detectPicoBootselDrives = (): Promise<string[]> =>
-  invokeCommand<string[]>('pico_detect_bootsel_drives');
+  invokeCommandValidated<string[]>('pico_detect_bootsel_drives', stringListSchema);
 
 export const flashPicoFirmwareUf2 = (
   targetFamily: PicoUf2Variant,
   nonceId?: string,
 ): Promise<FlashReport> =>
-  invokeCommand<FlashReport>('pico_flash_firmware', {
+  invokeCommandValidated<FlashReport>('pico_flash_firmware', flashReportSchema, {
     targetFamily,
     ...(nonceId ? { nonceId } : {}),
   });
@@ -85,7 +109,7 @@ export const capturePicoNvramLive = (
   baseAddr: number,
   wordCount: number,
 ): Promise<LiveNvramCaptureEvent> =>
-  invokeCommand<LiveNvramCaptureEvent>('pico_capture_nvram_live', {
+  invokeCommandValidated<LiveNvramCaptureEvent>('pico_capture_nvram_live', liveNvramCaptureEventSchema, {
     portName,
     baseAddr,
     wordCount,
@@ -110,7 +134,7 @@ export const connectAndTestPicoPort = (
   portName: string,
   baudRate: number,
 ): Promise<PicoConnectTestResult> =>
-  invokeCommand<PicoConnectTestResult>('pico_connect_and_test', {
+  invokeCommandValidated<PicoConnectTestResult>('pico_connect_and_test', picoConnectTestResultSchema, {
     portName,
     baudRate,
   });
@@ -121,7 +145,7 @@ export const executePicoDiagnostic = (
   arg?: string | null,
   nonceId?: string,
 ): Promise<PicoDiagnosticResult> =>
-  invokeCommand<PicoDiagnosticResult>('pico_execute_diagnostic', {
+  invokeCommandValidated<PicoDiagnosticResult>('pico_execute_diagnostic', picoDiagnosticResultSchema, {
     portName,
     commandId,
     arg: arg ?? null,
@@ -134,27 +158,39 @@ export const parsePicoDiagnosticOutput = (
   rawOutput: string,
   elapsedMs: number,
 ): Promise<PicoDiagnosticResult> =>
-  invokeCommand<PicoDiagnosticResult>('pico_parse_diagnostic_output', {
-    commandId,
-    rawCommand,
-    rawOutput,
-    elapsedMs,
-  });
+  invokeCommandValidated<PicoDiagnosticResult>(
+    'pico_parse_diagnostic_output',
+    picoDiagnosticResultSchema,
+    {
+      commandId,
+      rawCommand,
+      rawOutput,
+      elapsedMs,
+    },
+  );
 
 export const runPicoFirstContactBackup = (portName: string): Promise<FirstContactBackupResult> =>
-  invokeCommand<FirstContactBackupResult>('pico_first_contact_backup', { portName });
+  invokeCommandValidated<FirstContactBackupResult>(
+    'pico_first_contact_backup',
+    firstContactBackupResultSchema,
+    { portName },
+  );
 
 export const runPicoInCircuitErase = (
   portName: string,
   nonceId?: string,
 ): Promise<InCircuitNvramEraseResult> =>
-  invokeCommand<InCircuitNvramEraseResult>('pico_inject_ram_loader', {
-    portName,
-    ...(nonceId ? { nonceId } : {}),
-  });
+  invokeCommandValidated<InCircuitNvramEraseResult>(
+    'pico_inject_ram_loader',
+    inCircuitNvramEraseResultSchema,
+    {
+      portName,
+      ...(nonceId ? { nonceId } : {}),
+    },
+  );
 
 export const getGdbBridgeStatus = (): Promise<GdbBridgeStatus> =>
-  invokeCommand<GdbBridgeStatus>('get_gdb_bridge_status_command');
+  invokeCommandValidated<GdbBridgeStatus>('get_gdb_bridge_status_command', gdbBridgeStatusSchema);
 
 export async function getGdbBridgeRunningStatus(): Promise<boolean> {
   try {
@@ -166,30 +202,33 @@ export async function getGdbBridgeRunningStatus(): Promise<boolean> {
 }
 
 export const getAm34Registers = (): Promise<Am34RegisterState> =>
-  invokeCommand<Am34RegisterState>('get_am34_registers_command');
+  invokeCommandValidated<Am34RegisterState>('get_am34_registers_command', am34RegisterStateSchema);
 
 export const getGdbTelemetry = (): Promise<GdbPacketTelemetryEvent[]> =>
-  invokeCommand<GdbPacketTelemetryEvent[]>('get_gdb_telemetry_command');
+  invokeCommandValidated<GdbPacketTelemetryEvent[]>(
+    'get_gdb_telemetry_command',
+    gdbPacketTelemetryListSchema,
+  );
 
 export const startGdbBridge = (
   listenAddr: string,
   portName?: string,
   nonceId?: string,
 ): Promise<GdbBridgeStatus> =>
-  invokeCommand<GdbBridgeStatus>('start_gdb_bridge_command', {
+  invokeCommandValidated<GdbBridgeStatus>('start_gdb_bridge_command', gdbBridgeStatusSchema, {
     portName: portName || undefined,
     listenAddr,
     ...(nonceId ? { nonceId } : {}),
   });
 
 export const stopGdbBridge = (): Promise<GdbBridgeStatus> =>
-  invokeCommand<GdbBridgeStatus>('stop_gdb_bridge_command');
+  invokeCommandValidated<GdbBridgeStatus>('stop_gdb_bridge_command', gdbBridgeStatusSchema);
 
 export const launchExternalTool = (tool: ExternalToolId): Promise<string> =>
-  invokeCommand<string>('launch_external_tool_command', { tool });
+  invokeCommandValidated<string>('launch_external_tool_command', stringSchema, { tool });
 
 export const getSc0BridgeStatus = (): Promise<Sc0BridgeStatus> =>
-  invokeCommand<Sc0BridgeStatus>('pico_get_bridge_status');
+  invokeCommandValidated<Sc0BridgeStatus>('pico_get_bridge_status', sc0BridgeStatusSchema);
 
 export const startSc0Bridge = (
   portName: string,
@@ -197,7 +236,7 @@ export const startSc0Bridge = (
   bootMode: string,
   nonceId?: string,
 ): Promise<Sc0BridgeStatus> =>
-  invokeCommand<Sc0BridgeStatus>('pico_start_sc0_bridge', {
+  invokeCommandValidated<Sc0BridgeStatus>('pico_start_sc0_bridge', sc0BridgeStatusSchema, {
     portName,
     baudRate,
     bootMode,
@@ -205,10 +244,13 @@ export const startSc0Bridge = (
   });
 
 export const stopSc0Bridge = (): Promise<Sc0BridgeStatus> =>
-  invokeCommand<Sc0BridgeStatus>('pico_stop_sc0_bridge');
+  invokeCommandValidated<Sc0BridgeStatus>('pico_stop_sc0_bridge', sc0BridgeStatusSchema);
 
 export const sendSc0BridgeInput = (inputMode: Sc0BridgeInputMode, payload: string): Promise<number> =>
-  invokeCommand<number>('pico_send_bridge_input', { inputMode, payload });
+  invokeCommandValidated<number>('pico_send_bridge_input', finiteNumberSchema, {
+    inputMode,
+    payload,
+  });
 
 export const emitPicoTelemetry = (status: PicoDeviceStatus): void =>
   emitLocalEvent('pico://telemetry', status);

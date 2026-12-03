@@ -21,6 +21,75 @@ private const val KEY_REPEAT_COUNT = "repeat_count_v1"
 private const val KEY_CUSTOM_PROFILES_JSON = "custom_keymap_profiles_v1"
 private const val SU_PROBE_TIMEOUT_MS = 2500L
 private const val SU_TX_TIMEOUT_MS = 5000L
+private const val MAX_SYSFS_IR_TOKENS = 2048
+private const val MAX_SYSFS_TOKEN_DIGITS = 7
+
+internal fun isValidSysfsIrPayload(payload: String): Boolean {
+    if (payload.isEmpty()) return false
+    var tokens = 1
+    var digits = 0
+    for (i in 0 until payload.length) {
+        val ch = payload[i]
+        if (ch in '0'..'9') {
+            digits++
+            if (digits > MAX_SYSFS_TOKEN_DIGITS) return false
+        } else if (ch == ',') {
+            if (digits == 0) return false
+            tokens++
+            if (tokens > MAX_SYSFS_IR_TOKENS) return false
+            digits = 0
+        } else {
+            return false
+        }
+    }
+    return digits > 0
+}
+
+internal fun executeTransmitWithBackends(
+    carrierHz: Int,
+    encodedPattern: IntArray,
+    sysfsPayload: String,
+    repeatCount: Int,
+    hasEmitter: Boolean,
+    trySysfsDirect: (String) -> Boolean,
+    shouldUnlockSu: () -> Boolean,
+    unlockSu: () -> Unit,
+    canTrySysfsSu: () -> Boolean,
+    trySysfsSu: (String) -> Boolean,
+    tryLegacyIrda: (String) -> Boolean,
+    tryConsumerIr: (Int, IntArray) -> Unit,
+): Result<String> = runCatching {
+    if (!hasEmitter) {
+        error("Consumer IR hardware unavailable on this device")
+    }
+    val validSysfs = isValidSysfsIrPayload(sysfsPayload)
+    val repeats = repeatCount.coerceIn(1, 3)
+    var lastBackend = "consumer_ir_manager"
+    repeat(repeats) {
+        lastBackend = when {
+            validSysfs && trySysfsDirect(sysfsPayload) -> "sysfs_direct"
+            validSysfs && shouldUnlockSu() -> {
+                unlockSu()
+                when {
+                    trySysfsDirect(sysfsPayload) -> "sysfs_su_unlock"
+                    canTrySysfsSu() && trySysfsSu(sysfsPayload) -> "sysfs_su"
+                    tryLegacyIrda(sysfsPayload) -> "legacy_irda"
+                    else -> {
+                        tryConsumerIr(carrierHz, encodedPattern)
+                        "consumer_ir_manager"
+                    }
+                }
+            }
+            validSysfs && canTrySysfsSu() && trySysfsSu(sysfsPayload) -> "sysfs_su"
+            validSysfs && tryLegacyIrda(sysfsPayload) -> "legacy_irda"
+            else -> {
+                tryConsumerIr(carrierHz, encodedPattern)
+                "consumer_ir_manager"
+            }
+        }
+    }
+    lastBackend
+}
 
 /**
  * Slim Android IR hardware executor: delegates all Kaseikyo protocol math, Pronto Hex decoding,
@@ -141,47 +210,27 @@ class AndroidIrExecutor(context: Context) {
         encodedPattern: IntArray,
         sysfsPayload: String,
         repeatCount: Int,
-    ): Result<String> = runCatching {
+    ): Result<String> {
         ensureSuSysfsProbed()
         val caps = probeCapabilities()
-        if (!caps.optBoolean("hasEmitter", false)) {
-            error("Consumer IR hardware unavailable on this device")
-        }
-        val repeats = repeatCount.coerceIn(1, 3)
-        var lastBackend = "consumer_ir_manager"
-        repeat(repeats) {
-            lastBackend = transmitSingleFrame(carrierHz, encodedPattern, sysfsPayload)
-        }
-        lastBackend
+        return executeTransmitWithBackends(
+            carrierHz = carrierHz,
+            encodedPattern = encodedPattern,
+            sysfsPayload = sysfsPayload,
+            repeatCount = repeatCount,
+            hasEmitter = caps.optBoolean("hasEmitter", false),
+            trySysfsDirect = ::tryWriteSysfsDirect,
+            shouldUnlockSu = { (sysfsIrSend.exists() || suHasSecIr) && !sysfsIrSend.canWrite() && !suUnlockAttempted },
+            unlockSu = ::unlockSysfsViaSu,
+            canTrySysfsSu = { sysfsIrSend.exists() || suHasSecIr },
+            trySysfsSu = ::tryWriteSysfsViaSu,
+            tryLegacyIrda = ::tryWriteLegacyIrda,
+            tryConsumerIr = { hz, pat ->
+                val manager = irManager ?: error("ConsumerIrManager unavailable and sysfs/su failed")
+                manager.transmit(hz, pat)
+            },
+        )
     }
-
-    private fun transmitSingleFrame(
-        carrierHz: Int,
-        encodedPattern: IntArray,
-        sysfsPayload: String,
-    ): String {
-        if (tryWriteSysfsDirect(sysfsPayload)) return "sysfs_direct"
-
-        if ((sysfsIrSend.exists() || suHasSecIr) && !sysfsIrSend.canWrite() && !suUnlockAttempted) {
-            unlockSysfsViaSu()
-            if (tryWriteSysfsDirect(sysfsPayload)) return "sysfs_su_unlock"
-        }
-
-        if ((sysfsIrSend.exists() || suHasSecIr) && tryWriteSysfsViaSu(sysfsPayload)) {
-            return "sysfs_su"
-        }
-
-        if (tryWriteLegacyIrda(sysfsPayload)) return "legacy_irda"
-
-        val manager = irManager ?: error("ConsumerIrManager unavailable and sysfs/su failed")
-        manager.transmit(carrierHz, encodedPattern)
-        return "consumer_ir_manager"
-    }
-
-    private val sysfsIrPayloadRegex = Regex("^[0-9]{1,7}(,[0-9]{1,7}){0,2047}$")
-
-    private fun isValidSysfsIrPayload(payload: String): Boolean =
-        sysfsIrPayloadRegex.matches(payload)
 
     private fun tryWriteSysfsDirect(payload: String): Boolean {
         if (!isValidSysfsIrPayload(payload)) return false

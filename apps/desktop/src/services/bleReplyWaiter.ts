@@ -87,8 +87,7 @@ export function createBleReplyWaiter(
       if (settled) return;
       settled = true;
       cleanupWaiter();
-      const collected = buffer.trim();
-      if (collected.length === 0) {
+      if (!isBleReplyComplete(buffer)) {
         reject(
           new Error(
             translate('errors.ble.nusTimeout', {
@@ -99,7 +98,7 @@ export function createBleReplyWaiter(
         );
         return;
       }
-      resolve(collected);
+      resolve(buffer.trim());
     }, effectiveTimeoutMs);
 
     try {

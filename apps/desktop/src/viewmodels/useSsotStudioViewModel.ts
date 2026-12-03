@@ -173,7 +173,7 @@ export function useSsotStudioViewModel(): SsotStudioViewModel {
         'profile_promote',
         'digaos_ssot',
         'digaos_ssot',
-        check.contractHashHex,
+        check.payloadSha256,
       );
       const res = await saveSsotCustomConfig(jsonPayload, nonceId);
       setConfig(nextCfg);

@@ -7,6 +7,7 @@
 
 #include "uart/picofw_uart_stream.h"
 
+#include "cli/picofw_cli.h"
 #include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "picofw_types.h"
@@ -149,6 +150,9 @@ void picofw_cmd_uart_stream(const char *arg) {
 }
 
 void picofw_cmd_hexcap(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CLI, "HEXCAP")) {
+        return;
+    }
     uint8_t *const hexcap_bytes = g_picofw_cmd_arena.hexcap.bytes;
     uint32_t *const hexcap_gaps_us = g_picofw_cmd_arena.hexcap.gaps_us;
 
@@ -179,6 +183,7 @@ void picofw_cmd_hexcap(const char *arg) {
     picofw_pio_run_session(&cfg, &m);
 
     flush_hexcap_buffer(hexcap_bytes, hexcap_gaps_us, ctx.buf_len);
+    picofw_arena_release(PICOFW_ARENA_OWNER_CLI);
     fflush(stdout);
     printf("HEXCAP: OK (%" PRIu32 " bytes, framing_err=%" PRIu32 ", overflow=%s%s)\n",
            m.rx_bytes, m.framing_errors, m.overflow ? "YES" : "NO", m.aborted ? ", aborted=YES" : "");

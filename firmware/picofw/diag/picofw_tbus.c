@@ -8,6 +8,7 @@
 #include "diag/picofw_tbus_codec.h"
 #include "cli/picofw_cli.h"
 #include "cli/picofw_cli_sys.h"
+#include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "common/picofw_push_stream.h"
 #include "hal/picofw_hw.h"
@@ -33,6 +34,9 @@ static size_t send_m0_keepalive_frame(void) {
 }
 
 void picofw_cmd_tbussniff(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "TBUSSNIFF")) {
+        return;
+    }
     const uint32_t dur_ms = picofw_parse_uint32_clamped(arg, 1000u, 100u, 15000u);
     picofw_hw_enforce_nsw5v_hiz();
     picofw_pio_begin_rx_session(PICOFW_BOOT_ACTION_PASSIVE);
@@ -50,6 +54,7 @@ void picofw_cmd_tbussniff(const char *arg) {
                    (unsigned long)i, frm.opcode, frm.len, frm.checksum);
         }
     }
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     char audit_line[160];
     (void)picofw_tbus_audit_format_summary(&audit, audit_line, sizeof(audit_line));
     printf("%s\n", audit_line);

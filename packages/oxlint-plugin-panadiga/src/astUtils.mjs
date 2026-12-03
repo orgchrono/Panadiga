@@ -1,5 +1,9 @@
 import path from 'node:path';
-import { FACTORY_LET_ALLOWLIST, KNOWN_LAYERS } from './constants.mjs';
+import {
+  FACTORY_LET_ALLOWLIST,
+  JSX_FORBIDDEN_SINGLE_WORD_LABELS,
+  KNOWN_LAYERS,
+} from './constants.mjs';
 
 const LOOP_NODE_TYPES = new Set([
   'ForStatement',
@@ -277,6 +281,14 @@ export function looksLikeProseLiteral(text) {
   return /[a-zA-ZÀ-ÿ]{2,}\s+[a-zA-ZÀ-ÿ]{2,}/.test(text);
 }
 
+export function isForbiddenSingleWordUiLabel(text) {
+  const cleaned = String(text ?? '').trim();
+  if (!/^[A-Za-zÀ-ÿ]{3,}$/.test(cleaned)) {
+    return false;
+  }
+  return JSX_FORBIDDEN_SINGLE_WORD_LABELS.has(cleaned.toUpperCase());
+}
+
 export function hasAriaSingleWordProse(text) {
   return /(?:^|[\s\-:/])(?:[A-ZÀ-Ý]?[a-zà-ÿ]{2,}|[a-zà-ÿ]{3,})(?:$|[\s\-:/])|[À-ÿ]/.test(text);
 }
@@ -306,25 +318,53 @@ const PROSE_OBJECT_KEYS = new Set([
   'vfdSecondary',
 ]);
 
-export function inspectProseInArg(arg) {
+export function inspectProseInArg(arg, detectSingleWordUiLabels = false) {
   if (!arg) return null;
   if (isAllowedErrorTranslationCall(arg)) return null;
-  if (arg.type === 'Literal' && typeof arg.value === 'string' && looksLikeProseLiteral(arg.value)) {
+  if (
+    arg.type === 'Literal' &&
+    typeof arg.value === 'string' &&
+    (looksLikeProseLiteral(arg.value) ||
+      (detectSingleWordUiLabels && isForbiddenSingleWordUiLabel(arg.value)))
+  ) {
     return arg;
   }
   if (arg.type === 'TemplateLiteral') {
     const rawText = (arg.quasis ?? []).map(q => q.value?.raw ?? '').join(' ');
-    if (looksLikeProseLiteral(rawText)) return arg;
+    if (
+      looksLikeProseLiteral(rawText) ||
+      (detectSingleWordUiLabels && isForbiddenSingleWordUiLabel(rawText))
+    ) {
+      return arg;
+    }
   }
-  if (arg.type === 'LogicalExpression' || arg.type === 'BinaryExpression') {
-    return inspectProseInArg(arg.left) || inspectProseInArg(arg.right);
+  if (arg.type === 'LogicalExpression') {
+    if (arg.operator === '&&') {
+      return inspectProseInArg(arg.right, detectSingleWordUiLabels);
+    }
+    return (
+      inspectProseInArg(arg.left, detectSingleWordUiLabels) ||
+      inspectProseInArg(arg.right, detectSingleWordUiLabels)
+    );
+  }
+  if (arg.type === 'BinaryExpression') {
+    if (arg.operator !== '+') {
+      return null;
+    }
+    return (
+      inspectProseInArg(arg.left, detectSingleWordUiLabels) ||
+      inspectProseInArg(arg.right, detectSingleWordUiLabels)
+    );
   }
   if (arg.type === 'ConditionalExpression') {
-    return inspectProseInArg(arg.consequent) || inspectProseInArg(arg.alternate);
+    return (
+      inspectProseInArg(arg.consequent, detectSingleWordUiLabels) ||
+      inspectProseInArg(arg.alternate, detectSingleWordUiLabels)
+    );
   }
   if (arg.type === 'ArrayExpression') {
     for (const el of arg.elements ?? []) {
-      const hit = inspectProseInArg(el);
+      const hit = inspectProseInArg(el, detectSingleWordUiLabels);
       if (hit) return hit;
     }
     return null;
@@ -336,7 +376,7 @@ export function inspectProseInArg(arg) {
         prop.key?.type === 'Identifier' &&
         PROSE_OBJECT_KEYS.has(prop.key.name)
       ) {
-        const hit = inspectProseInArg(prop.value);
+        const hit = inspectProseInArg(prop.value, false);
         if (hit) return hit;
       }
     }

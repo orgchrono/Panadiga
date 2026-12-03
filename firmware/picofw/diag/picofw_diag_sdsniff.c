@@ -68,6 +68,11 @@ void picofw_cmd_sdsniff(const char *arg) {
         return;
     }
 
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "SDSNIFF")) {
+        pio_sm_unclaim(pio0, (uint)sm_signed);
+        return;
+    }
+
     const uint sm = (uint)sm_signed;
     const uint offset = pio_add_program(pio0, &picofw_sds_sampler_program);
     picofw_sds_sampler_program_init(pio0, sm, offset, PICOFW_PIN_SD_CMD);
@@ -196,4 +201,5 @@ void picofw_cmd_sdsniff(const char *arg) {
         }
     }
     printf("SDSNIFF: OK\n");
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
 }

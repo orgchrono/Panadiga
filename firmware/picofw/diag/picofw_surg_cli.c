@@ -162,7 +162,7 @@ static void handle_surg_hdd_plan(char *toks[], size_t n) {
     printf("SURG: OK\n");
 }
 
-void picofw_cmd_surg(const char *arg) {
+static void cmd_surg_locked(const char *arg) {
     char *const copy = (char *)&g_picofw_cmd_arena.raw[12288u];
     char *toks[8] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
     const size_t n = picofw_copy_and_split_ws(arg, copy, 192u, toks, 8u);
@@ -197,4 +197,12 @@ void picofw_cmd_surg(const char *arg) {
     } else {
         picofw_surg_handle_time_and_cpu(toks, n);
     }
+}
+
+void picofw_cmd_surg(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "SURG")) {
+        return;
+    }
+    cmd_surg_locked(arg);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
 }

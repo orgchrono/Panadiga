@@ -25,7 +25,7 @@ pub use vault_session::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use panadiga_core::constants::PANA_DIGADIAG_FRM_SIZE;
+    use panadiga_core::constants::{PANA_DIGADIAG_FRM_SIZE, PANA_DIGADIAG_RAW_VER061_SIZE};
 
     #[test]
     fn rsp_plan_and_nor_stub_ipc_commands_work() {
@@ -47,11 +47,24 @@ mod tests {
             None,
             None,
             Some(true),
+            None,
         )
         .unwrap();
-        assert_eq!(stub["output_bytes"], PANA_DIGADIAG_FRM_SIZE);
+        assert_eq!(stub["output_bytes"], PANA_DIGADIAG_RAW_VER061_SIZE);
         assert_eq!(stub["wrapped_digadiag"], true);
         assert_eq!(stub["load_addr"], "0x50400000");
+
+        let stub_v063 = build_nor_dumper_stub_command(
+            Some("0x84000000".to_string()),
+            Some("0x10000".to_string()),
+            Some(4096),
+            None,
+            None,
+            Some(true),
+            Some("ver063".to_string()),
+        )
+        .unwrap();
+        assert_eq!(stub_v063["output_bytes"], PANA_DIGADIAG_FRM_SIZE);
 
         let boot = run_matshita_boot_emu("unlock_disc_frm".to_string()).unwrap();
         assert!(boot.startup_succeeded);

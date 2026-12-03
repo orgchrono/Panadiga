@@ -12,6 +12,7 @@
 #include "uart/picofw_uart_capture.h"
 #include "uart/picofw_uart_pio_engine.h"
 #include "cli/picofw_cli.h"
+#include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "hal/picofw_hw.h"
 #include "hal/picofw_led.h"
@@ -121,7 +122,19 @@ static bool run_single_fmu_scan_mode(uint32_t fmode) {
 }
 
 void picofw_cmd_fmu_scan(const char *arg) {
-    if ((arg != NULL) && picofw_ascii_ieq(arg, "all")) {
+    const bool scan_all = (arg != NULL) && picofw_ascii_ieq(arg, "all");
+    uint32_t fmode = 0U;
+    if (!scan_all && (arg != NULL) && (*arg != '\0')) {
+        if (!picofw_parse_u32_strict(arg, &fmode) || (fmode >= 4U)) {
+            picofw_cli_set_result("ERR", "EINVAL");
+            printf("FMUSCAN: ERROR (Invalid mode '%s'; expected 0..3 or ALL)\n", arg);
+            return;
+        }
+    }
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "FMUSCAN")) {
+        return;
+    }
+    if (scan_all) {
         for (uint32_t m = 0U; m < 4U; ++m) {
             if (!run_single_fmu_scan_mode(m)) {
                 picofw_cli_set_result("ERR", "EABORT");
@@ -129,25 +142,17 @@ void picofw_cmd_fmu_scan(const char *arg) {
             }
             picofw_wdt_sleep_ms(40u);
         }
-        printf("\nFMUSCAN: OK\n");
-        return;
-    }
-
-    uint32_t fmode = 0U;
-    if ((arg != NULL) && (*arg != '\0')) {
-        if (!picofw_parse_u32_strict(arg, &fmode) || (fmode >= 4U)) {
-            picofw_cli_set_result("ERR", "EINVAL");
-            printf("FMUSCAN: ERROR (Invalid mode '%s'; expected 0..3 or ALL)\n", arg);
-            return;
-        }
-    }
-    if (!run_single_fmu_scan_mode(fmode)) {
+    } else if (!run_single_fmu_scan_mode(fmode)) {
         picofw_cli_set_result("ERR", "EABORT");
     }
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     printf("\nFMUSCAN: OK\n");
 }
 
 void picofw_cmd_fmu_test(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "FMUTEST")) {
+        return;
+    }
     uint32_t fmode = 2U;
     bool repeat_25ms = false;
     const char *hex_str = "0D";
@@ -212,6 +217,7 @@ void picofw_cmd_fmu_test(const char *arg) {
     printf("\n=== FMUTEST MODE %" PRIu32 " (%u tx bytes x%" PRIu32 ") CAPTURE (%" PRIu32 " bytes%s) ===\n",
            fmode, (unsigned)tx_len, tx_count, rx_len, aborted ? ", aborted=YES" : "");
     picofw_uart_print_ascii_stream(rx_buf, rx_len);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     if (aborted) {
         picofw_cli_set_result("ERR", "EABORT");
     }

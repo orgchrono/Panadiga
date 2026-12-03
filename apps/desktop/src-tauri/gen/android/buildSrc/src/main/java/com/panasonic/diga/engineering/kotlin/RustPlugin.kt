@@ -47,6 +47,10 @@ open class RustPlugin : Plugin<Project> {
         }
 
         afterEvaluate {
+            val forceRustBuildFlag = findProperty("panadiga.forceRustBuild")
+                ?.toString()
+                ?.equals("true", ignoreCase = true) == true
+
             for (profile in listOf("debug", "release")) {
                 val profileCapitalized = profile.replaceFirstChar { it.uppercase() }
                 val buildTask = tasks.maybeCreate(
@@ -73,6 +77,7 @@ open class RustPlugin : Plugin<Project> {
                         projectDir = project.projectDir.path
                         target = targetName
                         release = profile == "release"
+                        forceRustBuild = forceRustBuildFlag
                     }
 
                     buildTask.dependsOn(targetBuildTask)

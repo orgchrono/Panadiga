@@ -192,6 +192,7 @@ static bool check_panamon_line_op(
     const bool is_write = (op == (uint8_t)'W') || (op == (uint8_t)'w');
     const bool is_erase = (op == (uint8_t)'E') || (op == (uint8_t)'e');
     const bool is_read = (op == (uint8_t)'R') || (op == (uint8_t)'r');
+    const bool is_dump = (op == (uint8_t)'D') || (op == (uint8_t)'d');
     const bool is_jump = (op == (uint8_t)'J') || (op == (uint8_t)'j');
     const bool is_format = (op == (uint8_t)'F') || (op == (uint8_t)'f');
     const bool f14_ok = picofw_wireless_nor_write_allowed(picofw_wireless_global_state());
@@ -202,7 +203,7 @@ static bool check_panamon_line_op(
         }
         return true;
     }
-    if (!is_write && !is_erase && !is_read && !is_jump) {
+    if (!is_write && !is_erase && !is_read && !is_dump && !is_jump) {
         return true;
     }
 
@@ -234,16 +235,39 @@ static bool check_panamon_line_op(
         return true;
     }
 
-    uint32_t span = 1u;
+    uint32_t span = is_dump ? 256u : 1u;
     const size_t after = p + a_len;
-    if (is_read && (after < len) && (buf[after] == (uint8_t)',')) {
-        uint32_t rlen = 0u;
-        const size_t rchars = picofw_scan_hex_u32((const char *)buf, len, after + 1u, &rlen);
-        if (rchars == 0u) {
-            return fail_e05(out_e05);
-        }
-        if (rlen > 0u) {
-            span = rlen;
+    if ((is_read || is_dump) && (after < len)) {
+        if (buf[after] == (uint8_t)',') {
+            uint32_t rlen = 0u;
+            const size_t rchars = picofw_scan_hex_u32((const char *)buf, len, after + 1u, &rlen);
+            if (rchars == 0u) {
+                return fail_e05(out_e05);
+            }
+            if (rlen > 0u) {
+                span = rlen;
+            }
+        } else if ((buf[after] == (uint8_t)' ') || (buf[after] == (uint8_t)'\t')) {
+            size_t sp = after;
+            while ((sp < len) && ((buf[sp] == (uint8_t)' ') || (buf[sp] == (uint8_t)'\t'))) {
+                ++sp;
+            }
+            if (sp < len) {
+                uint32_t rlen = 0u;
+                const size_t rchars = picofw_scan_hex_u32((const char *)buf, len, sp, &rlen);
+                if (rchars > 0u) {
+                    const size_t end_pos = sp + rchars;
+                    const bool at_sep = (end_pos >= len) || (buf[end_pos] == (uint8_t)' ') ||
+                        (buf[end_pos] == (uint8_t)'\t') || (buf[end_pos] == (uint8_t)';') ||
+                        (buf[end_pos] == (uint8_t)'\r') || (buf[end_pos] == (uint8_t)'\n') ||
+                        (buf[end_pos] == (uint8_t)',');
+                    if (at_sep && (rlen > 0u)) {
+                        span = rlen;
+                    }
+                } else if (picofw_hex_char_to_nibble((char)buf[sp]) >= 0) {
+                    return fail_e05(out_e05);
+                }
+            }
         }
     } else if (is_write) {
         size_t wspan = 1u;

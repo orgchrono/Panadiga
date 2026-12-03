@@ -17,6 +17,7 @@ import type {
   SsotStudioSaveResult,
   SsotStudioValidationResult,
 } from '@/services/ssotStudioService';
+import { sha256Hex } from '@/utils/nonceDigest';
 import { readBooleanProp, readNumberProp, readStringProp } from '@/utils/typeGuards';
 import { verifyAndConsumeMockNonce } from './mockBenchExtensionsHandlers';
 import { readMockRequest } from './mockEventBus';
@@ -177,11 +178,15 @@ export function handleMockStudioExplorerCommand(
       const raw = readStringProp(req, 'configJson') ?? '{}';
       const checked = validateConfigJson(raw);
       const effectiveHashHex = checked.hashHex ?? mockStudioState.hashHex;
+      const canonicalPayload = checked.parsed
+        ? `${JSON.stringify(checked.parsed, null, 2)}\n`
+        : raw;
       const res: SsotStudioValidationResult = {
         valid: checked.valid,
         errors: checked.errors,
         contractHash: Number.parseInt(effectiveHashHex.replace(/^0x/i, ''), 16),
         contractHashHex: effectiveHashHex,
+        payloadSha256: sha256Hex(canonicalPayload),
       };
       return res;
     }
@@ -192,12 +197,13 @@ export function handleMockStudioExplorerCommand(
       if (!checked.valid || !checked.parsed || !checked.hashHex) {
         throw new Error(checked.errors.join('; '));
       }
+      const canonicalPayload = `${JSON.stringify(checked.parsed, null, 2)}\n`;
       verifyAndConsumeMockNonce(
         readStringProp(req, 'nonceId'),
         'profile_promote',
         'digaos_ssot',
         'digaos_ssot',
-        checked.hashHex,
+        sha256Hex(canonicalPayload),
       );
       mockStudioState.config = checked.parsed;
       mockStudioState.hashHex = checked.hashHex;

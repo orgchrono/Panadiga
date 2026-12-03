@@ -7,6 +7,7 @@
 
 #include "uart/picofw_uart_interactive.h"
 #include "cli/picofw_cli.h"
+#include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "flash/picofw_bus_policy.h"
 #include "hal/picofw_hw.h"
@@ -55,6 +56,10 @@ void picofw_cmd_uart_send(const char *arg) {
         return;
     }
 
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CLI, "UARTSEND")) {
+        return;
+    }
+
     char tx_str[128];
     if (*payload != '\0') {
         snprintf(tx_str, sizeof(tx_str), "%s\r\n", payload);
@@ -84,6 +89,7 @@ void picofw_cmd_uart_send(const char *arg) {
         perr
     );
     picofw_uart_print_ascii_stream(rx_buf, rx_len);
+    picofw_arena_release(PICOFW_ARENA_OWNER_CLI);
     printf("\nUARTSEND: OK\n");
 }
 
@@ -133,6 +139,9 @@ static void uartprobe_on_tick(void *raw_ctx, uint32_t rel_us, bool *out_stop) {
 }
 
 void picofw_cmd_uart_probe(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CLI, "UARTPROBE")) {
+        return;
+    }
     const uint32_t pmode = parse_probe_mode(arg);
     const bool sw_uart_low = ((pmode == 5U) || (pmode == 6U) || (pmode == 7U));
     const bool start_sdata_low = ((pmode == 7U) || (pmode == 8U) || (pmode == 2U));
@@ -185,5 +194,6 @@ void picofw_cmd_uart_probe(const char *arg) {
     printf("\n=== UARTPROBE PIO1 MODE %" PRIu32 " (bytes=%" PRIu32 ", sw_rel=%" PRIu32 "ms, ferr=%" PRIu32 ", perr=%" PRIu32 ", ovf=%s) ===\n",
            pmode, ctx.rx_len, ctx.sw_rel_ms, m.framing_errors, m.parity_errors, m.overflow ? "YES" : "NO");
     picofw_uart_print_ascii_stream(rx_buf, ctx.rx_len);
+    picofw_arena_release(PICOFW_ARENA_OWNER_CLI);
     printf("\nUARTPROBE: OK\n");
 }

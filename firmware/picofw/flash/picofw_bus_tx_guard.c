@@ -12,6 +12,7 @@
 #include "flash/picofw_bus_policy.h"
 #include "flash/picofw_bus_tx_guard_internal.h"
 #include "flash/picofw_flash.h"
+#include "hal/picofw_wireless_codec.h"
 #include "common/picofw_hex.h"
 
 #include <string.h>
@@ -62,7 +63,8 @@ static bool bus_token_is_span_write_verb(const char *tok) {
 }
 
 static bool bus_token_is_dump_read_verb(const char *tok, uint32_t *out_default_span) {
-    if (picofw_ascii_ieq(tok, "MD") || picofw_ascii_ieq(tok, "RD")) {
+    if (picofw_ascii_ieq(tok, "MD") || picofw_ascii_ieq(tok, "RD") ||
+        picofw_ascii_ieq(tok, "D")) {
         if (out_default_span != NULL) {
             *out_default_span = 256u;
         }
@@ -107,14 +109,17 @@ static bool bus_parse_hex_u32_core(
     return true;
 }
 
-static bool bus_token_parse_hex_span(const char *tok, uint32_t *out_span) {
+static bool bus_token_parse_hex_span(const char *tok, uint32_t *out_span, bool *out_overflow) {
+    if (out_overflow != NULL) {
+        *out_overflow = false;
+    }
     const char *p = tok;
     if ((p[0] == '0') && ((p[1] == 'x') || (p[1] == 'X'))) {
         p += 2;
     }
     size_t digits = 0u;
     uint32_t val = 0u;
-    if (!bus_parse_hex_u32_core(p, &val, &digits, NULL) || (digits == 0u)) {
+    if (!bus_parse_hex_u32_core(p, &val, &digits, out_overflow) || (digits == 0u)) {
         return false;
     }
     *out_span = (val > 0u) ? val : 1u;
@@ -166,7 +171,7 @@ static bool bus_try_split_compact_verb_addr(
             }
         }
     }
-    static const char *const k_read_prefixes[] = { "MD", "RD", "M", "R" };
+    static const char *const k_read_prefixes[] = { "MD", "RD", "D", "M", "R" };
     for (size_t i = 0u; i < (sizeof(k_read_prefixes) / sizeof(k_read_prefixes[0])); ++i) {
         const size_t plen = strlen(k_read_prefixes[i]);
         if ((tlen > plen) && picofw_ascii_iprefix(tok, k_read_prefixes[i])) {
@@ -200,11 +205,13 @@ bool picofw_bus_check_uart_tx_payload(
     }
 
     bool has_write_intent = false;
+    bool has_target_write_verb = false;
     bool has_erase_intent = false;
     bool expect_space_span = false;
     bool pending_addr_takes_space_span = false;
     bool saw_u_verb = false;
     bool saw_u_unlock_tok = false;
+    bool saw_u_lock_tok = false;
     bool expect_dump_addr = false;
     uint32_t pending_dump_default = 4u;
     bool expect_len_for_last_addr = false;
@@ -242,6 +249,8 @@ bool picofw_bus_check_uart_tx_payload(
             }
             if (picofw_ascii_ieq(tok, "U")) {
                 saw_u_verb = true;
+            } else {
+                has_target_write_verb = true;
             }
             expect_space_span = bus_token_is_span_write_verb(tok);
             expect_dump_addr = false;
@@ -251,9 +260,12 @@ bool picofw_bus_check_uart_tx_payload(
             continue;
         }
 
-        if (saw_u_verb &&
-            (picofw_ascii_ieq(tok, "CONFIRM_UPPER_NOR") || picofw_ascii_ieq(tok, "UNLOCK"))) {
-            saw_u_unlock_tok = true;
+        if (saw_u_verb) {
+            if (picofw_ascii_ieq(tok, "CONFIRM_UPPER_NOR") || picofw_ascii_ieq(tok, "UNLOCK")) {
+                saw_u_unlock_tok = true;
+            } else if (picofw_ascii_ieq(tok, "LOCK")) {
+                saw_u_lock_tok = true;
+            }
         }
 
         uint32_t read_default = 4u;
@@ -270,7 +282,8 @@ bool picofw_bus_check_uart_tx_payload(
         if (expect_len_for_last_addr && (addr_count > 0u) &&
             (prev_delim_comma || (pending_len_default > 4u) || pending_addr_takes_space_span)) {
             uint32_t explicit_span = 0u;
-            if (bus_token_parse_hex_span(tok, &explicit_span)) {
+            bool span_overflow = false;
+            if (bus_token_parse_hex_span(tok, &explicit_span, &span_overflow)) {
                 const uint32_t last_addr = addrs[addr_count - 1u];
                 if (picofw_bus_span_wraps_u32(last_addr, (size_t)explicit_span)) {
                     return bus_deny(out_reason, PICOFW_BUS_DENY_CS0_MIRROR);
@@ -283,6 +296,9 @@ bool picofw_bus_check_uart_tx_payload(
                 pending_addr_takes_space_span = false;
                 prev_delim_comma = false;
                 continue;
+            }
+            if (span_overflow) {
+                return bus_deny(out_reason, PICOFW_BUS_DENY_CS0_MIRROR);
             }
             /* Conservative fallback for multi-byte dump verb missing explicit length */
             if (picofw_bus_is_lethal_mmio_range(
@@ -310,7 +326,7 @@ bool picofw_bus_check_uart_tx_payload(
         bool parsed = bus_token_parse_am34_addr(tok, &addr, &overflow);
         bool is_dump_addr = parsed && expect_dump_addr;
         uint32_t addr_default_span = is_dump_addr ? pending_dump_default : 4u;
-        bool takes_space_span = parsed && !is_dump_addr && expect_space_span;
+        bool takes_space_span = parsed && (is_dump_addr || expect_space_span);
         expect_dump_addr = false;
         expect_space_span = false;
         if (!parsed && !overflow &&
@@ -320,6 +336,7 @@ bool picofw_bus_check_uart_tx_payload(
             parsed = !overflow;
             if (compact_write) {
                 has_write_intent = true;
+                has_target_write_verb = true;
             }
             if (compact_erase) {
                 has_erase_intent = true;
@@ -364,14 +381,31 @@ bool picofw_bus_check_uart_tx_payload(
         }
     }
 
-    if (saw_u_verb && saw_u_unlock_tok && !picofw_flash_is_upper_nor_unlocked()) {
-        return bus_deny(out_reason, PICOFW_BUS_DENY_UPPER_LOCKED);
+    const picofw_session_ctx_t *sess = picofw_session_default_ctx();
+    const uint32_t flash_bytes = picofw_flash_get_active_size();
+    const bool upper_ok = picofw_flash_is_upper_nor_unlocked();
+    const bool f14_ok = picofw_wireless_nor_write_allowed(picofw_wireless_global_state());
+
+    if (saw_u_verb && (saw_u_unlock_tok || (!saw_u_lock_tok && (addr_count == 0u)))) {
+        if (!f14_ok) {
+            return bus_deny(out_reason, PICOFW_BUS_DENY_WIRELESS_F14);
+        }
+        if (!upper_ok) {
+            return bus_deny(out_reason, PICOFW_BUS_DENY_UPPER_LOCKED);
+        }
+        if (!saw_u_unlock_tok) {
+            return bus_deny(out_reason, PICOFW_BUS_DENY_PROTECTED_RO);
+        }
+    }
+
+    if (has_target_write_verb && (addr_count == 0u)) {
+        if (!f14_ok) {
+            return bus_deny(out_reason, PICOFW_BUS_DENY_WIRELESS_F14);
+        }
+        return bus_deny(out_reason, upper_ok ? PICOFW_BUS_DENY_PROTECTED_RO : PICOFW_BUS_DENY_UPPER_LOCKED);
     }
 
     if (has_write_intent) {
-        const picofw_session_ctx_t *sess = picofw_session_default_ctx();
-        const uint32_t flash_bytes = picofw_flash_get_active_size();
-        const bool upper_ok = picofw_flash_is_upper_nor_unlocked();
         for (size_t i = 0u; i < addr_count; ++i) {
             const picofw_bus_deny_t deny = picofw_bus_check_access(
                 sess, flash_bytes, addrs[i], (size_t)spans[i], true, has_erase_intent, upper_ok

@@ -241,6 +241,7 @@ pub struct PanadigaBackendState {
     pub nonces: ScopedMutex<OperationNonceStore>,
     pub bench_stream: BenchRuntimeStream,
     pub silicon_undo: ScopedMutex<Vec<panadiga_core::pico::ndb::VolatilePatchOp>>,
+    pub ssot_studio_lock: std::sync::Arc<std::sync::RwLock<()>>,
 }
 
 impl Default for PanadigaBackendState {
@@ -253,6 +254,7 @@ impl Default for PanadigaBackendState {
             nonces: ScopedMutex::new(panadiga_core::bench::new_ssot_nonce_store()),
             bench_stream: BenchRuntimeStream::default(),
             silicon_undo: ScopedMutex::default(),
+            ssot_studio_lock: std::sync::Arc::new(std::sync::RwLock::new(())),
         }
     }
 }

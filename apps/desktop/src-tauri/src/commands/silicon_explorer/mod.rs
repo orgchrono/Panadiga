@@ -87,12 +87,36 @@ fn decode_patch_hex_bytes(hex_raw: &str, width: &str) -> IpcResult<(VolatilePatc
     Ok((dummy_op, len))
 }
 
+fn ensure_replay_path_in_evidence_dirs(root: &Path, path: &Path) -> IpcResult<PathBuf> {
+    let canon_path = std::fs::canonicalize(path).map_err(|e| {
+        PanadigaIpcError::validation(format!(
+            "Failed canonicalizing evidence log '{}': {e}",
+            path.display()
+        ))
+    })?;
+    let mut allowed_roots = Vec::new();
+    for rel in ["docs/debug_logs", "docs/evidence"] {
+        if let Ok(dir) = std::fs::canonicalize(root.join(rel)) {
+            allowed_roots.push(dir);
+        }
+    }
+    if allowed_roots.is_empty() || !allowed_roots.iter().any(|dir| canon_path.starts_with(dir)) {
+        return Err(PanadigaIpcError::validation(format!(
+            "Evidence log '{}' escapes allowed docs/debug_logs or docs/evidence roots.",
+            canon_path.display()
+        )));
+    }
+    Ok(canon_path)
+}
+
 /// Deterministically replays a saved COM10 `ndb>` evidence capture (`volatile_patch` or `video_osd_diag`).
 #[tauri::command]
 pub fn silicon_explorer_replay_log(log_kind: String) -> IpcResult<NdbLogReplaySummary> {
     let root = explorer_workspace_root();
     let candidate = resolve_evidence_log_path(&root, &log_kind)?;
-    let path = crate::commands::frm_pack::resolve_safe_read_path(&candidate.to_string_lossy())?;
+    let safe_path =
+        crate::commands::frm_pack::resolve_safe_read_path(&candidate.to_string_lossy())?;
+    let path = ensure_replay_path_in_evidence_dirs(&root, &safe_path)?;
     let raw_bytes = std::fs::read(&path).map_err(|e| {
         PanadigaIpcError::io(format!(
             "Failed reading evidence log '{}': {e}",
@@ -342,107 +366,4 @@ pub async fn silicon_explorer_rollback(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        OpKind, PanadigaBackendState, Path, VolatilePatchOp, parse_u32_radix,
-        require_destructive_nonce, resolve_evidence_log_path, silicon_explorer_replay_log,
-        silicon_explorer_validate_address,
-    };
-
-    #[test]
-    fn silicon_explorer_replays_live_logs_and_blocks_dangerous_regions() {
-        let vol = silicon_explorer_replay_log("volatile_patch".to_string()).expect("volatile");
-        assert!(vol.main3060np_osd_caveat.is_some());
-        assert!(!vol.dd_reads.is_empty());
-
-        let diag = silicon_explorer_replay_log("video_osd_diag".to_string()).expect("diag");
-        assert!(diag.bcu_fault.is_some());
-        assert!(diag.standby_gate_tripped);
-
-        for (addr, kind) in [
-            ("0xC000100C", "read"),
-            ("0xDC0F0000", "write"),
-            ("0xD4004000", "read"),
-            ("0x80000000", "write"),
-            ("0x84000000", "write"),
-        ] {
-            let chk = silicon_explorer_validate_address(addr.into(), 4, kind.into()).expect("chk");
-            assert!(!chk.allowed, "must block {kind} at {addr}");
-        }
-    }
-
-    #[test]
-    fn silicon_explorer_nonce_normalizes_canonical_hex_and_blocks_missing_or_mismatched_nonce() {
-        let state = PanadigaBackendState::default();
-        let other_state = PanadigaBackendState::default();
-        state
-            .silicon_undo
-            .with_lock(|guard| guard.push(VolatilePatchOp::write_u16(0x9050_0000, 0x40F0)));
-        assert!(other_state.silicon_undo.with_lock(|guard| guard.is_empty()));
-
-        let canonical_target = format!("0x{:08X}", parse_u32_radix("0x570df34a").unwrap());
-        let patch_digest =
-            panadiga_core::bench::canonical_nonce_digest("ndb_volatile_patch", "COM10:u16:40F0");
-        assert!(
-            crate::commands::hardware_diag::issue_operation_nonce_with_state(
-                &state,
-                &crate::commands::hardware_diag::RequestOperationNonceDto {
-                    op_kind: OpKind::RamProbe,
-                    target: canonical_target.clone(),
-                    input_sha256: "40F0".to_string(),
-                },
-            )
-            .is_err()
-        );
-        let challenge = crate::commands::hardware_diag::issue_operation_nonce_with_state(
-            &state,
-            &crate::commands::hardware_diag::RequestOperationNonceDto {
-                op_kind: OpKind::RamProbe,
-                target: canonical_target.clone(),
-                input_sha256: patch_digest.clone(),
-            },
-        )
-        .expect("issue nonce");
-        assert!(
-            require_destructive_nonce(
-                &state,
-                None,
-                OpKind::RamProbe,
-                &canonical_target,
-                &patch_digest,
-            )
-            .is_err()
-        );
-        assert!(
-            require_destructive_nonce(
-                &state,
-                Some(&challenge.nonce_id),
-                OpKind::RamProbe,
-                &canonical_target,
-                &patch_digest,
-            )
-            .is_ok()
-        );
-        assert!(
-            require_destructive_nonce(
-                &state,
-                Some(&challenge.nonce_id),
-                OpKind::RamProbe,
-                &canonical_target,
-                &patch_digest,
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn resolve_evidence_log_path_allows_only_log_files_under_curated_dirs() {
-        let root = Path::new(".");
-        assert!(resolve_evidence_log_path(root, "docs/debug_logs/sample.log").is_ok());
-        assert!(resolve_evidence_log_path(root, "docs/evidence/sample.log").is_ok());
-        assert!(resolve_evidence_log_path(root, "volatile_patch").is_ok());
-        assert!(resolve_evidence_log_path(root, "docs/INDEX.md").is_err());
-        assert!(resolve_evidence_log_path(root, "docs/evidence/bgo.json").is_err());
-        assert!(resolve_evidence_log_path(root, "docs/../Cargo.toml").is_err());
-    }
-}
+mod tests;

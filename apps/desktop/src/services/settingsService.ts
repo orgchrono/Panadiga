@@ -8,10 +8,11 @@ import { translate } from '@/i18n/useTranslation';
 import type { RuntimeSettings } from '@/models';
 import { logger } from '@/utils/logger';
 import { parseRuntimeSettings, runtimeSettingsSchema } from '@/utils/runtimeSettingsSchema';
-import { invokeCommand, isTauriEnvironment } from './ipc';
+import { invokeCommandValidated, isTauriEnvironment } from './ipc';
+import { unknownSchema } from './ipcSchemas';
 
 export async function fetchRuntimeSettings(): Promise<RuntimeSettings> {
-  const raw = await invokeCommand<unknown>('get_runtime_settings');
+  const raw = await invokeCommandValidated<unknown>('get_runtime_settings', unknownSchema);
   return parseRuntimeSettings(raw);
 }
 
@@ -20,14 +21,14 @@ export async function persistRuntimeSettings(settings: RuntimeSettings): Promise
   if (!parsed.success) {
     throw new Error(translate('settings.runtime.validationFailed'));
   }
-  const saved = await invokeCommand<unknown>('save_runtime_settings', {
+  const saved = await invokeCommandValidated<unknown>('save_runtime_settings', unknownSchema, {
     settings: parsed.data,
   });
   return parseRuntimeSettings(saved);
 }
 
 export async function resetRuntimeSettingsOnBackend(): Promise<RuntimeSettings> {
-  const reset = await invokeCommand<unknown>('reset_runtime_settings');
+  const reset = await invokeCommandValidated<unknown>('reset_runtime_settings', unknownSchema);
   return parseRuntimeSettings(reset) ?? DEFAULT_RUNTIME_SETTINGS;
 }
 
@@ -43,7 +44,7 @@ export function installRustTelemetryBridge(): () => void {
     return () => {};
   }
   return logger.addSink((entry) => {
-    void invokeCommand('log_frontend_event', {
+    void invokeCommandValidated('log_frontend_event', unknownSchema, {
       severity: entry.severity,
       subsystem: entry.subsystem,
       message: entry.message,

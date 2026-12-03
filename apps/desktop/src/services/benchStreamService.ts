@@ -13,7 +13,8 @@ import {
   type OperationNonceChallenge,
 } from '@/models/generated/ssot';
 import { computeCanonicalNonceDigest } from '@/utils/nonceDigest';
-import { invokeCommand, listenEvent } from './ipc';
+import { invokeCommandValidated, listenEvent } from './ipc';
+import { benchSnapshotSchema, operationNonceChallengeSchema } from './ipcSchemas';
 import { logger } from '@/utils/logger';
 
 export interface RequestOperationNonceInput {
@@ -34,7 +35,11 @@ export interface BenchStreamCallbacks {
 export const requestOperationNonce = (
   request: RequestOperationNonceInput,
 ): Promise<OperationNonceChallenge> =>
-  invokeCommand<OperationNonceChallenge>('request_operation_nonce', { request });
+  invokeCommandValidated<OperationNonceChallenge>(
+    'request_operation_nonce',
+    operationNonceChallengeSchema,
+    { request },
+  );
 
 /**
  * Shared DRY helper returning `existingNonceId` if provided or minting a canonical SHA-256 nonce
@@ -82,7 +87,7 @@ export const requestLiveBgoNonce = (
  * Pulls the latest atomic backend snapshot from `get_bench_snapshot`.
  */
 export const getBenchSnapshot = (): Promise<BenchSnapshot> =>
-  invokeCommand<BenchSnapshot>('get_bench_snapshot');
+  invokeCommandValidated<BenchSnapshot>('get_bench_snapshot', benchSnapshotSchema);
 
 /**
  * Subscribes directly to raw throttled envelopes on `"panadiga://bench-event"`.

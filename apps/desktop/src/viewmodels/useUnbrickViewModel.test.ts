@@ -7,9 +7,22 @@ import type { SdUnbrickKitReport, UnbrickWorkspaceReport } from '@/models';
 
 const mockShowToast = vi.fn();
 
+const { mockInvokeCommand, mockEmitLocalEvent } = vi.hoisted(() => ({
+  mockInvokeCommand: vi.fn(),
+  mockEmitLocalEvent: vi.fn(),
+}));
+
 vi.mock('@/services/ipc', () => ({
-  invokeCommand: vi.fn(),
-  emitLocalEvent: vi.fn(),
+  invokeCommand: mockInvokeCommand,
+  invokeCommandValidated: async (
+    cmd: string,
+    schema: { parse: (raw: unknown) => unknown },
+    args?: Record<string, unknown>,
+  ) => {
+    const raw = await mockInvokeCommand(cmd, args);
+    return schema.parse(raw);
+  },
+  emitLocalEvent: mockEmitLocalEvent,
 }));
 
 vi.mock('@/context/ToastContext', () => ({

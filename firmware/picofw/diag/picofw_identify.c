@@ -7,6 +7,7 @@
 
 #include "diag/picofw_identify.h"
 #include "cli/picofw_cli.h"
+#include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "flash/picofw_flash.h"
 #include "hal/picofw_hw.h"
@@ -50,6 +51,15 @@ void picofw_identify_run_hw(const char *arg, picofw_ident_report_t *out_rep) {
                 return;
             }
         }
+    }
+
+    bool arena_own = false;
+    if (!picofw_cli_arena_enter_reuse(PICOFW_ARENA_OWNER_DIAG, "IDENTIFY", &arena_own)) {
+        if (out_rep != NULL) {
+            picofw_ident_report_t zero_rep = {0};
+            *out_rep = zero_rep;
+        }
+        return;
     }
 
     const uint32_t vdd_mv = picofw_hw_read_vdd_mv();
@@ -102,6 +112,7 @@ void picofw_identify_run_hw(const char *arg, picofw_ident_report_t *out_rep) {
         true,
         &local_rep
     );
+    picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_DIAG, arena_own);
 
     (void)picofw_identify_format_line(&local_rep, s_ident_line, sizeof(s_ident_line));
     printf("%s\n", s_ident_line);

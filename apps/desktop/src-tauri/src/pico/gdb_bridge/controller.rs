@@ -25,6 +25,7 @@ pub(super) struct GdbBridgeMutableState {
 #[derive(Clone)]
 pub struct GdbBridgeController {
     running: Arc<AtomicBool>,
+    stop_requested: Arc<AtomicBool>,
     client_connected: Arc<AtomicBool>,
     client_count: Arc<AtomicU32>,
     state: ScopedMutex<GdbBridgeMutableState>,
@@ -42,6 +43,7 @@ impl GdbBridgeController {
     pub fn new() -> Self {
         Self {
             running: Arc::new(AtomicBool::new(false)),
+            stop_requested: Arc::new(AtomicBool::new(false)),
             client_connected: Arc::new(AtomicBool::new(false)),
             client_count: Arc::new(AtomicU32::new(0)),
             state: ScopedMutex::new(GdbBridgeMutableState {
@@ -66,11 +68,27 @@ impl GdbBridgeController {
 
     /// Returns true if the GDB TCP-to-Serial bridge currently owns the serial port.
     pub fn is_active(&self) -> bool {
-        self.running.load(Ordering::Relaxed)
+        self.running.load(Ordering::Acquire)
     }
 
     pub(super) fn running_flag(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.running)
+    }
+
+    pub(super) fn stop_requested_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.stop_requested)
+    }
+
+    pub(super) fn is_stop_requested(&self) -> bool {
+        self.stop_requested.load(Ordering::Acquire)
+    }
+
+    pub(super) fn request_stop(&self) {
+        self.stop_requested.store(true, Ordering::Release);
+    }
+
+    pub(super) fn clear_stop_requested(&self) {
+        self.stop_requested.store(false, Ordering::Release);
     }
 
     pub(super) fn client_connected_flag(&self) -> Arc<AtomicBool> {
@@ -184,5 +202,24 @@ mod tests {
             ctrl.record_telemetry("INBOUND", &format!("$m{:x},4#00", i));
         }
         assert_eq!(ctrl.telemetry_snapshot().len(), 128);
+    }
+
+    #[test]
+    fn test_stop_request_keeps_bridge_active_until_worker_releases_serial() {
+        let ctrl = GdbBridgeController::new();
+        assert!(ctrl.try_acquire_running());
+        assert!(ctrl.is_active());
+        assert!(!ctrl.is_stop_requested());
+
+        ctrl.request_stop();
+        assert!(ctrl.is_stop_requested());
+        assert!(
+            ctrl.is_active(),
+            "A-16: controller must stay active while worker is still draining/closing serial"
+        );
+
+        ctrl.set_running(false);
+        ctrl.clear_stop_requested();
+        assert!(!ctrl.is_active());
     }
 }

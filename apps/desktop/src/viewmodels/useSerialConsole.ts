@@ -43,6 +43,16 @@ const TELEMETRY_RELEVANT_VERBS: readonly string[] = Object.freeze([
   'HIZ',
 ]);
 
+function resolveConsoleNativeNonce(
+  targetPort: string,
+  domain: 'android_otg' | 'android_ble',
+  cmd: string,
+): string | undefined {
+  return interactivePicoCommandRequiresNonce(cmd)
+    ? requestAndroidNativeNonce('nor_write', targetPort, domain, cmd)
+    : undefined;
+}
+
 function currentLogTimestamp(): string {
   return new Date().toISOString().slice(SERIAL_LOG_TIMESTAMP_START, SERIAL_LOG_TIMESTAMP_END);
 }
@@ -140,15 +150,6 @@ export function useSerialConsole({
         return;
       }
       const cmd = guarded.command;
-function resolveConsoleNativeNonce(
-  targetPort: string,
-  domain: 'android_otg' | 'android_ble',
-  cmd: string,
-): string | undefined {
-  return interactivePicoCommandRequiresNonce(cmd)
-    ? requestAndroidNativeNonce('nor_write', targetPort, domain, cmd)
-    : undefined;
-}
 
       const targetPort = overridePort || selectedPort || '';
       setConsoleState({ status: 'sending', command: cmd });
@@ -176,13 +177,14 @@ function resolveConsoleNativeNonce(
         return;
       }
 
-      if (bleService.isConnected()) {
+      if (targetPort.startsWith('BLE_')) {
+        if (!bleService.isConnected()) {
+          addLog('error', 'HOST', translate('errors.ble.channelNotConnected'));
+          setConsoleState({ status: 'idle' });
+          return;
+        }
         try {
-          const nativeNonce = resolveConsoleNativeNonce(
-            targetPort || 'BLE_PICO_W',
-            'android_ble',
-            cmd,
-          );
+          const nativeNonce = resolveConsoleNativeNonce(targetPort, 'android_ble', cmd);
           if (cmd.startsWith('DUMP')) {
             const reply = await bleService.sendAndAwaitReply(
               cmd,
@@ -190,7 +192,7 @@ function resolveConsoleNativeNonce(
               nativeNonce,
             );
             addLog('rx', 'PICO', reply);
-            emitConsoleEffects(cmd, reply, 'BLE_NUS', targetPort || 'BLE_PICO_W');
+            emitConsoleEffects(cmd, reply, 'BLE_NUS', targetPort);
           } else {
             await bleService.send(cmd, nativeNonce);
           }

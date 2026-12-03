@@ -64,6 +64,12 @@ bool picofw_arena_try_acquire(uint8_t owner_id);
 /** Release exclusive lease only if currently held by `owner_id`. */
 void picofw_arena_release(uint8_t owner_id);
 
+/** Acquire `owner_id`, or reuse cleanly if already held by the same `owner_id` (`*out_acquired = false`). */
+bool picofw_arena_acquire_or_reuse(uint8_t owner_id, bool *out_acquired);
+
+/** Release `owner_id` only when `was_acquired` is true. */
+void picofw_arena_release_if_owned(uint8_t owner_id, bool was_acquired);
+
 /** Return current arena owner id (`PICOFW_ARENA_FREE` when available). */
 uint8_t picofw_arena_current_owner(void);
 

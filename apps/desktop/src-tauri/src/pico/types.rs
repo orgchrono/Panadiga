@@ -155,11 +155,19 @@ pub fn extract_port_name(input: &str) -> String {
         .to_string()
 }
 
-/// Enforces production hardware-only policy by rejecting legacy `MOCK*` identifiers.
+/// Enforces production hardware-only policy by rejecting legacy `MOCK*` and mobile-only port identifiers.
 pub fn reject_mock_port(clean_port: &str) -> crate::commands::error::IpcResult<()> {
-    if clean_port.trim().to_ascii_uppercase().starts_with("MOCK") {
+    let up = clean_port.trim().to_ascii_uppercase();
+    if up.starts_with("MOCK") {
         return Err(crate::commands::error::PanadigaIpcError::validation(
             "Simulador MOCK desativado em produção: conecte o Raspberry Pi Pico real via USB CDC / BLE NUS.",
+        ));
+    }
+    if up.starts_with("BLE_") || up.starts_with("ANDROID-USB-OTG") {
+        return Err(crate::commands::error::PanadigaIpcError::validation(
+            format!(
+                "Porta lógica mobile '{clean_port}' não é válida para IPC serial USB CDC de desktop."
+            ),
         ));
     }
     Ok(())
@@ -173,4 +181,25 @@ pub fn is_transient_io_error(err: &std::io::Error) -> bool {
             | std::io::ErrorKind::WouldBlock
             | std::io::ErrorKind::Interrupted
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reject_mock_port;
+
+    #[test]
+    fn reject_mock_port_blocks_mock_and_mobile_logical_ports_on_desktop_ipc() {
+        for blocked in [
+            "MOCK",
+            "mock_pico",
+            "BLE_PICO_W",
+            "ble_pico2w",
+            "ANDROID-USB-OTG",
+            "ANDROID-USB-OTG [001]",
+        ] {
+            assert!(reject_mock_port(blocked).is_err(), "must reject {blocked}");
+        }
+        assert!(reject_mock_port("COM10").is_ok());
+        assert!(reject_mock_port("/dev/ttyACM0").is_ok());
+    }
 }

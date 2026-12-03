@@ -24,13 +24,31 @@ import type {
 import { getGlobalLocale, translate } from '@/i18n/useTranslation';
 import { formatHex32 } from '@/utils/formatters';
 import { parseP7501DumpBytes } from './diagnosticParser';
-import { invokeCommand } from './ipc';
+import { invokeCommandValidated } from './ipc';
+import {
+  codebookReportSchema,
+  cryptanalysisReportSchema,
+  driveWriteReportSchema,
+  extrheadUnpackReportSchema,
+  frmPackReportSchema,
+  frmTocDumpReportSchema,
+  hddAnalysisReportSchema,
+  mainCapacityInspectionSchema,
+  mainCapacityPatchSchema,
+  meihdfsAllocationReportSchema,
+  nvramCleanReportSchema,
+  partitionExtractionManifestSchema,
+  physicalDriveListSchema,
+  stringListSchema,
+} from './ipcSchemas';
 
 export const analyzeFlashDump = (inputPath?: string): Promise<NvramCleanReport> => {
   const trimmed = inputPath?.trim();
   return trimmed
-    ? invokeCommand<NvramCleanReport>('analyze_flash_dump', { inputPath: trimmed })
-    : invokeCommand<NvramCleanReport>('analyze_flash_dump');
+    ? invokeCommandValidated<NvramCleanReport>('analyze_flash_dump', nvramCleanReportSchema, {
+        inputPath: trimmed,
+      })
+    : invokeCommandValidated<NvramCleanReport>('analyze_flash_dump', nvramCleanReportSchema);
 };
 
 export interface CleanNvramSurgicalParams {
@@ -51,8 +69,8 @@ export const cleanNvramSurgical = (
     ...(modelId ? { modelId } : {}),
   };
   return Object.keys(args).length > 0
-    ? invokeCommand<NvramCleanReport>('clean_nvram', args)
-    : invokeCommand<NvramCleanReport>('clean_nvram');
+    ? invokeCommandValidated<NvramCleanReport>('clean_nvram', nvramCleanReportSchema, args)
+    : invokeCommandValidated<NvramCleanReport>('clean_nvram', nvramCleanReportSchema);
 };
 
 export const patchNvramOffset = (params: {
@@ -61,7 +79,7 @@ export const patchNvramOffset = (params: {
   nvramOffset: number;
   patchHex: string;
 }): Promise<NvramCleanReport> =>
-  invokeCommand<NvramCleanReport>('patch_nvram_command', params);
+  invokeCommandValidated<NvramCleanReport>('patch_nvram_command', nvramCleanReportSchema, params);
 
 /** Decodes P7501 DUMP output into a typed live capture event without touching Redux store directly. */
 export async function analyzeLiveNvramDump(
@@ -75,11 +93,15 @@ export async function analyzeLiveNvramDump(
 
   const effectiveBase = baseAddressOverride ?? baseAddress ?? AM34_NVRAM_BASE_ADDR;
   const baseHex = formatHex32(effectiveBase);
-  const report = await invokeCommand<NvramCleanReport>('analyze_live_nvram_bytes', {
-    bytes,
-    baseBusAddress: effectiveBase,
-    sourceLabel: translate('errors.nvram.livePicoSource', { source, port, addr: baseHex }),
-  });
+  const report = await invokeCommandValidated<NvramCleanReport>(
+    'analyze_live_nvram_bytes',
+    nvramCleanReportSchema,
+    {
+      bytes,
+      baseBusAddress: effectiveBase,
+      sourceLabel: translate('errors.nvram.livePicoSource', { source, port, addr: baseHex }),
+    },
+  );
 
   return {
     source,
@@ -98,43 +120,54 @@ export async function inspectHddImage(imagePath?: string): Promise<{
   const trimmed = imagePath?.trim();
   const args = trimmed ? { imagePath: trimmed } : {};
   const [report, allocReport] = await Promise.all([
-    invokeCommand<HddAnalysisReport>('inspect_hdd', args),
-    invokeCommand<MeihdfsAllocationReport>('decode_meihdfs_allocations', args),
+    invokeCommandValidated<HddAnalysisReport>('inspect_hdd', hddAnalysisReportSchema, args),
+    invokeCommandValidated<MeihdfsAllocationReport>(
+      'decode_meihdfs_allocations',
+      meihdfsAllocationReportSchema,
+      args,
+    ),
   ]);
   return { report, allocReport };
 }
 
 export const extractHddPartitions = (imagePath?: string): Promise<PartitionExtractionManifest> =>
-  invokeCommand<PartitionExtractionManifest>(
+  invokeCommandValidated<PartitionExtractionManifest>(
     'extract_partitions',
+    partitionExtractionManifestSchema,
     imagePath?.trim() ? { imagePath: imagePath.trim() } : {},
   );
 
 export const inspectHddCapacity = (inputPath?: string): Promise<MainCapacityInspectionReport> => {
   const clean = inputPath?.trim();
-  return invokeCommand<MainCapacityInspectionReport>(
+  return invokeCommandValidated<MainCapacityInspectionReport>(
     'inspect_hdd_capacity_patch',
+    mainCapacityInspectionSchema,
     clean ? { inputPath: clean } : {},
   );
 };
 
 export const patchHddCapacity = (params: Record<string, unknown>): Promise<MainCapacityPatchReport> =>
-  invokeCommand<MainCapacityPatchReport>('apply_hdd_capacity_patch', params);
+  invokeCommandValidated<MainCapacityPatchReport>(
+    'apply_hdd_capacity_patch',
+    mainCapacityPatchSchema,
+    params,
+  );
 
 export const listPhysicalDrives = (role?: string): Promise<PhysicalDriveInfo[]> =>
-  invokeCommand<PhysicalDriveInfo[]>(
+  invokeCommandValidated<PhysicalDriveInfo[]>(
     'list_physical_drives',
+    physicalDriveListSchema,
     role ? { role } : undefined,
   );
 
 export const listHddDrives = (): Promise<PhysicalDriveInfo[]> =>
-  invokeCommand<PhysicalDriveInfo[]>('list_hdd_drives');
+  invokeCommandValidated<PhysicalDriveInfo[]>('list_hdd_drives', physicalDriveListSchema);
 
 export const listSdCardDrives = (): Promise<PhysicalDriveInfo[]> =>
-  invokeCommand<PhysicalDriveInfo[]>('list_sd_card_drives');
+  invokeCommandValidated<PhysicalDriveInfo[]>('list_sd_card_drives', physicalDriveListSchema);
 
 export const unmountPhysicalDrive = (devicePath: string, nonceId?: string): Promise<string[]> =>
-  invokeCommand<string[]>('unmount_physical_drive', {
+  invokeCommandValidated<string[]>('unmount_physical_drive', stringListSchema, {
     devicePath,
     ...(nonceId ? { nonceId } : {}),
   });
@@ -146,7 +179,7 @@ export const executeDiskWriteCommand = (
   args: Record<string, unknown>,
   nonceId?: string,
 ): Promise<DriveWriteReport> =>
-  invokeCommand<DriveWriteReport>(cmd, {
+  invokeCommandValidated<DriveWriteReport>(cmd, driveWriteReportSchema, {
     ...args,
     ...(nonceId ? { nonceId } : {}),
   });
@@ -155,24 +188,24 @@ export const analyzeFrmBundle = (frmPath: string) => {
   const trimmedPath = frmPath.trim();
   const frmArgs = trimmedPath ? { frmPath: trimmedPath } : undefined;
   return Promise.allSettled([
-    invokeCommand<CryptanalysisReport>('analyze_frm', frmArgs),
-    invokeCommand<FrmTocDumpReport>('dump_frm_toc', frmArgs),
-    invokeCommand<CodebookReport>('get_codebook', frmArgs),
+    invokeCommandValidated<CryptanalysisReport>('analyze_frm', cryptanalysisReportSchema, frmArgs),
+    invokeCommandValidated<FrmTocDumpReport>('dump_frm_toc', frmTocDumpReportSchema, frmArgs),
+    invokeCommandValidated<CodebookReport>('get_codebook', codebookReportSchema, frmArgs),
   ]);
 };
 
 export const listFrmContainers = (): Promise<string[]> =>
-  invokeCommand<string[]>('list_frm_containers_command');
+  invokeCommandValidated<string[]>('list_frm_containers_command', stringListSchema);
 
 export const packFrmContainer = (request: PackFrmRequest): Promise<FrmPackReport> =>
-  invokeCommand<FrmPackReport>('pack_frm_command', { request });
+  invokeCommandValidated<FrmPackReport>('pack_frm_command', frmPackReportSchema, { request });
 
 export const unpackExtrheadPayload = (params: {
   inputPath: string;
   mode: 'auto' | 'main' | 'drv' | 'plain';
   outPath?: string;
 }): Promise<ExtrheadUnpackReport> =>
-  invokeCommand<ExtrheadUnpackReport>('unpack_extrhead_command', {
+  invokeCommandValidated<ExtrheadUnpackReport>('unpack_extrhead_command', extrheadUnpackReportSchema, {
     inputPath: params.inputPath,
     mode: params.mode,
     outPath: params.outPath || undefined,

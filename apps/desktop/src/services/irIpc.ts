@@ -12,10 +12,19 @@ import type {
   RemoteUnitSet,
   VerifiedIrMacro,
 } from '@/models/ir';
-import { invokeCommand } from './ipc';
+import { invokeCommandValidated } from './ipc';
+import {
+  irAssembleCodesetSchema,
+  irCatalogStatsSchema,
+  irCatalogSummaryListSchema,
+  irDynamicProfileSchema,
+  irPreparedSignalSchema,
+  irVerifiedMacroListSchema,
+  stringSchema,
+} from './ipcSchemas';
 
 export async function irCatalogStats(): Promise<IrCatalogStats> {
-  return invokeCommand<IrCatalogStats>('ir_catalog_stats');
+  return invokeCommandValidated<IrCatalogStats>('ir_catalog_stats', irCatalogStatsSchema);
 }
 
 export async function irSearchCatalog(
@@ -23,18 +32,23 @@ export async function irSearchCatalog(
   category: PanasonicCategory,
   limit = 60,
 ): Promise<PanasonicCatalogSummary[]> {
-  return invokeCommand<PanasonicCatalogSummary[]>('ir_search_catalog', {
-    query,
-    category,
-    limit,
-  });
+  return invokeCommandValidated<PanasonicCatalogSummary[]>(
+    'ir_search_catalog',
+    irCatalogSummaryListSchema,
+    {
+      query,
+      category,
+      limit,
+    },
+  );
 }
 
 export async function irAssembleCodeset(
   codesetId: string,
 ): Promise<{ codeset: PanasonicCatalogCodeset; profile: DynamicKeymapProfile }> {
-  return invokeCommand<{ codeset: PanasonicCatalogCodeset; profile: DynamicKeymapProfile }>(
+  return invokeCommandValidated<{ codeset: PanasonicCatalogCodeset; profile: DynamicKeymapProfile }>(
     'ir_assemble_codeset',
+    irAssembleCodesetSchema,
     { codesetId },
   );
 }
@@ -44,7 +58,7 @@ export async function irImportProfile(
   content: string,
   fallbackName?: string,
 ): Promise<DynamicKeymapProfile> {
-  return invokeCommand<DynamicKeymapProfile>('ir_import_profile', {
+  return invokeCommandValidated<DynamicKeymapProfile>('ir_import_profile', irDynamicProfileSchema, {
     format,
     content,
     fallbackName: fallbackName ?? null,
@@ -52,7 +66,7 @@ export async function irImportProfile(
 }
 
 export async function irExportIrplus(profile: DynamicKeymapProfile): Promise<string> {
-  return invokeCommand<string>('ir_export_irplus', { profile });
+  return invokeCommandValidated<string>('ir_export_irplus', stringSchema, { profile });
 }
 
 export async function irPrepareTransmission(params: {
@@ -69,9 +83,16 @@ export async function irPrepareTransmission(params: {
   hasFpgaNode: boolean;
   unitOverride: IrTimingOverride;
 }): Promise<IrPreparedSignal> {
-  return invokeCommand<IrPreparedSignal>('ir_prepare_transmission', { request: params });
+  return invokeCommandValidated<IrPreparedSignal>(
+    'ir_prepare_transmission',
+    irPreparedSignalSchema,
+    { request: params },
+  );
 }
 
 export async function irGetVerifiedMacros(): Promise<VerifiedIrMacro[]> {
-  return invokeCommand<VerifiedIrMacro[]>('ir_get_verified_macros');
+  return invokeCommandValidated<VerifiedIrMacro[]>(
+    'ir_get_verified_macros',
+    irVerifiedMacroListSchema,
+  );
 }

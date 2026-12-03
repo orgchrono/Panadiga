@@ -147,7 +147,8 @@ export const Header: React.FC<HeaderProps> = ({
           {hardwareConnected ? (
             powered ? (
               <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                ONLINE <span className="text-[10px] text-slate-500">({vddVolts.toFixed(2)}V)</span>
+                {t('shell.statusOnline')}{' '}
+                <span className="text-[10px] text-slate-500">({vddVolts.toFixed(2)}V)</span>
               </span>
             ) : (
               <span className="text-amber-400 font-semibold flex items-center gap-1">
@@ -162,7 +163,7 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             )
           ) : (
-            <span className="text-rose-400 font-semibold">OFFLINE</span>
+            <span className="text-rose-400 font-semibold">{t('shell.statusOffline')}</span>
           )}
         </div>
 

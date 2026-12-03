@@ -10,6 +10,7 @@
 
 #include "uart/picofw_diag_watch.h"
 #include "cli/picofw_cli.h"
+#include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "uart/picofw_diag_watch_codec.h"
 #include "uart/picofw_pio_loop.h"
@@ -243,6 +244,13 @@ void picofw_cmd_diag_watch(const char *arg) {
                wake_ms, picofw_fmt_mv_volts(wake_mv, v_buf));
     }
 
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "DIAGWATCH")) {
+        if (spec->nor_unlock) {
+            picofw_flash_set_upper_nor_unlocked(false);
+        }
+        return;
+    }
+
     size_t buf_cap = 0u;
     memset(&s_dw_ctx, 0, sizeof(s_dw_ctx));
     s_dw_ctx.spec = spec;
@@ -283,6 +291,7 @@ void picofw_cmd_diag_watch(const char *arg) {
     }
     flush_pending_rx_bytes(&s_dw_ctx);
     flush_pending_alerts(&s_dw_ctx);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     stdio_flush();
 
     if (m.rx_bytes == 0u) {

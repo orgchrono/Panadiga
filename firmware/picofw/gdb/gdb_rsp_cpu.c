@@ -137,6 +137,15 @@ static void handle_write_regs(gdb_rsp_ctx_t *ctx, const char *hex_str) {
     gdb_rsp_ctx_send_packet(ctx, "OK");
 }
 
+static void gdb_kill_target_and_relock(gdb_rsp_ctx_t *ctx) {
+    gdb_rsp_ctx_set_upper_nor_unlocked(ctx, false);
+    picofw_hw_reset_assert();
+    sleep_ms(PICOFW_RESET_ASSERT_MS);
+    picofw_hw_reset_release();
+    gdb_rsp_ctx_invalidate_cache(ctx);
+    gdb_rsp_ctx_send_packet(ctx, "OK");
+}
+
 static bool apply_optional_pc_arg(gdb_rsp_ctx_t *ctx, const char *arg) {
     if (*arg == '\0') {
         return true;
@@ -221,12 +230,7 @@ void gdb_cpu_dispatch_command(gdb_rsp_ctx_t *ctx, const char *cmd) {
             break;
 
         case 'k':
-            gdb_rsp_ctx_set_upper_nor_unlocked(ctx, false);
-            picofw_hw_reset_assert();
-            sleep_ms(PICOFW_RESET_ASSERT_MS);
-            picofw_hw_reset_release();
-            gdb_rsp_ctx_invalidate_cache(ctx);
-            gdb_rsp_ctx_send_packet(ctx, "OK");
+            gdb_kill_target_and_relock(ctx);
             break;
 
         case 'D':
@@ -246,6 +250,14 @@ void gdb_cpu_dispatch_command(gdb_rsp_ctx_t *ctx, const char *cmd) {
         case 'Z':
         case 'z':
             gdb_rsp_ctx_send_packet(ctx, ((cmd[1] == '0') || (cmd[1] == '1')) ? "OK" : "");
+            break;
+
+        case 'v':
+            if ((strncmp(cmd, "vKill", 5) == 0) && ((cmd[5] == '\0') || (cmd[5] == ';'))) {
+                gdb_kill_target_and_relock(ctx);
+            } else {
+                gdb_rsp_ctx_send_packet(ctx, "");
+            }
             break;
 
         default:

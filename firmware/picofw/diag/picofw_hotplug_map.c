@@ -178,6 +178,9 @@ void picofw_cmd_live_map(const char *arg) {
         printf("LIVE_MAP: ERROR (Usage: LIVE_MAP [QUICK|FULL|VIDEO] [ms])\n");
         return;
     }
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_HOTPLUG_MAP, "LIVE_MAP")) {
+        return;
+    }
 
     picofw_bus_pin_sample_t pins;
     picofw_hw_sample_bus_pins(&pins);
@@ -256,6 +259,7 @@ void picofw_cmd_live_map(const char *arg) {
     } else {
         bus_tag = "UNPOWERED";
     }
+    picofw_arena_release(PICOFW_ARENA_OWNER_HOTPLUG_MAP);
 
     (void)picofw_push_flush_global();
     const picofw_push_stats_t st = picofw_push_global()->stats;

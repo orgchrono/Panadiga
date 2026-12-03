@@ -17,7 +17,15 @@ import type {
   VolatileDiffEntry,
   VolatileDiffReport,
 } from '@/models';
-import { invokeCommand } from './ipc';
+import { invokeCommandValidated } from './ipc';
+import {
+  ndbDdResultSchema,
+  ndbLogReplaySummarySchema,
+  rollbackReportSchema,
+  siliconBarrierCheckSchema,
+  volatileDiffEntryListSchema,
+  volatileDiffReportSchema,
+} from './ipcSchemas';
 
 export type {
   NdbBcuFault,
@@ -53,34 +61,46 @@ export function normalizeSiliconPatchHex(raw: string): string {
 export const replaySiliconEvidenceLog = (
   logKind: SiliconEvidenceKind,
 ): Promise<NdbLogReplaySummary> =>
-  invokeCommand<NdbLogReplaySummary>('silicon_explorer_replay_log', { logKind });
+  invokeCommandValidated<NdbLogReplaySummary>(
+    'silicon_explorer_replay_log',
+    ndbLogReplaySummarySchema,
+    { logKind },
+  );
 
 export const validateSiliconAddress = (
   addrHex: string,
   byteLen: number,
   accessKind: SiliconAccessKind,
 ): Promise<SiliconBarrierCheck> =>
-  invokeCommand<SiliconBarrierCheck>('silicon_explorer_validate_address', {
-    addrHex: normalizeSiliconAddrHex(addrHex),
-    byteLen,
-    accessKind,
-  });
+  invokeCommandValidated<SiliconBarrierCheck>(
+    'silicon_explorer_validate_address',
+    siliconBarrierCheckSchema,
+    {
+      addrHex: normalizeSiliconAddrHex(addrHex),
+      byteLen,
+      accessKind,
+    },
+  );
 
 export const diffSiliconSnapshots = (
   beforeRaw: string,
   afterRaw: string,
 ): Promise<VolatileDiffEntry[]> =>
-  invokeCommand<VolatileDiffEntry[]>('silicon_explorer_diff_snapshots', {
-    beforeRaw,
-    afterRaw,
-  });
+  invokeCommandValidated<VolatileDiffEntry[]>(
+    'silicon_explorer_diff_snapshots',
+    volatileDiffEntryListSchema,
+    {
+      beforeRaw,
+      afterRaw,
+    },
+  );
 
 export const captureSiliconLiveSnapshot = (
   portName: string,
   addrHex: string,
   byteLen: number,
 ): Promise<NdbDdResult> =>
-  invokeCommand<NdbDdResult>('silicon_explorer_live_snapshot', {
+  invokeCommandValidated<NdbDdResult>('silicon_explorer_live_snapshot', ndbDdResultSchema, {
     portName,
     addrHex: normalizeSiliconAddrHex(addrHex),
     byteLen,
@@ -96,22 +116,30 @@ export function applySiliconVolatilePatch(
 ): Promise<VolatileDiffReport> {
   const canonicalAddrHex = normalizeSiliconAddrHex(addrHex);
   const canonicalPatchHex = normalizeSiliconPatchHex(patchHex);
-  return invokeCommand<VolatileDiffReport>('silicon_explorer_apply_volatile_patch', {
-    portName,
-    addrHex: canonicalAddrHex,
-    patchHex: canonicalPatchHex,
-    width,
-    confirmVolatile,
-    ...(nonceId ? { nonceId } : {}),
-  });
+  return invokeCommandValidated<VolatileDiffReport>(
+    'silicon_explorer_apply_volatile_patch',
+    volatileDiffReportSchema,
+    {
+      portName,
+      addrHex: canonicalAddrHex,
+      patchHex: canonicalPatchHex,
+      width,
+      confirmVolatile,
+      ...(nonceId ? { nonceId } : {}),
+    },
+  );
 }
 
 export function rollbackSiliconPatches(
   portName: string,
   nonceId?: string,
 ): Promise<RollbackReport> {
-  return invokeCommand<RollbackReport>('silicon_explorer_rollback', {
-    portName,
-    ...(nonceId ? { nonceId } : {}),
-  });
+  return invokeCommandValidated<RollbackReport>(
+    'silicon_explorer_rollback',
+    rollbackReportSchema,
+    {
+      portName,
+      ...(nonceId ? { nonceId } : {}),
+    },
+  );
 }

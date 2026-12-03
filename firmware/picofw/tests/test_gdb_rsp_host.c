@@ -142,6 +142,15 @@ static void send_cmd_and_get_response(const char *cmd, char *resp_out, size_t ma
     gdb_rsp_test_get_last_response(resp_out, max_len);
 }
 
+static void assert_cmd_resets_upper_nor_and_blocks_bgo(const char *cmd) {
+    char resp[GDB_RSP_MAX_PACKET_LEN];
+    send_cmd_and_get_response(cmd, resp, sizeof(resp));
+    assert(strcmp(resp, "OK") == 0);
+    assert(!gdb_rsp_is_upper_nor_unlocked());
+    send_cmd_and_get_response("M80400000,4:01020304", resp, sizeof(resp));
+    assert(strcmp(resp, "E05") == 0);
+}
+
 /* =========================================================================
  * Test Cases
  * ========================================================================= */
@@ -393,11 +402,7 @@ static void test_upper_nor_unlock_allows_app_keeps_ipl_e05(void) {
     assert(picofw_bus_check_access(&prof_ctx, PICOFW_FLASH_SIZE_16MB, 0x80200000UL, 4u, true, false, true) == PICOFW_BUS_DENY_PROTECTED_RO);
 
     /* Re-locking restores full NvramOnly E05 protection over Upper NOR */
-    send_cmd_and_get_response("qPanadigaNorLock", resp, sizeof(resp));
-    assert(strcmp(resp, "OK") == 0);
-    assert(!gdb_rsp_is_upper_nor_unlocked());
-    send_cmd_and_get_response("M80400000,4:01020304", resp, sizeof(resp));
-    assert(strcmp(resp, "E05") == 0);
+    assert_cmd_resets_upper_nor_and_blocks_bgo("qPanadigaNorLock");
 
     /* Explicit context setter/getter isolation + centralized picofw_flash_geo sync */
     assert(!picofw_flash_is_upper_nor_unlocked());
@@ -575,6 +580,48 @@ static void test_gdb_hardening_relock_ro_xml_bus_err_and_f14(void) {
     printf("  [PASS] test_gdb_hardening_relock_ro_xml_bus_err_and_f14\n");
 }
 
+static void test_atomic_m_x_validation_and_vkill(void) {
+    char resp[GDB_RSP_MAX_PACKET_LEN];
+
+    send_cmd_and_get_response("M807F0000,4:11223344", resp, sizeof(resp));
+    assert(strcmp(resp, "OK") == 0);
+
+    /* A-03: Malformed $M hex must fail with E04 BEFORE touching byte 0..1 */
+    send_cmd_and_get_response("M807F0000,4:AABBZZDD", resp, sizeof(resp));
+    assert(strcmp(resp, "E04") == 0);
+    send_cmd_and_get_response("m807F0000,4", resp, sizeof(resp));
+    assert(strcmp(resp, "11223344") == 0);
+
+    /* A-03: Truncated $X binary frame must fail with E04 with ZERO bytes written */
+    static const uint8_t k_trunc_x[] = "X807F0000,4:\xAA\xBB";
+    gdb_rsp_test_inject_packet_len(k_trunc_x, sizeof(k_trunc_x) - 1U);
+    gdb_rsp_test_get_last_response(resp, sizeof(resp));
+    assert(strcmp(resp, "E04") == 0);
+    send_cmd_and_get_response("m807F0000,4", resp, sizeof(resp));
+    assert(strcmp(resp, "11223344") == 0);
+
+    /* A-03: Escaped + truncated $X binary frame must fail with E04 with ZERO bytes written */
+    static const uint8_t k_esc_trunc_x[] = { 'X','8','0','7','F','0','0','0','0',',','4',':', 0xAA, 0x7D, 0x5D };
+    gdb_rsp_test_inject_packet_len(k_esc_trunc_x, sizeof(k_esc_trunc_x));
+    gdb_rsp_test_get_last_response(resp, sizeof(resp));
+    assert(strcmp(resp, "E04") == 0);
+    send_cmd_and_get_response("m807F0000,4", resp, sizeof(resp));
+    assert(strcmp(resp, "11223344") == 0);
+
+    /* A-15 PicoFW: $vKill;1 must relock Upper NOR and return OK; unknown v* returns empty */
+    send_cmd_and_get_response("qPanadigaNorUnlock:CONFIRM_UPPER_NOR", resp, sizeof(resp));
+    assert(strcmp(resp, "OK") == 0);
+    assert(gdb_rsp_is_upper_nor_unlocked());
+
+    send_cmd_and_get_response("vFooBar", resp, sizeof(resp));
+    assert(strcmp(resp, "") == 0);
+    assert(gdb_rsp_is_upper_nor_unlocked());
+
+    assert_cmd_resets_upper_nor_and_blocks_bgo("vKill;1");
+
+    printf("  [PASS] test_atomic_m_x_validation_and_vkill\n");
+}
+
 int main(void) {
     printf("======================================================================\n");
     printf(">> Running PicoFW P7501 C11 Host Test Suite (PICO_HOST_TEST=1)\n");
@@ -612,6 +659,9 @@ int main(void) {
 
     reset_mock_state();
     test_gdb_hardening_relock_ro_xml_bus_err_and_f14();
+
+    reset_mock_state();
+    test_atomic_m_x_validation_and_vkill();
 
     reset_mock_state();
     test_register_access_no_ub();

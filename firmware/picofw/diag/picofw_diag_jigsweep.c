@@ -242,6 +242,9 @@ void picofw_cmd_jigsweep(const char *arg) {
         printf("[JIGSWEEP] ERROR: Invalid syntax. Use JIGSWEEP [HOLD|DELAY|PREBOOT] [ms_list]\n");
         return;
     }
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "JIGSWEEP")) {
+        return;
+    }
 
     const uint32_t saved_baud = picofw_pio_get_baud();
     const picofw_uart_framing_t saved_framing = picofw_pio_get_framing();
@@ -268,6 +271,7 @@ void picofw_cmd_jigsweep(const char *arg) {
 
     (void)picofw_pio_set_baud(saved_baud);
     (void)picofw_pio_set_framing(saved_framing);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     picofw_led_set_auto_mode(LED_MODE_HEARTBEAT_IDLE);
     printf("JIGSWEEP: OK%s\n", aborted ? " (aborted=YES)" : "");
 }

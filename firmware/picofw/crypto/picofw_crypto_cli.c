@@ -55,7 +55,7 @@ static bool crypto_run_selftest(void) {
     return ok;
 }
 
-void picofw_cmd_crypto(const char *arg) {
+static void cmd_crypto_locked(const char *arg) {
     char op[20];
     const char *rest = picofw_next_token(arg, op, sizeof(op));
     if ((op[0] == '\0') || picofw_ascii_ieq(op, "SELFTEST")) {
@@ -162,6 +162,14 @@ void picofw_cmd_crypto(const char *arg) {
     printf("CRYPTO: ERROR (Unknown subcommand '%s')\n", op);
 }
 
+void picofw_cmd_crypto(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CRYPTO, "CRYPTO")) {
+        return;
+    }
+    cmd_crypto_locked(arg);
+    picofw_arena_release(PICOFW_ARENA_OWNER_CRYPTO);
+}
+
 static bool decomp_run_selftest(void) {
     bool lz_ok = false;
     bool zl_ok = false;
@@ -174,7 +182,7 @@ static bool decomp_run_selftest(void) {
     return lz_ok && zl_ok;
 }
 
-void picofw_cmd_decomp(const char *arg) {
+static void cmd_decomp_locked(const char *arg) {
     char op[20];
     const char *hex_arg = picofw_next_token(arg, op, sizeof(op));
     if ((op[0] == '\0') || picofw_ascii_ieq(op, "SELFTEST")) {
@@ -240,4 +248,12 @@ void picofw_cmd_decomp(const char *arg) {
     (void)picofw_push_emit_prefix_and_str("DECOMP", frame, 1024u, hdr_len, hex_out, 512u);
     (void)picofw_push_flush_global();
     printf("DECOMP: OK\n");
+}
+
+void picofw_cmd_decomp(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CRYPTO, "DECOMP")) {
+        return;
+    }
+    cmd_decomp_locked(arg);
+    picofw_arena_release(PICOFW_ARENA_OWNER_CRYPTO);
 }

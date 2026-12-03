@@ -16,31 +16,50 @@ import type {
   ServiceManualCatalogItem,
   SystemOverview,
 } from '@/models';
-import { emitLocalEvent, invokeCommand, listenEvent } from './ipc';
+import { emitLocalEvent, invokeCommandValidated, listenEvent } from './ipc';
+import {
+  am34BootLogReportSchema,
+  engineeringDocListSchema,
+  hardwareSsotSpecSchema,
+  hexDumpRowListSchema,
+  launcherInstallReportSchema,
+  manualSearchResultListSchema,
+  ragQueryResultSchema,
+  serviceManualCatalogListSchema,
+  stringSchema,
+  systemOverviewSchema,
+} from './ipcSchemas';
 
 export const fetchSystemOverview = (): Promise<SystemOverview> =>
-  invokeCommand<SystemOverview>('get_system_overview');
+  invokeCommandValidated<SystemOverview>('get_system_overview', systemOverviewSchema);
 
 export const fetchHardwareSsotSpec = (): Promise<HardwareSsotSpec> =>
-  invokeCommand<HardwareSsotSpec>('get_hardware_ssot_spec');
+  invokeCommandValidated<HardwareSsotSpec>('get_hardware_ssot_spec', hardwareSsotSpecSchema);
 
 export const listServiceManuals = (): Promise<ServiceManualCatalogItem[]> =>
-  invokeCommand<ServiceManualCatalogItem[]>('list_service_manuals');
+  invokeCommandValidated<ServiceManualCatalogItem[]>(
+    'list_service_manuals',
+    serviceManualCatalogListSchema,
+  );
 
 export const searchServiceManuals = (query: string): Promise<ManualSearchResult[]> =>
-  invokeCommand<ManualSearchResult[]>('search_manuals', { query });
+  invokeCommandValidated<ManualSearchResult[]>('search_manuals', manualSearchResultListSchema, {
+    query,
+  });
 
 export const queryRagEngine = (query: string): Promise<RagQueryResult> =>
-  invokeCommand<RagQueryResult>('query_rag_engine', { query });
+  invokeCommandValidated<RagQueryResult>('query_rag_engine', ragQueryResultSchema, { query });
 
 export const listEngineeringDocs = (): Promise<EngineeringDocEntry[]> =>
-  invokeCommand<EngineeringDocEntry[]>('list_engineering_docs');
+  invokeCommandValidated<EngineeringDocEntry[]>('list_engineering_docs', engineeringDocListSchema);
 
 export const readEngineeringDoc = (relativePath: string): Promise<string> =>
-  invokeCommand<string>('read_engineering_doc', { relativePath });
+  invokeCommandValidated<string>('read_engineering_doc', stringSchema, { relativePath });
 
 export const decodeEngineeringLog = (relativePath: string): Promise<Am34BootLogReport> =>
-  invokeCommand<Am34BootLogReport>('decode_engineering_log', { relativePath });
+  invokeCommandValidated<Am34BootLogReport>('decode_engineering_log', am34BootLogReportSchema, {
+    relativePath,
+  });
 
 export const readHexDump = (
   offset: number,
@@ -48,7 +67,7 @@ export const readHexDump = (
   filePath?: string,
 ): Promise<HexDumpRow[]> => {
   const trimmed = filePath?.trim();
-  return invokeCommand<HexDumpRow[]>('read_hex_dump', {
+  return invokeCommandValidated<HexDumpRow[]>('read_hex_dump', hexDumpRowListSchema, {
     offset,
     count,
     ...(trimmed ? { filePath: trimmed } : {}),
@@ -58,9 +77,11 @@ export const readHexDump = (
 export const installDesktopShortcut = (
   createDesktopShortcut = true,
 ): Promise<LauncherInstallReport> =>
-  invokeCommand<LauncherInstallReport>('install_desktop_shortcut', {
-    createDesktopShortcut,
-  });
+  invokeCommandValidated<LauncherInstallReport>(
+    'install_desktop_shortcut',
+    launcherInstallReportSchema,
+    { createDesktopShortcut },
+  );
 
 export interface WorkbenchPipelineListeners {
   readonly onTelemetry: (status: PicoDeviceStatus) => void;

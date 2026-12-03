@@ -1,5 +1,6 @@
 package com.panasonic.diga.engineering
 
+import android.os.SystemClock
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -39,10 +40,11 @@ internal class AndroidPicoNonceStore {
     }
 
     fun issueOperationNonceJson(opKind: String, target: String, domain: String, payload: String): String {
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         pendingNonces.entries.removeIf { it.value.expiresAtMs < now }
         val cleanOpKind = opKind.trim()
         val cleanDomain = domain.trim()
+        val cleanTarget = target.trim()
         val res = JSONObject()
         if (cleanOpKind !in ALLOWED_NATIVE_OP_KINDS) {
             res.put("ok", false)
@@ -52,6 +54,11 @@ internal class AndroidPicoNonceStore {
         if (cleanDomain !in ALLOWED_NONCE_DOMAINS) {
             res.put("ok", false)
             res.put("output", "Domínio de nonce Android inválido.")
+            return res.toString()
+        }
+        if (cleanTarget.isBlank()) {
+            res.put("ok", false)
+            res.put("output", "Target Android inválido (vazio) ao emitir nonce.")
             return res.toString()
         }
         if (pendingNonces.size >= MAX_PENDING_NONCES) {
@@ -65,7 +72,7 @@ internal class AndroidPicoNonceStore {
         val digestHex = computeCanonicalNonceDigestHex(cleanDomain, payload)
         pendingNonces[nonceId] = NativePendingNonce(
             opKind = cleanOpKind,
-            target = target.trim(),
+            target = cleanTarget,
             domain = cleanDomain,
             expectedDigestHex = digestHex,
             expiresAtMs = now + ANDROID_NONCE_TTL_MS
@@ -97,20 +104,27 @@ internal class AndroidPicoNonceStore {
         }
         val pending = pendingNonces.remove(cleanNonce)
             ?: return "Nonce Android inválido, já consumido ou inexistente."
-        if (System.currentTimeMillis() > pending.expiresAtMs) {
+        if (SystemClock.elapsedRealtime() > pending.expiresAtMs) {
             return "Nonce Android expirado."
         }
         if (pending.opKind !in ALLOWED_NATIVE_OP_KINDS || pending.target.isBlank()) {
             return "Metadados opKind/target inválidos no nonce Android."
         }
+        val expectedPrefix = when (channelTag) {
+            "android_otg" -> "ANDROID-USB-OTG"
+            "android_ble" -> "BLE_"
+            else -> return "Canal Android desconhecido '$channelTag'."
+        }
         val targetUp = pending.target.uppercase()
-        if ((channelTag == "android_otg" && (pending.domain == "android_ble" || targetUp.startsWith("BLE_"))) ||
-            (channelTag == "android_ble" && (pending.domain == "android_otg" || targetUp.startsWith("ANDROID-USB-OTG")))
-        ) {
-            return "Nonce Android emitido para outro canal de transporte."
+        if (pending.domain != channelTag || !targetUp.startsWith(expectedPrefix)) {
+            return "Nonce Android emitido para canal/destino incompatível (domínio=${pending.domain}, canal=$channelTag)."
         }
         val expectedNow = computeCanonicalNonceDigestHex(pending.domain, trimmed)
-        if (pending.expectedDigestHex != expectedNow) {
+        if (!MessageDigest.isEqual(
+                pending.expectedDigestHex.toByteArray(StandardCharsets.UTF_8),
+                expectedNow.toByteArray(StandardCharsets.UTF_8)
+            )
+        ) {
             return "Divergência criptográfica no digest SHA-256 do nonce Android."
         }
         return null

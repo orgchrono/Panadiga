@@ -1,6 +1,8 @@
 import { DEFAULT_IR_PICO_GPIO, SAFE_PICO_IR_GPIOS } from '@/constants';
 import { translate } from '@/i18n/useTranslation';
-import { invokeCommand } from './ipc';
+import { bleService } from './bleService';
+import { invokeCommandValidated } from './ipc';
+import { stringSchema } from './ipcSchemas';
 import {
   connectAndroidBleNus,
   connectAndroidUsbOtg,
@@ -191,7 +193,15 @@ async function dispatchViaPicoTransport(params: {
   );
 
   if (params.transport === 'PICO_USB_OTG') {
-    connectAndroidUsbOtg('');
+    const conn = connectAndroidUsbOtg('');
+    if (!conn.connected) {
+      return {
+        ok: false,
+        backendUsed: `Pico USB-OTG (GP${params.gpioPin})`,
+        prepared: params.prepared,
+        error: conn.message,
+      };
+    }
     const res = sendAndroidUsbOtgCommand(cmd, USB_IRTX_TIMEOUT_MS);
     return {
       ok: res.ok && !res.output.includes('IRTX: ERROR'),
@@ -202,7 +212,17 @@ async function dispatchViaPicoTransport(params: {
   }
 
   if (params.transport === 'PICO_BLE') {
-    connectAndroidBleNus(BLE_IRTX_CONNECT_TIMEOUT_MS);
+    if (!bleService.isConnected()) {
+      const conn = connectAndroidBleNus(BLE_IRTX_CONNECT_TIMEOUT_MS);
+      if (!conn.connected) {
+        return {
+          ok: false,
+          backendUsed: `Pico BLE NUS (GP${params.gpioPin})`,
+          prepared: params.prepared,
+          error: conn.message,
+        };
+      }
+    }
     const res = sendAndroidBleCommand(cmd, BLE_IRTX_CMD_TIMEOUT_MS);
     return {
       ok: res.ok && !res.output.includes('IRTX: ERROR'),
@@ -214,10 +234,14 @@ async function dispatchViaPicoTransport(params: {
 
   try {
     const cleanPort = params.portName?.trim();
-    const out = await invokeCommand<string>('pico_send_serial_command', {
-      command: cmd,
-      ...(cleanPort ? { portName: cleanPort } : {}),
-    });
+    const out = await invokeCommandValidated<string>(
+      'pico_send_serial_command',
+      stringSchema,
+      {
+        command: cmd,
+        ...(cleanPort ? { portName: cleanPort } : {}),
+      },
+    );
     return {
       ok: !out.includes('IRTX: ERROR'),
       backendUsed: `Pico IPC (GP${params.gpioPin})`,

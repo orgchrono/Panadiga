@@ -45,3 +45,29 @@ export function installAndroidIrTestBridge(bridge?: RawAndroidIrBridge): void {
 export function installAndroidNativeTestBridge(bridge?: RawAndroidBridge): void {
   writeWindowProp('__PANADIGA_ANDROID_BRIDGE__', bridge);
 }
+
+export function installDefaultAndroidNativeTestBridge(
+  overrides: Partial<RawAndroidBridge> = {},
+): RawAndroidBridge {
+  const bridge: RawAndroidBridge = {
+    isAvailable: () => true,
+    getCapabilitiesJson: () =>
+      JSON.stringify({
+        platform: 'android',
+        usbHostSupported: true,
+        bleSupported: true,
+        bluetoothEnabled: true,
+      }),
+    requestPermissions: () => true,
+    listUsbOtgDevicesJson: () => '[]',
+    connectUsbOtg: () => JSON.stringify({ connected: false, message: 'No USB OTG' }),
+    disconnectUsbOtg: () => undefined,
+    sendUsbOtgCommand: () => JSON.stringify({ ok: false, output: 'No USB OTG' }),
+    connectBleNus: () => JSON.stringify({ connected: false, message: 'No BLE NUS' }),
+    sendBleCommand: () => JSON.stringify({ ok: false, output: 'No BLE NUS' }),
+    disconnectBleNus: () => undefined,
+    ...overrides,
+  };
+  installAndroidNativeTestBridge(bridge);
+  return bridge;
+}

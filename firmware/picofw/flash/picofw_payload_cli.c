@@ -27,8 +27,19 @@ static bool resolve_payload_arg(
     picofw_payload_id_t *out_pid,
     picofw_payload_info_t *out_info
 ) {
-    if (!picofw_payload_find(name, out_pid) ||
-        !picofw_payload_build_and_verify(*out_pid, g_picofw_cmd_arena.raw, 2048u, out_info)) {
+    if (!picofw_payload_find(name, out_pid)) {
+        picofw_cli_set_result("ERR", "EINVAL");
+        printf("PAYLOAD: ERROR (unknown payload '%s')\n", name);
+        return false;
+    }
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CLI, "PAYLOAD")) {
+        return false;
+    }
+    const bool ok = picofw_payload_build_and_verify(
+        *out_pid, g_picofw_cmd_arena.raw, 2048u, out_info
+    );
+    picofw_arena_release(PICOFW_ARENA_OWNER_CLI);
+    if (!ok) {
         picofw_cli_set_result("ERR", "EINVAL");
         printf("PAYLOAD: ERROR (unknown payload '%s')\n", name);
         return false;
@@ -118,6 +129,9 @@ void picofw_cmd_trap(const char *arg) {
 }
 
 static void handle_payload_list(void) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CLI, "PAYLOAD")) {
+        return;
+    }
     for (size_t i = 0u; i < PICOFW_PAY_COUNT; ++i) {
         picofw_payload_info_t info;
         picofw_payload_desc_t desc;
@@ -134,10 +148,14 @@ static void handle_payload_list(void) {
             printf("[PAYLOAD #%u] %s | %s\n", (unsigned)(i + 1u), msg, info.desc.summary);
         }
     }
+    picofw_arena_release(PICOFW_ARENA_OWNER_CLI);
     (void)picofw_push_flush_global();
 }
 
 static void handle_payload_verify(const char *filter) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_CLI, "PAYLOAD")) {
+        return;
+    }
     const bool check_all = (filter == NULL) || picofw_ascii_ieq(filter, "ALL");
     bool all_ok = true;
     uint32_t checked = 0u;
@@ -165,6 +183,7 @@ static void handle_payload_verify(const char *filter) {
         (void)picofw_push_emit_str("PAYLOAD", msg);
         printf("[PAYLOAD VERIFY] %s\n", msg);
     }
+    picofw_arena_release(PICOFW_ARENA_OWNER_CLI);
     (void)picofw_push_flush_global();
     if (!all_ok || (checked == 0u)) {
         picofw_cli_set_result("ERR", (checked == 0u) ? "EINVAL" : "ECRC");

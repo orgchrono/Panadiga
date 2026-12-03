@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { installMockIpcBridge } from './fixtures/mockIpcBridge';
+import { installMockIpcBridge, setMockSerialPorts } from './fixtures/mockIpcBridge';
 import { enterEngineeringMode } from './fixtures/workbenchHelpers';
 
 test.describe('NVRAM & Spansion S29JL064H Surgical Recovery E2E', () => {
@@ -32,8 +32,12 @@ test.describe('NVRAM & Spansion S29JL064H Surgical Recovery E2E', () => {
       page.getByText(/No Pico probe connected|Nenhuma sonda Pico conectada/i).first(),
     ).toBeVisible();
 
-    // 2. Navigate to PicoBench, trigger real DUMP command, and verify reactive NVRAM Sector Map sync
+    // 2. Attach simulated COM10 USB-CDC probe, navigate to PicoBench, trigger DUMP, and verify reactive NVRAM Sector Map sync
+    await setMockSerialPorts(page, ['COM10 (MOCK_RP2040)']);
     await page.click('button[data-testid="nav-picobench"]');
+    await expect(
+      page.getByLabel(/Select Pico serial port|Selecionar porta serial do Pico/i),
+    ).toHaveValue(/COM10/);
     await page.click('[data-testid="pico-tab-ocd_flash"]');
     await page.click('button[data-testid="pico-cmd-run-DUMP"]');
     await expect(page.getByRole('cell', { name: '0x807F0000' }).first()).toBeVisible();

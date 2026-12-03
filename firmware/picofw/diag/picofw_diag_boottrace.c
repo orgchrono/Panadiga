@@ -182,6 +182,9 @@ void picofw_cmd_boottrace(const char *arg) {
 
     _Static_assert(sizeof(boottrace_ctx_t) <= sizeof(g_picofw_cmd_arena.raw),
                    "boottrace_ctx_t must fit inside shared command arena");
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "BOOTTRACE")) {
+        return;
+    }
     boottrace_ctx_t *const ctx = (boottrace_ctx_t *)(void *)g_picofw_cmd_arena.raw;
     memset(ctx, 0, sizeof(*ctx));
     ctx->prev_ctrl3 = read_ctrl3();
@@ -236,6 +239,7 @@ void picofw_cmd_boottrace(const char *arg) {
         picofw_cli_set_result("ERR", "EABORT");
     }
     picofw_boottrace_emit_reports(&ctx->classifier);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     printf("BOOTTRACE: OK%s\n", m.aborted ? " (aborted=YES)" : "");
 }
 
@@ -368,6 +372,9 @@ void picofw_cmd_bootfollow(const char *arg) {
 
     _Static_assert(sizeof(follow_ctx_t) <= sizeof(g_picofw_cmd_arena.raw),
                    "follow_ctx_t must fit inside shared command arena");
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "BOOTFOLLOW")) {
+        return;
+    }
     follow_ctx_t *const f = (follow_ctx_t *)(void *)g_picofw_cmd_arena.raw;
     memset(f, 0, sizeof(*f));
     picofw_boot_classifier_init(&f->classifier);
@@ -437,6 +444,7 @@ void picofw_cmd_bootfollow(const char *arg) {
 
     picofw_wdt_set_stage(PICOFW_WDT_STAGE_CLEANUP);
     picofw_pio_end_session();
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     picofw_led_set_auto_mode(LED_MODE_HEARTBEAT_IDLE);
     printf("BOOTFOLLOW: OK (aborted=YES)\n");
 }

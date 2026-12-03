@@ -186,6 +186,9 @@ fn desktop_security_invariants_csp_capabilities_gdb_and_nonces() {
         .as_str()
         .expect("CSP must be configured");
     assert!(!csp.contains("unsafe-inline"));
+    assert!(csp.contains("connect-src 'self' ipc: http://ipc.localhost"));
+    assert!(!csp.contains("https://"));
+    assert!(!csp.contains("ws:"));
     for directive in [
         "object-src 'none'",
         "base-uri 'none'",

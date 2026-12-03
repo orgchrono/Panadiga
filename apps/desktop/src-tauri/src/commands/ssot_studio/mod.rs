@@ -3,7 +3,6 @@
 #![forbid(unsafe_code)]
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
@@ -16,6 +15,7 @@ use panadiga_core::ssot::{
     generate_ts_digaos_module_for, load_digaos_config_from_root, validate_digaos_config,
 };
 
+use crate::pico::erase::backup::sha256_hex;
 use crate::state::PanadigaBackendState;
 
 use super::error::{IpcResult, PanadigaIpcError};
@@ -42,6 +42,7 @@ pub struct SsotStudioValidationDto {
     pub errors: Vec<String>,
     pub contract_hash: u32,
     pub contract_hash_hex: String,
+    pub payload_sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -81,7 +82,6 @@ fn write_synced_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-static SSOT_WRITE_LOCK: Mutex<()> = Mutex::new(());
 static SSOT_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 struct StagedTempCleanup(Vec<PathBuf>);
@@ -98,9 +98,6 @@ fn atomic_write_bundle_checked(
     targets: &[(&Path, &[u8])],
     fail_commit_at: Option<usize>,
 ) -> IpcResult<()> {
-    let _write_guard = SSOT_WRITE_LOCK
-        .lock()
-        .map_err(|_| PanadigaIpcError::internal("SSOT atomic write lock poisoned"))?;
     let pid = std::process::id();
     let seq = SSOT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let mut originals: Vec<Option<Vec<u8>>> = Vec::with_capacity(targets.len());
@@ -230,9 +227,13 @@ fn validate_raw_digaos_config_json(
     Ok((cfg, pretty, hash))
 }
 
-/// Loads the canonical declarative `DigaOS` SSOT configuration, hashes, menus, themes, power profiles, and multi-SoC matrix.
-#[tauri::command]
-pub fn ssot_studio_get_bundle() -> IpcResult<SsotStudioBundleDto> {
+pub(crate) fn ssot_studio_get_bundle_with_state(
+    state: &PanadigaBackendState,
+) -> IpcResult<SsotStudioBundleDto> {
+    let _read_guard = state
+        .ssot_studio_lock
+        .read()
+        .map_err(|_| PanadigaIpcError::internal("SSOT Studio lock poisoned"))?;
     let root = studio_workspace_root();
     let cfg_path = root.join(DIGAOS_CFG_REL_PATH);
     let raw_json = std::fs::read_to_string(&cfg_path)
@@ -249,21 +250,31 @@ pub fn ssot_studio_get_bundle() -> IpcResult<SsotStudioBundleDto> {
     })
 }
 
+/// Loads the canonical declarative `DigaOS` SSOT configuration, hashes, menus, themes, power profiles, and multi-SoC matrix.
+#[tauri::command]
+pub fn ssot_studio_get_bundle(
+    state: tauri::State<'_, PanadigaBackendState>,
+) -> IpcResult<SsotStudioBundleDto> {
+    ssot_studio_get_bundle_with_state(state.inner())
+}
+
 /// Validates proposed custom `DigaOS` SSOT JSON fail-closed against hardware/silicon invariants without writing disk.
 #[tauri::command]
 pub fn ssot_studio_validate_config(config_json: String) -> IpcResult<SsotStudioValidationDto> {
     match validate_raw_digaos_config_json(&config_json) {
-        Ok((_, _, hash)) => Ok(SsotStudioValidationDto {
+        Ok((_, pretty, hash)) => Ok(SsotStudioValidationDto {
             valid: true,
             errors: Vec::new(),
             contract_hash: hash,
             contract_hash_hex: format!("0x{hash:08X}"),
+            payload_sha256: sha256_hex(pretty.as_bytes()),
         }),
         Err(errors) => Ok(SsotStudioValidationDto {
             valid: false,
             errors,
             contract_hash: DIGAOS_SSOT_CONTRACT_HASH,
             contract_hash_hex: format!("0x{DIGAOS_SSOT_CONTRACT_HASH:08X}"),
+            payload_sha256: sha256_hex(config_json.as_bytes()),
         }),
     }
 }
@@ -279,7 +290,8 @@ pub fn ssot_studio_save_custom_config(
         .map_err(|errs| PanadigaIpcError::validation(errs.join("; ")))?;
 
     let hash_hex = format!("0x{hash:08X}");
-    let digest = panadiga_core::bench::canonical_nonce_digest("digaos_ssot", &hash_hex);
+    let payload_sha256 = sha256_hex(pretty.as_bytes());
+    let digest = panadiga_core::bench::canonical_nonce_digest("digaos_ssot", &payload_sha256);
     require_destructive_nonce(
         state.inner(),
         nonce_id.as_deref(),
@@ -288,6 +300,10 @@ pub fn ssot_studio_save_custom_config(
         &digest,
     )?;
 
+    let _write_guard = state
+        .ssot_studio_lock
+        .write()
+        .map_err(|_| PanadigaIpcError::internal("SSOT Studio write lock poisoned"))?;
     let root = studio_workspace_root();
     let cfg_path = root.join(DIGAOS_CFG_REL_PATH);
     if !cfg_path.is_file() {
@@ -336,89 +352,4 @@ pub fn ssot_studio_save_custom_config(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{atomic_write_bundle_checked, ssot_studio_get_bundle, ssot_studio_validate_config};
-
-    #[test]
-    fn studio_bundle_loads_and_blocks_lethal_mmio_and_ipl_writes() {
-        let bundle = ssot_studio_get_bundle().expect("bundle");
-        assert_eq!(bundle.config.prompt, "DIGAOS>");
-        assert!(
-            bundle
-                .config
-                .soc_targets
-                .iter()
-                .any(|s| s.soc_core_id == "mn10300_am34")
-        );
-
-        let mut cfg = bundle.config.clone();
-        cfg.power_profiles[0]
-            .allowed_mmio_writes
-            .push(panadiga_core::ssot::DigaOsMmioRangeSpec {
-                start: 0xC000_100C,
-                size: 4,
-                note: "lethal probe".to_string(),
-            });
-        let bad_json = serde_json::to_string(&cfg).expect("serialize");
-        let res = ssot_studio_validate_config(bad_json).expect("validate");
-        assert!(!res.valid);
-        assert!(
-            res.errors.iter().any(|e| e.contains("0xC000100C")),
-            "errors={:?}",
-            res.errors
-        );
-
-        let mut ipl_cfg = bundle.config;
-        ipl_cfg.power_profiles[0].allowed_mmio_writes.push(
-            panadiga_core::ssot::DigaOsMmioRangeSpec {
-                start: 0x8000_0000,
-                size: 4,
-                note: "ipl block".to_string(),
-            },
-        );
-        let res_ipl = ssot_studio_validate_config(serde_json::to_string(&ipl_cfg).expect("json"))
-            .expect("validate ipl");
-        assert!(!res_ipl.valid);
-    }
-
-    #[test]
-    fn atomic_write_bundle_rolls_back_all_targets_on_mid_commit_failure() {
-        struct TempDirGuard(std::path::PathBuf);
-        impl Drop for TempDirGuard {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let dir_path =
-            std::env::temp_dir().join(format!("panadiga_ssot_atomic_test_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir_path);
-        std::fs::create_dir_all(&dir_path).expect("tempdir");
-        let guard = TempDirGuard(dir_path.clone());
-
-        let p0 = guard.0.join("default_digaos_config.json");
-        let p1 = guard.0.join("generated/digaos_ssot.h");
-        let p2 = guard.0.join("generated/digaos.ts");
-        std::fs::create_dir_all(p1.parent().unwrap()).unwrap();
-        std::fs::write(&p0, b"ORIG_JSON").unwrap();
-        std::fs::write(&p1, b"ORIG_H").unwrap();
-        std::fs::write(&p2, b"ORIG_TS").unwrap();
-
-        let targets = [
-            (p0.as_path(), b"NEW_JSON".as_slice()),
-            (p1.as_path(), b"NEW_H".as_slice()),
-            (p2.as_path(), b"NEW_TS".as_slice()),
-        ];
-        let err = atomic_write_bundle_checked(&targets, Some(1))
-            .expect_err("mid-commit error must trigger rollback");
-        assert!(err.to_string().contains("rolled back"), "{err}");
-
-        assert_eq!(std::fs::read(&p0).unwrap(), b"ORIG_JSON");
-        assert_eq!(std::fs::read(&p1).unwrap(), b"ORIG_H");
-        assert_eq!(std::fs::read(&p2).unwrap(), b"ORIG_TS");
-
-        atomic_write_bundle_checked(&targets, None).expect("clean commit succeeds");
-        assert_eq!(std::fs::read(&p0).unwrap(), b"NEW_JSON");
-        assert_eq!(std::fs::read(&p1).unwrap(), b"NEW_H");
-        assert_eq!(std::fs::read(&p2).unwrap(), b"NEW_TS");
-    }
-}
+mod tests;

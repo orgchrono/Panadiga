@@ -4,7 +4,7 @@ import { enterEngineeringMode } from './fixtures/workbenchHelpers';
 
 test.describe('Pico Bench & P7501 UART Hardware Workbench E2E', () => {
   test.beforeEach(async ({ page }) => {
-    await installMockIpcBridge(page);
+    await installMockIpcBridge(page, { serialPorts: ['COM10 (MOCK_RP2040)'] });
     await page.goto('/');
     await enterEngineeringMode(page);
     await page.click('button[data-testid="nav-picobench"]');

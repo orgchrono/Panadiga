@@ -99,6 +99,19 @@ mod tests {
         );
         assert_eq!(eh55.nvram_uncached_va_hex.as_deref(), Some("0x847F0000"));
 
+        let eh55_missing_dump_sz = authorize_profile_capability_command(
+            "DMR-EH55".into(),
+            Capability::NvramSanitizeOfflineCow,
+            Some(RuntimeFingerprint {
+                dump_size_bytes: None,
+                has_eemul_f1_marker: true,
+                ..Default::default()
+            }),
+            None,
+        )
+        .unwrap();
+        assert!(!eh55_missing_dump_sz.allowed);
+
         let eh55_auth = authorize_profile_capability_command(
             "DMR-EH55".into(),
             Capability::NvramSanitizeOfflineCow,

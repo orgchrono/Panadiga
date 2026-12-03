@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Ghidra Script: Panasonic DMR-EH55 Symbol & Peripheral Importer
 # @category Forensics.Panasonic
 # @author Panadiga Engineering Team (Generated from native Rust SSOT)

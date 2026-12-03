@@ -102,6 +102,11 @@ static bool vault_copy_sibling_slots(
     if ((active_bank < 0) || (active_m == NULL)) {
         return true;
     }
+    bool arena_own = false;
+    if (!picofw_arena_acquire_or_reuse(PICOFW_ARENA_OWNER_FLASH, &arena_own)) {
+        return false;
+    }
+    bool copy_ok = true;
     for (uint8_t s = 1u; s <= PICOFW_VAULT_PAYLOAD_SLOTS; ++s) {
         if (s == skip_slot) {
             continue;
@@ -114,10 +119,12 @@ static bool vault_copy_sibling_slots(
         uint32_t dst_off = 0UL;
         if (!picofw_vault_slot_qspi_offset_ab(total_qspi, (uint8_t)active_bank, s, &src_off) ||
             !picofw_vault_slot_qspi_offset_ab(total_qspi, target_bank, s, &dst_off)) {
-            return false;
+            copy_ok = false;
+            break;
         }
         if (!picofw_qspi_erase_range_safe(PICOFW_QSPI_PART_VAULT, dst_off, PICOFW_VAULT_SLOT_BYTES)) {
-            return false;
+            copy_ok = false;
+            break;
         }
         /* Copy in 4 KiB chunks via arena SRAM (flash_range_program cannot read XIP directly). */
         uint8_t *copy_buf = g_picofw_cmd_arena.raw;
@@ -127,14 +134,17 @@ static bool vault_copy_sibling_slots(
                 : (sm->byte_len - off);
             memcpy(copy_buf, picofw_qspi_xip_ptr(src_off + off), chunk);
             if (!picofw_qspi_program_range_safe(PICOFW_QSPI_PART_VAULT, dst_off + off, copy_buf, chunk)) {
-                return false;
+                copy_ok = false;
+                break;
             }
         }
-        if (!vault_verify_slot_xip_crc(total_qspi, target_bank, s, sm)) {
-            return false;
+        if (!copy_ok || !vault_verify_slot_xip_crc(total_qspi, target_bank, s, sm)) {
+            copy_ok = false;
+            break;
         }
     }
-    return true;
+    picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_FLASH, arena_own);
+    return copy_ok;
 }
 
 bool picofw_vault_write_slot_begin_hw(

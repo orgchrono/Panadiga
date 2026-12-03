@@ -11,6 +11,9 @@
 #ifndef PICOFW_CLI_H
 #define PICOFW_CLI_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -45,6 +48,12 @@ void picofw_cli_set_result(const char *status, const char *code);
 
 /** Attach extra `key=value` fields to the pending `@PICO_RES` epilogue line. */
 void picofw_cli_set_result_extra(const char *extra_kv);
+
+/** Acquire `g_picofw_cmd_arena` exclusively for `owner_id`, or report `EBUSY` and return false. */
+bool picofw_cli_arena_enter(uint8_t owner_id, const char *tag);
+
+/** Acquire `owner_id` (or reuse same `owner_id` lease when `*out_acquired = false`), or report `EBUSY`. */
+bool picofw_cli_arena_enter_reuse(uint8_t owner_id, const char *tag, bool *out_acquired);
 
 #ifdef __cplusplus
 }

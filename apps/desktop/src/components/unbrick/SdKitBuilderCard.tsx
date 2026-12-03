@@ -135,7 +135,7 @@ export const SdKitBuilderCard: React.FC<SdKitBuilderCardProps> = ({
             <CardDescription className="mt-1">{t('unbrick.sdKit.desc')}</CardDescription>
           </div>
           <Badge variant={resolveSdOverallBadgeVariant(verifyResult?.overall_status)}>
-            {verifyResult?.overall_status ?? 'READY'}
+            {verifyResult?.overall_status ?? t('dashboard.binaries.statusReady')}
           </Badge>
         </div>
       </CardHeader>

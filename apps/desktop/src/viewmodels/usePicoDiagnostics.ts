@@ -48,7 +48,12 @@ async function dispatchDirectMobileDiagnostic(
       sendAndroidUsbOtgCommand(safeCommand, timeoutMs, nativeNonce),
     );
   }
-  if (selectedPort.startsWith('BLE_') && bleService.isConnected()) {
+  if (selectedPort.startsWith('BLE_')) {
+    if (!bleService.isConnected()) {
+      return executeDirect('BLE NUS', async () => {
+        throw new Error(translate('errors.ble.channelNotConnected'));
+      });
+    }
     const nativeNonce = requiresNonce
       ? requestAndroidNativeNonce('nor_write', selectedPort, 'android_ble', safeCommand)
       : undefined;

@@ -190,7 +190,7 @@ static void handle_gps_window_analysis(
     printf("GPS: OK (edges=%u shown=%u)\n", (unsigned)total, (unsigned)shown);
 }
 
-void picofw_cmd_gps(const char *arg) {
+static void cmd_gps_locked(const char *arg) {
     picofw_gps_env_t *const env = picofw_gps_global_env();
     char *const copy = (char *)&g_picofw_cmd_arena.raw[12288u];
     char *toks[4] = { NULL, NULL, NULL, NULL };
@@ -253,6 +253,14 @@ void picofw_cmd_gps(const char *arg) {
     printf("GPS: ERROR (Usage: GPS <CAL|ENV|AUTOCAL <m+s>|PATTERNS|ENTROPY|CALLS|RESOLVE>)\n");
 }
 
+void picofw_cmd_gps(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "GPS")) {
+        return;
+    }
+    cmd_gps_locked(arg);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
+}
+
 void picofw_cmd_route(const char *arg) {
     char copy[32];
     char *toks[2] = { NULL, NULL };
@@ -263,8 +271,12 @@ void picofw_cmd_route(const char *arg) {
         printf("ROUTE: ERROR (Usage: ROUTE [BOOT|VIDEO|BGO|HDD|NVRAM|UNBRICK])\n");
         return;
     }
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "ROUTE")) {
+        return;
+    }
     char *const msg = (char *)&g_picofw_cmd_arena.raw[12544u];
     (void)picofw_gps_build_route(picofw_gps_global_env(), dom, msg, 256u);
     picofw_gps_emit_tag("ROUTE", msg);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     printf("ROUTE: OK\n");
 }

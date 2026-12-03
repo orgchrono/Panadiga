@@ -149,14 +149,19 @@ void picofw_surg_handle_bit_live(uint32_t target_va, picofw_bit_op_t bop, uint32
         return;
     }
     record_mem_entry(PICOFW_SURG_MEM_PATCH, "BIT_LIVE", waddr, 0u, b4, a4, 4u);
+    bool arena_own = false;
+    if (!picofw_cli_arena_enter_reuse(PICOFW_ARENA_OWNER_DIAG, "SURG", &arena_own)) {
+        return;
+    }
     char *const msg = (char *)&g_picofw_cmd_arena.raw[12544u];
     (void)snprintf(msg, 192u, "@PICO_SURG op=BIT live=1 in=0x%08" PRIX32 " out=0x%08" PRIX32 " xor=0x%08" PRIX32,
                    v0, res, v0 ^ res);
     picofw_gps_emit_tag("SURG", msg);
+    picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_DIAG, arena_own);
     printf("SURG: OK\n");
 }
 
-void picofw_surg_handle_patch_timeout_hook(char *toks[], size_t n) {
+static void surg_patch_timeout_hook_locked(char *toks[], size_t n) {
     picofw_surg_plan_t *const plan = (picofw_surg_plan_t *)(void *)&g_picofw_cmd_arena.raw[4096u];
     uint8_t *const orig = g_picofw_cmd_arena.raw;
     uint32_t site_va = 0u, val = 0u;
@@ -210,6 +215,15 @@ void picofw_surg_handle_patch_timeout_hook(char *toks[], size_t n) {
     printf("SURG: OK\n");
 }
 
+void picofw_surg_handle_patch_timeout_hook(char *toks[], size_t n) {
+    bool arena_own = false;
+    if (!picofw_cli_arena_enter_reuse(PICOFW_ARENA_OWNER_DIAG, "SURG", &arena_own)) {
+        return;
+    }
+    surg_patch_timeout_hook_locked(toks, n);
+    picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_DIAG, arena_own);
+}
+
 void picofw_surg_handle_hdd_unlock(char *toks[], size_t n) {
     uint32_t site_va = 0u, total_lba = 0u;
     const bool apply = (n >= 5u) && picofw_ascii_ieq(toks[3], "APPLY") && picofw_ascii_ieq(toks[4], "CONFIRM");
@@ -217,12 +231,18 @@ void picofw_surg_handle_hdd_unlock(char *toks[], size_t n) {
         !require_live_ram(site_va, PICOFW_SSOT_HDD_CLAMP_WIN_LEN)) {
         return;
     }
+    bool arena_own = false;
+    if (!picofw_cli_arena_enter_reuse(PICOFW_ARENA_OWNER_DIAG, "SURG", &arena_own)) {
+        return;
+    }
     uint8_t *const win = g_picofw_cmd_arena.raw;
     picofw_hdd_full_plan_t *const fp = (picofw_hdd_full_plan_t *)(void *)&g_picofw_cmd_arena.raw[4096u];
     picofw_hdd_unlock_plan_t *const up = (picofw_hdd_unlock_plan_t *)(void *)&g_picofw_cmd_arena.raw[4608u];
-    if (!picofw_hw_read_block_checked(site_va, win, PICOFW_SSOT_HDD_CLAMP_WIN_LEN, true) ||
-        !picofw_hdd_compute_full_plan((uint64_t)total_lba, 0x400000UL, fp) ||
-        !picofw_hdd_plan_rtsd_unlock(site_va, win, fp->target_rtsd_blocks_2kb, up)) {
+    bool ok = picofw_hw_read_block_checked(site_va, win, PICOFW_SSOT_HDD_CLAMP_WIN_LEN, true) &&
+        picofw_hdd_compute_full_plan((uint64_t)total_lba, 0x400000UL, fp) &&
+        picofw_hdd_plan_rtsd_unlock(site_va, win, fp->target_rtsd_blocks_2kb, up);
+    if (!ok) {
+        picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_DIAG, arena_own);
         picofw_cli_set_result("ERR", "ENOENT");
         printf("SURG: ERROR (src/hdd_cmd.c clamp block not found @ 0x%08" PRIX32 ")\n", site_va);
         return;
@@ -232,6 +252,7 @@ void picofw_surg_handle_hdd_unlock(char *toks[], size_t n) {
         for (size_t i = 0u; i < 4u; ++i) {
             const uint32_t off = up->ops[i].va - site_va;
             if (!ram_write_verified(up->ops[i].va, up->ops[i].data, up->ops[i].len)) {
+                picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_DIAG, arena_own);
                 picofw_cli_set_result("ERR", "EVERIFY");
                 return;
             }
@@ -243,10 +264,11 @@ void picofw_surg_handle_hdd_unlock(char *toks[], size_t n) {
     (void)snprintf(msg, 224u, "@PICO_SURG op=HDD_UNLOCK site=0x%08" PRIX32 " applied=%u target_2kb=0x%08" PRIX32 " prev_op=0x%02X",
                    site_va, apply ? 1u : 0u, up->target_blocks_2kb, (unsigned)up->prev_branch_op);
     picofw_gps_emit_tag("SURG", msg);
+    picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_DIAG, arena_own);
     printf("SURG: OK\n");
 }
 
-void picofw_surg_handle_time_and_cpu(char *toks[], size_t n) {
+static void surg_time_and_cpu_locked(char *toks[], size_t n) {
     picofw_surg_journal_t *const j = picofw_surg_global_journal();
     char *const msg = (char *)&g_picofw_cmd_arena.raw[12544u];
     if ((n == 0u) || picofw_ascii_ieq(toks[0], "LOG")) {
@@ -301,4 +323,15 @@ void picofw_surg_handle_time_and_cpu(char *toks[], size_t n) {
     (void)picofw_surg_journal_format_summary(j, msg, 192u);
     picofw_gps_emit_tag("SURG", msg);
     printf("SURG: OK\n");
+}
+
+static void surg_time_and_cpu_locked(char *toks[], size_t n);
+
+void picofw_surg_handle_time_and_cpu(char *toks[], size_t n) {
+    bool arena_own = false;
+    if (!picofw_cli_arena_enter_reuse(PICOFW_ARENA_OWNER_DIAG, "SURG", &arena_own)) {
+        return;
+    }
+    surg_time_and_cpu_locked(toks, n);
+    picofw_arena_release_if_owned(PICOFW_ARENA_OWNER_DIAG, arena_own);
 }

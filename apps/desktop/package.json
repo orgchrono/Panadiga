@@ -19,7 +19,7 @@
     "check": "run-p -l lint uxlint jscpd test",
     "check:all": "run-p -l lint uxlint jscpd test test:e2e",
     "preview": "vite preview",
-    "tauri": "npx --yes @tauri-apps/cli@2.12.6"
+    "tauri": "tauri"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
@@ -46,6 +46,7 @@
     "@orgchrono/oxlint-plugin": "file:../../packages/oxlint-plugin-panadiga",
     "@playwright/test": "^1.65.0",
     "@tailwindcss/postcss": "^4.3.5",
+    "@tauri-apps/cli": "2.12.6",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.9.0",
     "@types/react": "^19.3.0",

@@ -1,4 +1,5 @@
 import java.io.File
+import java.nio.file.Files
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -20,25 +21,59 @@ abstract class BuildTask : DefaultTask() {
     var target: String? = null
     @Input
     var release: Boolean? = null
+    @Input
+    var forceRustBuild: Boolean = false
 
     @TaskAction
     fun assemble() {
-        val executable = """npm""";
+        val projDirPath = projectDir ?: throw GradleException("projectDir cannot be null")
+        val projDir = File(projDirPath)
+        val cliOptionsFile = File(projDir.parentFile, ".tauri/cli-options-server.json")
+        if (cliOptionsFile.isFile) {
+            runWithWindowsFallbacks("npm") { execName ->
+                runTauriCli(execName)
+            }
+            return
+        }
+
+        val targetName = target ?: throw GradleException("target cannot be null")
+        val abi = when (targetName) {
+            "aarch64" -> "arm64-v8a"
+            "armv7" -> "armeabi-v7a"
+            "i686" -> "x86"
+            "x86_64" -> "x86_64"
+            else -> throw GradleException("Unsupported Rust Android target '$targetName' for standalone build")
+        }
+        val jniLibsDir = File(projDir, "src/main/jniLibs")
+        val soPath = File(File(jniLibsDir, abi), "libpanadiga_lib.so").toPath()
+        val hasPrebuiltSo = Files.exists(soPath) && Files.size(soPath) > 0L
+        if (!forceRustBuild && hasPrebuiltSo) {
+            logger.lifecycle(
+                "Standalone Gradle build: reusing existing JNI library {} (no .tauri/cli-options-server.json; pass -Ppanadiga.forceRustBuild=true to rebuild via cargo-ndk).",
+                soPath,
+            )
+            return
+        }
+
+        runWithWindowsFallbacks("cargo") { execName ->
+            runCargoNdk(execName, projDir, abi, jniLibsDir)
+        }
+    }
+
+    private fun runWithWindowsFallbacks(executable: String, runner: (String) -> Unit) {
         try {
-            runTauriCli(executable)
+            runner(executable)
         } catch (e: Exception) {
             if (Os.isFamily(Os.FAMILY_WINDOWS)) {
-                // Try different Windows-specific extensions
                 val fallbacks = listOf(
                     "$executable.exe",
                     "$executable.cmd",
                     "$executable.bat",
                 )
-
                 var lastException: Exception = e
                 for (fallback in fallbacks) {
                     try {
-                        runTauriCli(fallback)
+                        runner(fallback)
                         return
                     } catch (fallbackException: Exception) {
                         lastException = fallbackException
@@ -46,16 +81,38 @@ abstract class BuildTask : DefaultTask() {
                 }
                 throw lastException
             } else {
-                throw e;
+                throw e
             }
         }
+    }
+
+    fun runCargoNdk(executable: String, projDir: File, abi: String, jniLibsDir: File) {
+        val rootRel = rootDirRel ?: throw GradleException("rootDirRel cannot be null")
+        val releaseMode = release ?: throw GradleException("release cannot be null")
+        val args = mutableListOf(
+            "ndk",
+            "-t",
+            abi,
+            "-o",
+            jniLibsDir.absolutePath,
+            "build",
+        )
+        if (releaseMode) {
+            args.add("--release")
+        }
+
+        execOperations.exec {
+            workingDir(File(projDir, rootRel))
+            executable(executable)
+            args(args)
+        }.assertNormalExitValue()
     }
 
     fun runTauriCli(executable: String) {
         val rootDirRel = rootDirRel ?: throw GradleException("rootDirRel cannot be null")
         val target = target ?: throw GradleException("target cannot be null")
         val release = release ?: throw GradleException("release cannot be null")
-        val args = listOf("run", "--", "tauri", "android", "android-studio-script");
+        val args = listOf("run", "--", "tauri", "android", "android-studio-script")
 
         execOperations.exec {
             workingDir(File(projectDir, rootDirRel))

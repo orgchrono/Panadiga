@@ -68,7 +68,7 @@ static void emit_xray_summary(const picofw_xray_trace_t *tr) {
     picofw_gps_emit_tag("XRAY", msg);
 }
 
-void picofw_cmd_xray(const char *arg) {
+static void cmd_xray_locked(const char *arg) {
     picofw_xray_trace_t *const tr = picofw_xray_global_trace();
     char copy[48];
     char *toks[2] = { NULL, NULL };
@@ -151,4 +151,12 @@ void picofw_cmd_xray(const char *arg) {
 
     emit_xray_summary(tr);
     printf("XRAY: OK (bytes=%" PRIu32 ")\n", m.rx_bytes);
+}
+
+void picofw_cmd_xray(const char *arg) {
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "XRAY")) {
+        return;
+    }
+    cmd_xray_locked(arg);
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
 }

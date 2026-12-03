@@ -1,11 +1,22 @@
-import { beforeEach, describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { bleService } from '@/services/bleService';
 import { updatePicoSessionSerialLogs } from '@/store/picoSessionBridge';
+import {
+  installAndroidNativeTestBridge,
+  installDefaultAndroidNativeTestBridge,
+} from '@/test/mocks/testHostBridges';
 import { useSerialConsole } from './useSerialConsole';
 
 describe('useSerialConsole ViewModel', () => {
   beforeEach(() => {
     updatePicoSessionSerialLogs([]);
+  });
+
+  afterEach(() => {
+    bleService.disconnect();
+    installAndroidNativeTestBridge(undefined);
+    vi.restoreAllMocks();
   });
 
   it('initializes with clean logs and empty command input', () => {
@@ -106,5 +117,34 @@ describe('useSerialConsole ViewModel', () => {
     });
 
     expect(result.current.logs).toEqual([]);
+  });
+
+  it('fails closed when BLE_ port is selected while BLE is disconnected and never hijacks COM10 when BLE is active', async () => {
+    expect(bleService.isConnected()).toBe(false);
+    const { result: bleOffline } = renderHook(() =>
+      useSerialConsole({ selectedPort: 'BLE_PICO_W' }),
+    );
+    await act(async () => {
+      await bleOffline.current.sendCommandLine('STATUS');
+    });
+    expect(bleOffline.current.logs.some((e) => e.level === 'error' && /BLE/i.test(e.message))).toBe(
+      true,
+    );
+
+    const sendBleCommand = vi.fn(() => JSON.stringify({ ok: true, output: 'STATUS: OK' }));
+    installDefaultAndroidNativeTestBridge({
+      connectBleNus: () =>
+        JSON.stringify({ connected: true, deviceName: 'Panadiga-PicoW', message: 'Connected' }),
+      sendBleCommand,
+    });
+    await bleService.connect();
+    expect(bleService.isConnected()).toBe(true);
+
+    updatePicoSessionSerialLogs([]);
+    const { result: comPort } = renderHook(() => useSerialConsole({ selectedPort: 'COM10' }));
+    await act(async () => {
+      await comPort.current.sendCommandLine('STATUS');
+    });
+    expect(sendBleCommand).not.toHaveBeenCalled();
   });
 });

@@ -30,13 +30,35 @@ function getTestBridgeScript(): string {
   return compiledBridgeScript;
 }
 
+export interface MockIpcBridgeOptions {
+  readonly serialPorts?: readonly string[];
+}
+
+export async function setMockSerialPorts(
+  page: Page,
+  ports: readonly string[],
+): Promise<void> {
+  await page.evaluate(nextPorts => {
+    Reflect.set(window, '__PANADIGA_E2E_SERIAL_PORTS__', [...nextPorts]);
+  }, [...ports]);
+}
+
 /**
  * Injects the test-only IPC bridge into the Playwright browser context
  * before any page scripts run, keeping production bundles free of mocks.
  */
-export async function installMockIpcBridge(page: Page): Promise<void> {
+export async function installMockIpcBridge(
+  page: Page,
+  options?: MockIpcBridgeOptions,
+): Promise<void> {
   page.on('pageerror', err => {
     throw err;
   });
+  if (options?.serialPorts) {
+    const initialPorts = [...options.serialPorts];
+    await page.addInitScript(ports => {
+      Reflect.set(window, '__PANADIGA_E2E_SERIAL_PORTS__', ports);
+    }, initialPorts);
+  }
   await page.addInitScript({ content: getTestBridgeScript() });
 }

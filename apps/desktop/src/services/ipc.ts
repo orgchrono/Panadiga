@@ -1,50 +1,17 @@
 /**
  * IPC Communication & Reactive Event Stream Transport for Panasonic DIGA Suite
  * Single Responsibility: Wraps @tauri-apps/api/core and @tauri-apps/api/event
- * with an injected test IPC bridge restricted strictly to dev/test harnesses.
+ * with Zod runtime boundary validation and an injected test IPC bridge restricted to dev/test harnesses.
  */
 
 import { isTauri } from '@tauri-apps/api/core';
-import type { BenchEventEnvelope } from '@/models/generated/ssot';
-import type {
-  BgoRepairProgressEvent,
-  DvdBurnProgressEvent,
-  HddFlashProgressEvent,
-  LiveNvramCaptureEvent,
-  NorDumpProgressEvent,
-  NvramCleanProgressEvent,
-  PicoDeviceStatus,
-  PicoDiagnosticResult,
-  PicoProbeDavisIdeResponse,
-  ReactiveSerialEvent,
-  Sc0BridgeDataEvent,
-  SdFlashProgressEvent,
-} from '@/models';
+import type { z } from 'zod';
 import { translate } from '@/i18n/useTranslation';
 import { logger } from '@/utils/logger';
 import { resolveTestIpcBridge, type PanadigaTestIpcBridge } from './hostBridge';
+import { parseEventPayload, type PanadigaEventMap } from './ipcSchemas/eventSchemas';
 
-export type { PanadigaTestIpcBridge };
-
-export interface PanadigaEventMap {
-  readonly 'unbrick://completed': boolean;
-  readonly 'nvram://cleaned': boolean;
-  readonly 'nvram://clean-progress': NvramCleanProgressEvent;
-  readonly 'hdd://inspected': boolean;
-  readonly 'hdd://flash-progress': HddFlashProgressEvent;
-  readonly 'sd://flash-progress': SdFlashProgressEvent;
-  readonly 'dvd://burn-progress': DvdBurnProgressEvent;
-  readonly 'nor://dump-progress': NorDumpProgressEvent;
-  readonly 'bgo://repair-progress': BgoRepairProgressEvent;
-  readonly 'davis://probe-result': PicoProbeDavisIdeResponse;
-  readonly 'pico://telemetry': PicoDeviceStatus;
-  readonly 'panadiga://bench-event': BenchEventEnvelope;
-  readonly 'pico://nvram-live-capture': LiveNvramCaptureEvent;
-  readonly 'pico://diagnostic-result': PicoDiagnosticResult;
-  readonly 'pico://bridge-data': Sc0BridgeDataEvent;
-  readonly 'pico://serial-log': ReactiveSerialEvent;
-  readonly 'pico://ports-changed': string[];
-}
+export type { PanadigaEventMap, PanadigaTestIpcBridge };
 
 export const isTauriEnvironment = (): boolean => isTauri();
 
@@ -73,8 +40,7 @@ export function normalizeArgsForTauri(
 }
 
 /**
- * Universal invoke wrapper with full TypeScript safety.
- * Strictly prioritizes real native Tauri IPC pipeline.
+ * Raw unvalidated IPC transport wrapper retained internally for explicit validated callers.
  */
 export async function invokeCommand<T>(
   cmd: string,
@@ -93,6 +59,26 @@ export async function invokeCommand<T>(
   }
 
   throw new Error(translate('errors.ipc.requiresTauri', { cmd }));
+}
+
+/**
+ * Schema-validated IPC boundary wrapper failing closed on contract drift or corrupted payloads.
+ */
+export async function invokeCommandValidated<T>(
+  cmd: string,
+  schema: z.ZodType<T>,
+  args?: Record<string, unknown>,
+): Promise<T> {
+  const raw = await invokeCommand<unknown>(cmd, args);
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const pathLabel = issue?.path?.length ? `${issue.path.join('.')}: ` : '';
+    const detail = `${pathLabel}${issue?.message ?? 'SCHEMA_MISMATCH'}`;
+    logger.error('IPC', `IPC response validation failed for '${cmd}'`, detail);
+    throw new Error(translate('errors.ipc.invalidPayload', { cmd, detail }));
+  }
+  return parsed.data;
 }
 
 type EventListenerRegistry = {
@@ -163,18 +149,27 @@ async function subscribeExternalEvent<K extends keyof PanadigaEventMap>(
   eventName: K,
   handler: (payload: PanadigaEventMap[K]) => void,
 ): Promise<() => void> {
+  const dispatchValidated = (rawPayload: unknown): void => {
+    const checked = parseEventPayload(eventName, rawPayload);
+    if (!checked.success) {
+      logger.warn('IPC', `Dropped malformed event payload on ${String(eventName)}`, checked.detail);
+      return;
+    }
+    handler(checked.data);
+  };
+
   if (!isTauri()) {
     const testBridge = resolveTestIpcBridge();
     if (testBridge) {
-      return await testBridge.listen<PanadigaEventMap[K]>(eventName, handler);
+      return await testBridge.listen<unknown>(eventName, dispatchValidated);
     }
     return () => {};
   }
 
   try {
     const { listen } = await import('@tauri-apps/api/event');
-    return await listen<PanadigaEventMap[K]>(eventName, event => {
-      handler(event.payload);
+    return await listen<unknown>(eventName, event => {
+      dispatchValidated(event.payload);
     });
   } catch (err) {
     logger.warn('IPC', `Failed registering Tauri event listener for ${eventName}`, err);

@@ -10,6 +10,7 @@
 #include "uart/picofw_uart_capture.h"
 #include "uart/picofw_uart_pio_engine.h"
 #include "cli/picofw_cli.h"
+#include "common/picofw_cmd_arena.h"
 #include "hal/picofw_led.h"
 #include "hal/picofw_watchdog.h"
 #include "picofw_types.h"
@@ -29,6 +30,10 @@ void picofw_cmd_fmu_batch(const char *arg) {
 
     printf("\n=== FMUBATCH (0x%02" PRIX32 "..0x%02" PRIX32 ", offset=%" PRIu32 " ms after wait 1 second) ===\n",
            start_b, start_b + count_b - 1U, offset_ms);
+
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "FMUBATCH")) {
+        return;
+    }
 
     size_t rx_cap = 0U;
     uint8_t *rx_buf = picofw_uart_rx_buffer(&rx_cap);
@@ -94,6 +99,7 @@ void picofw_cmd_fmu_batch(const char *arg) {
 
     picofw_wdt_set_stage(PICOFW_WDT_STAGE_CLEANUP);
     picofw_pio_end_session();
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     picofw_led_set_auto_mode(LED_MODE_HEARTBEAT_IDLE);
     if (aborted) {
         picofw_cli_set_result("ERR", "EABORT");

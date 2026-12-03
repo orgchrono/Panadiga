@@ -278,6 +278,27 @@ static const char *parse_and_validate_write_header(
     return p;
 }
 
+static void gdb_mem_finish_write(
+    gdb_rsp_ctx_t *ctx,
+    uint32_t addr,
+    uint32_t length,
+    uint32_t written,
+    bool write_ok,
+    bool bus_err,
+    bool require_full_len
+) {
+    if (gdb_rsp_is_default_ctx(ctx) &&
+        (write_ok || (written > 0U)) &&
+        picofw_bus_touches_cs0_aperture(addr, (size_t)length)) {
+        picofw_wireless_consume_nor_op(picofw_wireless_global_state());
+    }
+    if (require_full_len && (written != length)) {
+        gdb_rsp_ctx_send_packet(ctx, bus_err ? "E01" : "E04");
+        return;
+    }
+    gdb_rsp_ctx_send_packet(ctx, write_ok ? "OK" : (bus_err ? "E01" : "E05"));
+}
+
 void gdb_mem_handle_write_cmd(gdb_rsp_ctx_t *ctx, const char *arg) {
     uint32_t addr = 0U;
     uint32_t length = 0U;
@@ -286,9 +307,18 @@ void gdb_mem_handle_write_cmd(gdb_rsp_ctx_t *ctx, const char *arg) {
         return;
     }
 
-    if (strlen(p) < (length * 2U)) {
+    if (strlen(p) != ((size_t)length * 2U)) {
         gdb_rsp_ctx_send_packet(ctx, "E04");
         return;
+    }
+
+    /* A-02: Validate all hex payload pairs atomically before touching Flash/RAM */
+    for (uint32_t i = 0U; i < length; i++) {
+        if ((gdb_hex_char_to_nibble(p[i * 2U]) < 0) ||
+            (gdb_hex_char_to_nibble(p[(i * 2U) + 1U]) < 0)) {
+            gdb_rsp_ctx_send_packet(ctx, "E04");
+            return;
+        }
     }
 
     bool write_ok = true;
@@ -297,30 +327,15 @@ void gdb_mem_handle_write_cmd(gdb_rsp_ctx_t *ctx, const char *arg) {
     for (uint32_t i = 0U; i < length; i++) {
         const int h = gdb_hex_char_to_nibble(*p++);
         const int l = gdb_hex_char_to_nibble(*p++);
-        if ((h >= 0) && (l >= 0)) {
-            const uint8_t byte = (uint8_t)((h << 4) | l);
-            if (!memory_write_byte(ctx, addr + i, byte, &bus_err)) {
-                write_ok = false;
-                break;
-            }
-            written++;
-        } else {
-            if (gdb_rsp_is_default_ctx(ctx) &&
-                (written > 0U) &&
-                picofw_bus_touches_cs0_aperture(addr, (size_t)length)) {
-                picofw_wireless_consume_nor_op(picofw_wireless_global_state());
-            }
-            gdb_rsp_ctx_send_packet(ctx, "E04");
-            return;
+        const uint8_t byte = (uint8_t)((h << 4) | l);
+        if (!memory_write_byte(ctx, addr + i, byte, &bus_err)) {
+            write_ok = false;
+            break;
         }
+        written++;
     }
 
-    if (gdb_rsp_is_default_ctx(ctx) &&
-        (write_ok || (written > 0U)) &&
-        picofw_bus_touches_cs0_aperture(addr, (size_t)length)) {
-        picofw_wireless_consume_nor_op(picofw_wireless_global_state());
-    }
-    gdb_rsp_ctx_send_packet(ctx, write_ok ? "OK" : (bus_err ? "E01" : "E05"));
+    gdb_mem_finish_write(ctx, addr, length, written, write_ok, bus_err, false);
 }
 
 void gdb_mem_handle_write_bin_cmd(gdb_rsp_ctx_t *ctx, const char *arg, size_t arg_len) {
@@ -336,6 +351,24 @@ void gdb_mem_handle_write_bin_cmd(gdb_rsp_ctx_t *ctx, const char *arg, size_t ar
         return;
     }
 
+    size_t scan_pos = hdr_len;
+    uint32_t decoded_len = 0U;
+    while ((decoded_len < length) && (scan_pos < arg_len)) {
+        const uint8_t b = (uint8_t)arg[scan_pos++];
+        if (b == 0x7DU) {
+            if (scan_pos >= arg_len) {
+                gdb_rsp_ctx_send_packet(ctx, "E04");
+                return;
+            }
+            scan_pos++;
+        }
+        decoded_len++;
+    }
+    if (decoded_len != length) {
+        gdb_rsp_ctx_send_packet(ctx, "E04");
+        return;
+    }
+
     size_t rx_pos = hdr_len;
     uint32_t written = 0U;
     bool write_ok = true;
@@ -344,13 +377,7 @@ void gdb_mem_handle_write_bin_cmd(gdb_rsp_ctx_t *ctx, const char *arg, size_t ar
         uint8_t byte = (uint8_t)arg[rx_pos++];
         if (byte == 0x7DU) {
             if (rx_pos >= arg_len) {
-                if (gdb_rsp_is_default_ctx(ctx) &&
-                    (written > 0U) &&
-                    picofw_bus_touches_cs0_aperture(addr, (size_t)length)) {
-                    picofw_wireless_consume_nor_op(picofw_wireless_global_state());
-                }
-                gdb_rsp_ctx_send_packet(ctx, "E04");
-                return;
+                break;
             }
             byte = (uint8_t)((uint8_t)arg[rx_pos++] ^ 0x20U);
         }
@@ -360,14 +387,5 @@ void gdb_mem_handle_write_bin_cmd(gdb_rsp_ctx_t *ctx, const char *arg, size_t ar
         }
         written++;
     }
-    if (gdb_rsp_is_default_ctx(ctx) &&
-        (write_ok || (written > 0U)) &&
-        picofw_bus_touches_cs0_aperture(addr, (size_t)length)) {
-        picofw_wireless_consume_nor_op(picofw_wireless_global_state());
-    }
-    if (written != length) {
-        gdb_rsp_ctx_send_packet(ctx, bus_err ? "E01" : "E04");
-        return;
-    }
-    gdb_rsp_ctx_send_packet(ctx, write_ok ? "OK" : (bus_err ? "E01" : "E05"));
+    gdb_mem_finish_write(ctx, addr, length, written, write_ok, bus_err, true);
 }

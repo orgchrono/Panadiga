@@ -111,4 +111,29 @@ describe('bleService framing and GATT MTU chunking', () => {
     ).rejects.toThrow('sync write failure');
     expect(offThrowSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects partial non-empty incomplete BLE replies on timeout instead of resolving truncated chunks', async () => {
+    vi.useFakeTimers();
+    try {
+      const listeners: Array<(chunk: string) => void> = [];
+      const unsubscribe = vi.fn();
+      const pending = createBleReplyWaiter(
+        (cb) => {
+          listeners.push(cb);
+          return unsubscribe;
+        },
+        () => Promise.resolve(),
+        'STATUS',
+        1200,
+      );
+      listeners.forEach((cb) => cb('@PICO_EVT boot stage=partial\nno terminator yet'));
+      await Promise.all([
+        expect(pending).rejects.toThrow(/1200|timeout/i),
+        vi.advanceTimersByTimeAsync(1250),
+      ]);
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

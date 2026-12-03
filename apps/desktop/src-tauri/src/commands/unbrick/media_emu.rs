@@ -6,8 +6,8 @@ use panadiga_core::re::matshita_emu::{
     parse_hex_payload,
 };
 use panadiga_core::re::{
-    SdMediaVerificationReport, SdUnbrickKitReport, build_nor_dumper_artifact,
-    prepare_sd_unbrick_kit, verify_sd_unbrick_media,
+    SdLoaderProfile, SdMediaVerificationReport, SdUnbrickKitReport,
+    build_nor_dumper_artifact_for_profile, prepare_sd_unbrick_kit, verify_sd_unbrick_media,
 };
 use serde_json::Value;
 
@@ -109,7 +109,7 @@ pub fn inspect_sd_disk_command(
         .map_err(|e| PanadigaIpcError::classify(format!("Falha ao auditar SD '{clean}': {e}")))
 }
 
-/// Assembles a read-only MN103S UART NOR flash dumper stub (optionally wrapped in 128 KiB `DIGADIAG.FRM`).
+/// Assembles a read-only MN103S UART NOR flash dumper stub (optionally wrapped in `DIGADIAG.FRM`, `ver061` default).
 #[tauri::command]
 pub fn build_nor_dumper_stub_command(
     start_addr: Option<String>,
@@ -118,6 +118,7 @@ pub fn build_nor_dumper_stub_command(
     load_addr: Option<String>,
     out_path: Option<String>,
     wrap_as_digadiag: Option<bool>,
+    loader_profile: Option<String>,
 ) -> IpcResult<Value> {
     let params = parse_nor_dumper_params(
         start_addr.as_deref(),
@@ -126,13 +127,20 @@ pub fn build_nor_dumper_stub_command(
         load_addr.as_deref(),
         wrap_as_digadiag,
     )?;
+    let profile: SdLoaderProfile = opt_trimmed(&loader_profile)
+        .unwrap_or("ver061")
+        .parse()
+        .map_err(|e: anyhow::Error| {
+            PanadigaIpcError::validation(format!("Loader profile inválido: {e}"))
+        })?;
 
-    let (stub_len, payload) = build_nor_dumper_artifact(
+    let (stub_len, payload) = build_nor_dumper_artifact_for_profile(
         params.start_u32,
         params.len_u32,
         params.block_size,
         params.load_u32,
         params.wrapped,
+        profile,
     )
     .map_err(|e| {
         PanadigaIpcError::classify(format!("Parâmetros/empacotamento NOR inválidos: {e}"))

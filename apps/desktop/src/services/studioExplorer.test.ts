@@ -100,12 +100,21 @@ describe('DigaOS SSOT Studio & Silicon Explorer helpers', () => {
     const val = await validateSsotCustomConfig(raw);
     expect(val.valid).toBe(true);
     expect(val.contractHashHex).not.toBe('0x8B2A9983');
+    expect(val.payloadSha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const badNonce = await mintCanonicalOperationNonce(
+      'profile_promote',
+      'digaos_ssot',
+      'digaos_ssot',
+      val.payloadSha256.replace(/./g, '0'),
+    );
+    await expect(saveSsotCustomConfig(raw, badNonce)).rejects.toThrow(/digest|nonce/i);
 
     const ssotNonce = await mintCanonicalOperationNonce(
       'profile_promote',
       'digaos_ssot',
       'digaos_ssot',
-      val.contractHashHex,
+      val.payloadSha256,
     );
     const saved = await saveSsotCustomConfig(raw, ssotNonce);
     expect(saved.saved).toBe(true);

@@ -35,7 +35,6 @@ static uint32_t piologic_fmt_min_us(uint32_t val) {
 }
 
 void picofw_cmd_piologic(const char *arg) {
-    picofw_logic_edge_t *const s_edges = g_picofw_cmd_arena.piologic_edges;
     picofw_window_boot_spec_t boot;
     uint32_t sample_khz = 1000u;
     bool ctrl_only = false;
@@ -55,6 +54,11 @@ void picofw_cmd_piologic(const char *arg) {
         printf("PIOLOGIC: ERROR (No free PIO0 state machine)\n");
         return;
     }
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "PIOLOGIC")) {
+        pio_sm_unclaim(pio0, (uint)sm_signed);
+        return;
+    }
+    picofw_logic_edge_t *const s_edges = g_picofw_cmd_arena.piologic_edges;
     const uint sm = (uint)sm_signed;
     const uint offset = pio_add_program(pio0, &picofw_logic_sampler_program);
     picofw_logic_sampler_program_init(
@@ -205,5 +209,6 @@ void picofw_cmd_piologic(const char *arg) {
         printf("  +%07" PRIu32 " us (+%5" PRIu32 "us): RXD=%u NSW5V=%u TXD=%u XRESET=%u\n",
                s_edges[i].t_us, dt, (s >> 0) & 1u, (s >> 1) & 1u, (s >> 2) & 1u, (s >> 3) & 1u);
     }
+    picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
     printf("PIOLOGIC: OK\n");
 }

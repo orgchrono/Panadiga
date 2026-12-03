@@ -114,6 +114,10 @@ void picofw_cmd_eeprom(const char *arg) {
         printf("EEPROM: ERROR EPWR (Target rail unpowered; refusing 3.3V GP6/GP7 pull-ups)\n");
         return;
     }
+    if ((spec.op == PICOFW_EEPROM_OP_READ) &&
+        !picofw_cli_arena_enter(PICOFW_ARENA_OWNER_DIAG, "EEPROM")) {
+        return;
+    }
     init_i2c_safe_bus();
     bool ok = false;
     if (spec.op == PICOFW_EEPROM_OP_READ) {
@@ -169,6 +173,9 @@ void picofw_cmd_eeprom(const char *arg) {
         }
     }
     deinit_i2c_safe_bus();
+    if (spec.op == PICOFW_EEPROM_OP_READ) {
+        picofw_arena_release(PICOFW_ARENA_OWNER_DIAG);
+    }
     if (ok) {
         printf("EEPROM: OK\n");
     }

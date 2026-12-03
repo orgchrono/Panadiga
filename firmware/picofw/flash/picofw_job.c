@@ -50,6 +50,10 @@ static bool job_erase_nvram_sectors_hw(const picofw_flash_geometry_t *geo) {
         return false;
     }
 
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_FLASH, "JOB")) {
+        return false;
+    }
+
     printf("@PROG step=1/2 msg=NVRAM_ERASE_SA%lu_COUNT_%" PRIu32 "\n",
            (unsigned long)geo->base_sector, geo->sector_count);
     fflush(stdout);
@@ -78,6 +82,7 @@ static bool job_erase_nvram_sectors_hw(const picofw_flash_geometry_t *geo) {
         &rx_bytes
     );
     picofw_pio_end_session();
+    picofw_arena_release(PICOFW_ARENA_OWNER_FLASH);
 
     if (!ok_seen || to_seen) {
         picofw_cli_set_result("ERR", "EJEDEC");
@@ -111,6 +116,10 @@ bool picofw_job_run_vault_backup_hw(uint8_t slot_index) {
         printf("[JOB] WARNING: Truncating 16MB EEMUL snapshot from %" PRIu32 " to %" PRIu32 " B vault slot.\n",
                geo.nvram_size, (uint32_t)PICOFW_VAULT_SLOT_BYTES);
         snap_bytes = PICOFW_VAULT_SLOT_BYTES;
+    }
+
+    if (!picofw_cli_arena_enter(PICOFW_ARENA_OWNER_FLASH, "JOB")) {
+        return false;
     }
 
     uint8_t *const buf = g_picofw_cmd_arena.uart_rx;
@@ -151,6 +160,7 @@ bool picofw_job_run_vault_backup_hw(uint8_t slot_index) {
             break;
         }
     }
+    picofw_arena_release(PICOFW_ARENA_OWNER_FLASH);
 
     if (all_ok && vault_begun) {
         all_ok = picofw_vault_write_slot_commit_hw(

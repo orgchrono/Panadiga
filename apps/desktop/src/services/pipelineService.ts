@@ -30,60 +30,116 @@ import type {
   SafeTargetDiskInfo,
   TvCalibrationBundleReport,
 } from '@/models';
-import { invokeCommand, listenEvent } from './ipc';
+import { invokeCommandValidated, listenEvent } from './ipc';
+import {
+  applyMainTbcBypassesSchema,
+  applyRegionCalibrationSchema,
+  eh55BgoAuditReportSchema,
+  eh55HddFlashReportSchema,
+  hardenSdUnbrickKitSchema,
+  picoEh55BgoRepairResponseSchema,
+  picoEh55NorDumpResponseSchema,
+  picoPanamon1CleanNvramSchema,
+  picoProbeDavisIdeResponseSchema,
+  safeTargetDiskListSchema,
+  tvCalibrationBundleSchema,
+} from './ipcSchemas';
 
 export const inspectRegionCalibration = (
   request: InspectRegionCalibrationRequest,
 ): Promise<TvCalibrationBundleReport> =>
-  invokeCommand<TvCalibrationBundleReport>('inspect_region_calibration_command', { request });
+  invokeCommandValidated<TvCalibrationBundleReport>(
+    'inspect_region_calibration_command',
+    tvCalibrationBundleSchema,
+    { request },
+  );
 
 export const applyRegionCalibration = (
   request: ApplyRegionCalibrationRequest,
 ): Promise<ApplyRegionCalibrationResponse> =>
-  invokeCommand<ApplyRegionCalibrationResponse>('apply_region_calibration_command', { request });
+  invokeCommandValidated<ApplyRegionCalibrationResponse>(
+    'apply_region_calibration_command',
+    applyRegionCalibrationSchema,
+    { request },
+  );
 
 export const hardenSdUnbrickKit = (
   request: HardenSdUnbrickKitRequest,
 ): Promise<HardenSdUnbrickKitResponse> =>
-  invokeCommand<HardenSdUnbrickKitResponse>('harden_sd_unbrick_kit_command', { request });
+  invokeCommandValidated<HardenSdUnbrickKitResponse>(
+    'harden_sd_unbrick_kit_command',
+    hardenSdUnbrickKitSchema,
+    { request },
+  );
 
 export const applyMainTbcBypasses = (
   request: ApplyMainTbcBypassesRequest,
 ): Promise<ApplyMainTbcBypassesResponse> =>
-  invokeCommand<ApplyMainTbcBypassesResponse>('apply_main_tbc_bypasses_command', { request });
+  invokeCommandValidated<ApplyMainTbcBypassesResponse>(
+    'apply_main_tbc_bypasses_command',
+    applyMainTbcBypassesSchema,
+    { request },
+  );
 
 export const inspectSafeTargetDisks = (): Promise<SafeTargetDiskInfo[]> =>
-  invokeCommand<SafeTargetDiskInfo[]>('inspect_safe_target_disks_command');
+  invokeCommandValidated<SafeTargetDiskInfo[]>(
+    'inspect_safe_target_disks_command',
+    safeTargetDiskListSchema,
+  );
 
 export const flashEh55HddSafe = (
   request: FlashEh55HddSafeRequest,
 ): Promise<Eh55HddFlashReport> =>
-  invokeCommand<Eh55HddFlashReport>('flash_eh55_hdd_safe_command', { request });
+  invokeCommandValidated<Eh55HddFlashReport>(
+    'flash_eh55_hdd_safe_command',
+    eh55HddFlashReportSchema,
+    { request },
+  );
 
 export const picoEh55NorDump = (
   request: PicoEh55NorDumpRequest,
 ): Promise<PicoEh55NorDumpResponse> =>
-  invokeCommand<PicoEh55NorDumpResponse>('pico_eh55_nor_dump_command', { request });
+  invokeCommandValidated<PicoEh55NorDumpResponse>(
+    'pico_eh55_nor_dump_command',
+    picoEh55NorDumpResponseSchema,
+    { request },
+  );
 
 export const picoEh55BgoAudit = (
   request: PicoEh55BgoAuditRequest,
 ): Promise<Eh55BgoAuditReport> =>
-  invokeCommand<Eh55BgoAuditReport>('pico_eh55_bgo_audit_command', { request });
+  invokeCommandValidated<Eh55BgoAuditReport>(
+    'pico_eh55_bgo_audit_command',
+    eh55BgoAuditReportSchema,
+    { request },
+  );
 
 export const picoEh55BgoRepair = (
   request: PicoEh55BgoRepairRequest,
 ): Promise<PicoEh55BgoRepairResponse> =>
-  invokeCommand<PicoEh55BgoRepairResponse>('pico_eh55_bgo_repair_command', { request });
+  invokeCommandValidated<PicoEh55BgoRepairResponse>(
+    'pico_eh55_bgo_repair_command',
+    picoEh55BgoRepairResponseSchema,
+    { request },
+  );
 
 export const picoProbeDavisIde = (
   request: PicoProbeDavisIdeRequest,
 ): Promise<PicoProbeDavisIdeResponse> =>
-  invokeCommand<PicoProbeDavisIdeResponse>('pico_probe_davis_ide_command', { request });
+  invokeCommandValidated<PicoProbeDavisIdeResponse>(
+    'pico_probe_davis_ide_command',
+    picoProbeDavisIdeResponseSchema,
+    { request },
+  );
 
 export const picoPanamon1CleanNvram = (
   request: PicoPanamon1CleanNvramRequest,
 ): Promise<PicoPanamon1CleanNvramResponse> =>
-  invokeCommand<PicoPanamon1CleanNvramResponse>('pico_panamon1_clean_nvram_command', { request });
+  invokeCommandValidated<PicoPanamon1CleanNvramResponse>(
+    'pico_panamon1_clean_nvram_command',
+    picoPanamon1CleanNvramSchema,
+    { request },
+  );
 
 export const subscribeHddFlashProgress = (
   handler: (payload: HddFlashProgressEvent) => void,

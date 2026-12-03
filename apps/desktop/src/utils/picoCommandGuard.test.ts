@@ -163,4 +163,26 @@ describe('picoCommandGuard span overlap, tunnel decoding & transport wrappers', 
     expect(interactivePicoCommandRequiresNonce('BLACKBOX STATUS')).toBe(false);
     expect(interactivePicoCommandRequiresNonce('JIGPIN HIZ')).toBe(false);
   });
+
+  it('matches Rust/Kotlin parity for CS0 alias mirrors, straddles, and PROG/MEMSET/BURN/P verbs', () => {
+    for (const blocked of [
+      'FAST_WRITE 80800000 04 CONFIRM_UPPER_NOR',
+      'FAST_WRITE 84800000 04 CONFIRM_UPPER_NOR',
+      'FAST_WRITE 807FFFF0 20 CONFIRM_UPPER_NOR',
+      'UARTSEND $M8003FFF0,20:AABB',
+      'UARTSEND $M807FFFF0,20:AABB',
+      'UARTSEND PROG 80000000',
+      'UARTSEND MEMSET 80000000 10',
+      'UARTSEND BURN 84000000',
+      'UARTSEND P 80000000',
+    ]) {
+      expect(validateInteractivePicoCommandClient(blocked)).toMatchObject({
+        ok: false,
+        reason: 'ipl_ro',
+      });
+      expect(interactivePicoCommandRequiresNonce(blocked)).toBe(true);
+    }
+    expect(validateInteractivePicoCommandClient('UARTSEND $M807FFFFF,1:FF').ok).toBe(true);
+    expect(validateInteractivePicoCommandClient('UARTSEND P 847F0000').ok).toBe(true);
+  });
 });

@@ -67,16 +67,32 @@ fn normalize_path_for_guard(path: &Path) -> String {
 }
 
 fn canonicalize_with_tail(target: &Path) -> IpcResult<String> {
+    let mut ancestors: Vec<&Path> = Vec::new();
     let mut probe = Some(target);
     while let Some(anc) = probe {
-        if anc.exists() {
+        ancestors.push(anc);
+        probe = anc.parent();
+    }
+    for &anc in ancestors.iter().rev() {
+        if let Ok(meta) = std::fs::symlink_metadata(anc)
+            && meta.file_type().is_symlink()
+        {
+            return Err(PanadigaIpcError::validation(format!(
+                "Symlink proibido em destino IPC: '{}'.",
+                anc.display()
+            )));
+        }
+    }
+    for anc in ancestors {
+        if let Ok(meta) = std::fs::symlink_metadata(anc)
+            && !meta.file_type().is_symlink()
+        {
             let canon = anc.canonicalize().map_err(|e| {
                 PanadigaIpcError::io(format!("Falha ao canonicalizar '{}': {}", anc.display(), e))
             })?;
             let tail = target.strip_prefix(anc).unwrap_or(Path::new(""));
             return Ok(normalize_path_for_guard(&canon.join(tail)));
         }
-        probe = anc.parent();
     }
     Ok(normalize_path_for_guard(target))
 }
@@ -380,5 +396,26 @@ mod tests {
         assert_eq!(snake.out_path, "out/DIAG_SN.FRM");
         assert_eq!(snake.input_path.as_deref(), Some("in/diag_sn.bin"));
         assert_eq!(snake.target_flag, Some(2));
+    }
+
+    #[test]
+    fn canonicalize_with_tail_rejects_symlinks_fail_closed() {
+        let dir = std::env::temp_dir().join(format!("panadiga_a17_sym_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dangling_target = std::env::temp_dir().join("panadiga_a17_nonexistent_outside.bin");
+        let link_path = dir.join("dangling.bin");
+
+        #[cfg(unix)]
+        let sym_res = std::os::unix::fs::symlink(&dangling_target, &link_path);
+        #[cfg(windows)]
+        let sym_res = std::os::windows::fs::symlink_file(&dangling_target, &link_path);
+
+        if sym_res.is_ok() {
+            let err = super::resolve_write_path(&link_path.to_string_lossy())
+                .expect_err("dangling symlink target must be blocked by A-17 guard");
+            assert!(err.to_string().contains("Symlink"), "err={err}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

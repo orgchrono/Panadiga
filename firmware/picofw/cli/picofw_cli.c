@@ -17,6 +17,7 @@
 #include "cli/picofw_cli_help.h"
 #include "cli/picofw_cli_sys.h"
 #include "generated/picofw_ssot.h"
+#include "common/picofw_cmd_arena.h"
 #include "common/picofw_hex.h"
 #include "common/picofw_push_stream.h"
 #include "crypto/picofw_crypto_cli.h"
@@ -83,6 +84,22 @@ void picofw_cli_set_result_extra(const char *extra_kv) {
         return;
     }
     (void)snprintf(s_cli_res_extra, sizeof(s_cli_res_extra), "%s", extra_kv);
+}
+
+static bool cli_report_arena_busy(const char *tag) {
+    picofw_cli_set_result("ERR", "EBUSY");
+    printf("%s: ERROR (command arena busy, owner=%u)\n",
+           (tag != NULL) ? tag : "CMD",
+           (unsigned)picofw_arena_current_owner());
+    return false;
+}
+
+bool picofw_cli_arena_enter(uint8_t owner_id, const char *tag) {
+    return picofw_arena_try_acquire(owner_id) || cli_report_arena_busy(tag);
+}
+
+bool picofw_cli_arena_enter_reuse(uint8_t owner_id, const char *tag, bool *out_acquired) {
+    return picofw_arena_acquire_or_reuse(owner_id, out_acquired) || cli_report_arena_busy(tag);
 }
 
 static bool cli_is_ws(char c) {
