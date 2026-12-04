@@ -66,7 +66,22 @@ fn normalize_path_for_guard(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
+fn trusted_ipc_root_paths() -> [PathBuf; 3] {
+    [
+        resolve_workspace_root(),
+        resolve_writable_data_root(),
+        std::env::temp_dir(),
+    ]
+}
+
+fn is_trusted_root_prefix_symlink(anc: &Path, target: &Path, trusted_roots: &[PathBuf]) -> bool {
+    !anc.as_os_str().is_empty()
+        && anc != target
+        && trusted_roots.iter().any(|root| root.starts_with(anc))
+}
+
 fn canonicalize_with_tail(target: &Path) -> IpcResult<String> {
+    let trusted_roots = trusted_ipc_root_paths();
     let mut ancestors: Vec<&Path> = Vec::new();
     let mut probe = Some(target);
     while let Some(anc) = probe {
@@ -76,6 +91,7 @@ fn canonicalize_with_tail(target: &Path) -> IpcResult<String> {
     for &anc in ancestors.iter().rev() {
         if let Ok(meta) = std::fs::symlink_metadata(anc)
             && meta.file_type().is_symlink()
+            && !is_trusted_root_prefix_symlink(anc, target, &trusted_roots)
         {
             return Err(PanadigaIpcError::validation(format!(
                 "Symlink proibido em destino IPC: '{}'.",
@@ -84,9 +100,7 @@ fn canonicalize_with_tail(target: &Path) -> IpcResult<String> {
         }
     }
     for anc in ancestors {
-        if let Ok(meta) = std::fs::symlink_metadata(anc)
-            && !meta.file_type().is_symlink()
-        {
+        if std::fs::symlink_metadata(anc).is_ok() {
             let canon = anc.canonicalize().map_err(|e| {
                 PanadigaIpcError::io(format!("Falha ao canonicalizar '{}': {}", anc.display(), e))
             })?;
@@ -157,9 +171,9 @@ fn push_root_variants(out: &mut Vec<String>, root: &Path) {
 
 pub(crate) fn allowed_ipc_roots() -> Vec<String> {
     let mut roots = Vec::new();
-    push_root_variants(&mut roots, &resolve_workspace_root());
-    push_root_variants(&mut roots, &resolve_writable_data_root());
-    push_root_variants(&mut roots, &std::env::temp_dir());
+    for root in trusted_ipc_root_paths() {
+        push_root_variants(&mut roots, &root);
+    }
     roots
 }
 
@@ -357,6 +371,7 @@ pub fn list_frm_containers_command() -> IpcResult<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::PackFrmRequestDto;
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn pack_frm_dto_accepts_camel_and_snake_case() {
@@ -417,5 +432,14 @@ mod tests {
             assert!(err.to_string().contains("Symlink"), "err={err}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trusted_root_prefix_symlink_allows_os_ancestors_only() {
+        let r = [PathBuf::from("/var/T"), PathBuf::from("/tmp")];
+        let f = |a, t| super::is_trusted_root_prefix_symlink(Path::new(a), Path::new(t), &r);
+        assert!(f("/var", "/var/T/out.frm") && f("/tmp", "/tmp/out.frm"));
+        assert!(!f("/tmp", "/tmp") && !f("/var/T/e", "/var/T/e/out.frm"));
+        assert!(!f("/var/T/link.frm", "/var/T/link.frm"));
     }
 }
