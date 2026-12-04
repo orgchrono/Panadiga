@@ -215,17 +215,23 @@ pub fn verify_target_identity_confirmation(
     verify_safety_lockout(device_path, confirmation_token)
 }
 
+/// Returns `true` when `device_path` targets a raw physical block device or NT device namespace
+/// (`\\.\...`, `\\?\...`, `//./...`, literal `\Device\...`/`\??\...`, or POSIX `/dev/...`),
+/// without misclassifying regular POSIX file paths such as `/tmp/disk.bin` or `/var/folders/...`.
+#[must_use]
+pub(crate) fn is_raw_block_device_target(device_path: &str) -> bool {
+    let trimmed = device_path.trim();
+    let slash_norm = trimmed.replace('/', "\\");
+    slash_norm.starts_with(r"\\") || trimmed.starts_with('\\') || trimmed.starts_with("/dev/")
+}
+
 /// Helper to verify safety lockout, block NVMe/discovery-unsafe devices, safely unmount
 /// non-OS partitions on Unix, and open raw handle.
 pub fn open_verified_block_device(device_path: &str, confirmation_token: &str) -> Result<File> {
     verify_safety_lockout(device_path, confirmation_token)?;
 
     let trimmed = device_path.trim();
-    let slash_norm = trimmed.replace('/', "\\");
-    let is_raw_block_target = slash_norm.starts_with(r"\\")
-        || slash_norm.starts_with(r"\")
-        || trimmed.starts_with("/dev/");
-    if is_raw_block_target {
+    if is_raw_block_device_target(trimmed) {
         let drives = super::discovery::list_physical_drives().map_err(|e| {
             anyhow::anyhow!(
                 "SAFETY LOCKOUT: Physical drive discovery unavailable for raw target '{device_path}': {e}"
@@ -267,11 +273,10 @@ pub fn open_verified_block_device(device_path: &str, confirmation_token: &str) -
                 BUS_TYPE_NVME
             );
         }
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        super::discovery::unmount_drive_partitions(device_path)?;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            super::discovery::unmount_drive_partitions(device_path)?;
+        }
     }
 
     OpenOptions::new()

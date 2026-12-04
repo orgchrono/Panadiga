@@ -1,3 +1,4 @@
+use super::block_ops::is_raw_block_device_target;
 use super::discovery_unix::{
     find_linux_os_root_disks, parse_lsblk_blockdevices_json, parse_proc_mounts_entries,
     parse_proc_swaps_disks, resolve_mountpoint_device_in_mounts,
@@ -507,4 +508,35 @@ fn test_live_linux_kernel_discovery_and_lockouts_readonly() {
         drives.len(),
         fallback.len()
     );
+}
+
+#[test]
+fn test_is_raw_block_device_target_distinguishes_posix_files_from_raw_devices() {
+    for regular_path in [
+        "/tmp/panadiga_test/disk_meihdfs.bin",
+        "/var/folders/q2/tmp/disk_meihdfs.bin",
+        r"C:\Temp\disk_meihdfs.bin",
+        "./disk.bin",
+    ] {
+        assert!(
+            !is_raw_block_device_target(regular_path),
+            "Regular image path '{regular_path}' must not be classified as a raw block target"
+        );
+    }
+
+    for raw_target in [
+        "/dev/sdb",
+        "/dev/disk2",
+        "/dev/rdisk2",
+        r"\\.\PhysicalDrive1",
+        "//./PhysicalDrive1",
+        r"\\?\Volume{1234}",
+        r"\Device\Harddisk1\DR1",
+        r"\??\PhysicalDrive1",
+    ] {
+        assert!(
+            is_raw_block_device_target(raw_target),
+            "Raw block device path '{raw_target}' must be classified as a raw block target"
+        );
+    }
 }
