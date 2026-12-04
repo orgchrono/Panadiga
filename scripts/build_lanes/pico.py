@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -21,7 +22,7 @@ from scripts.build_lanes.desktop import sync_firmware_bins_to_dist
 from scripts.panadiga_ops import ROOT, load_msvc_env, locate_panadiga_binary, print_banner, print_status, run_step
 
 
-def _clear_readonly_and_retry(func: Callable[[str], object], path: str, _exc: BaseException) -> None:
+def _clear_readonly_and_retry(func: Callable[[str], object], path: str, _exc: object) -> None:
     """Clear Windows read-only attributes (e.g., git packfiles in picotool-src) before retrying deletion."""
     os.chmod(path, stat.S_IWRITE)
     func(path)
@@ -49,7 +50,10 @@ def _build_single_pico_board(
     """Configure and compile one Pico board target cleanly out-of-tree."""
     bdir = build_root / board
     if clean and bdir.exists():
-        shutil.rmtree(bdir, onexc=_clear_readonly_and_retry)
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(bdir, onexc=_clear_readonly_and_retry)
+        else:
+            shutil.rmtree(bdir, onerror=_clear_readonly_and_retry)
     cmake_cmd = [
         "cmake",
         "-S",
