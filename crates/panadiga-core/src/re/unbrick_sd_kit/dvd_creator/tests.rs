@@ -95,7 +95,23 @@ fn cross_platform_1x_burner_builders_include_min_speed_and_dao_flags() {
     assert!(win_script.contains("ForceMediaToBeClosed = $true"));
     assert!(win_script.contains("SetWriteSpeed"));
     assert!(win_script.contains("SupportedWriteSpeeds | Sort-Object"));
-    assert!(resolve_windows_powershell_path().is_absolute());
+    let ps_path = resolve_windows_powershell_path();
+    let ps_str = ps_path.to_string_lossy();
+    assert!(
+        ps_str.ends_with("powershell.exe") && ps_str.contains("WindowsPowerShell"),
+        "Unexpected PowerShell path: {ps_str}"
+    );
+    #[cfg(windows)]
+    assert!(ps_path.is_absolute());
+    #[cfg(not(windows))]
+    assert!(
+        ps_path.is_absolute()
+            || (ps_str.len() >= 3
+                && ps_str.as_bytes()[0].is_ascii_alphabetic()
+                && ps_str.as_bytes()[1] == b':'
+                && matches!(ps_str.as_bytes()[2], b'\\' | b'/')),
+        "Expected absolute or Windows-drive-qualified PowerShell path, got: {ps_str}"
+    );
 
     // Shell/injection metacharacters in burner_id must fail closed
     assert!(validate_burner_id("/dev/sr0;whoami").is_err());
