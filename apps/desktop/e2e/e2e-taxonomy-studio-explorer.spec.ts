@@ -34,7 +34,7 @@ async function navigateToView(page: Page, viewKey: 'picobench' | 'ssotstudio' | 
 
 test.describe('Panadiga Big-Bang Taxonomy, DigaOS SSOT Studio & Silicon Explorer E2E (R1-R4)', () => {
   test.beforeEach(async ({ page }) => {
-    await installMockIpcBridge(page);
+    await installMockIpcBridge(page, { serialPorts: ['COM10 (MOCK_RP2040)'] });
     await page.goto('/');
     await enterEngineeringMode(page);
     await expect(page.getByText(/Modo Demo|Demonstração/i)).toHaveCount(0);
@@ -46,7 +46,7 @@ test.describe('Panadiga Big-Bang Taxonomy, DigaOS SSOT Studio & Silicon Explorer
     const { consoleErrors, pageErrors } = await attachZeroErrorGuards(page);
 
     await navigateToView(page, 'picobench');
-    await expect(page.getByLabel(/Select Pico serial port|Selecionar porta serial do Pico/i)).toHaveValue(/.+/);
+    await expect(page.getByLabel(/Select Pico serial port|Selecionar porta serial do Pico/i)).toHaveValue(/COM10/);
 
     await expect(page.getByTestId('pico-pinout-title')).toBeVisible();
     await expect(page.getByText('P7501 [B6B-ZR-3R4]').first()).toBeVisible();
